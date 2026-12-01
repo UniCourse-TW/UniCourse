@@ -1659,6 +1659,15 @@ export interface operations {
                     "application/json": components["schemas"]["Rating"][];
                 };
             };
+            /** @description Invalid path (invalid_path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1817,6 +1826,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Invalid path (invalid_path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1864,6 +1882,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RatingStats"];
+                };
+            };
+            /** @description Invalid path (invalid_path) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {

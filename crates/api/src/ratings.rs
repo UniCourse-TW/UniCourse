@@ -91,6 +91,7 @@ async fn course(
     ("courseCode" = String, Path, description = "Cross-term course code (URL-encoded)")
 ), responses(
     (status = 200, description = "Up to 100 ratings, most recently updated first", body = [Rating]),
+    (status = 400, description = "Invalid path (invalid_path)", body = ErrorBody),
     (status = 404, body = ErrorBody),
     (status = 500, body = ErrorBody)
 ))]
@@ -121,6 +122,7 @@ pub(crate) async fn list(
     ("courseCode" = String, Path, description = "Cross-term course code (URL-encoded)")
 ), responses(
     (status = 200, description = "Rating count, mean and histogram", body = RatingStats),
+    (status = 400, description = "Invalid path (invalid_path)", body = ErrorBody),
     (status = 404, body = ErrorBody),
     (status = 500, body = ErrorBody)
 ))]
@@ -275,6 +277,7 @@ pub(crate) async fn put_mine(
     ("courseCode" = String, Path, description = "Cross-term course code (URL-encoded)")
 ), responses(
     (status = 204, description = "Rating removed (also when there was none)"),
+    (status = 400, description = "Invalid path (invalid_path)", body = ErrorBody),
     (status = 401, body = ErrorBody),
     (status = 404, body = ErrorBody),
     (status = 500, body = ErrorBody)
