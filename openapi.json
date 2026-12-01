@@ -680,6 +680,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid path (invalid_path)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -916,6 +926,16 @@
           "204": {
             "description": "Rating removed (also when there was none)"
           },
+          "400": {
+            "description": "Invalid path (invalid_path)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "401": {
             "description": "",
             "content": {
@@ -987,6 +1007,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RatingStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path (invalid_path)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
