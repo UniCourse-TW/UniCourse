@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { defineCrawler, type CrawlContext, type Offering } from '@unicourse/crawler-kit';
 import {
   NOL_BASE,
@@ -52,10 +53,22 @@ async function fetchAllRows(
     Array.from({ length: Math.max(0, pages - 1) }, (_, i) => ctx.http.text(searchUrl(ctx.term, (i + 1) * PAGE_SIZE, lang)))
   );
   const perPage = [first, ...rest].map(parseResultRows);
+  const pageOffsets = new Map<string, number>();
   perPage.forEach((pageRows, index) => {
-    const expected = total === undefined ? PAGE_SIZE : Math.min(PAGE_SIZE, total - index * PAGE_SIZE);
+    const offset = index * PAGE_SIZE;
+    // A replay can satisfy the row count while dropping a whole page after serial merging.
+    // Compare complete parsed pages because a serial may legitimately span several audiences.
+    if (pageRows.length) {
+      const fingerprint = createHash('sha256').update(JSON.stringify(pageRows)).digest('hex');
+      const previousOffset = pageOffsets.get(fingerprint);
+      if (previousOffset !== undefined) {
+        throw new Error(`NTU: ${lang} page startrec=${offset} repeats startrec=${previousOffset}`);
+      }
+      pageOffsets.set(fingerprint, offset);
+    }
+    const expected = total === undefined ? PAGE_SIZE : Math.min(PAGE_SIZE, total - offset);
     if (pageRows.length < expected && index < pages - 1) {
-      ctx.log(`warning: ${lang} page startrec=${index * PAGE_SIZE} parsed ${pageRows.length} rows`);
+      ctx.log(`warning: ${lang} page startrec=${offset} parsed ${pageRows.length} rows`);
     }
   });
   const rows = perPage.flat();
