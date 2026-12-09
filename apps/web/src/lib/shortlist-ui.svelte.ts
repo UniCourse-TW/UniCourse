@@ -41,14 +41,23 @@ export const shortlistUi = new ShortlistUi();
 export type ShortlistResult = { ok: true; count: number } | { ok: false; message: string };
 
 /**
- * Actions run one at a time: the browser list is a single cookie, so two requests in flight would each
- * write their own copy and one change would be lost. Quick clicks on several rows simply queue.
+ * Actions run one at a time: the browser list is a single cookie that the server rewrites from the copy
+ * each request carries, so two requests in flight would each write their own copy and one change would be
+ * lost. Quick clicks on several rows queue in this tab, and a Web Lock shared by every tab of this origin
+ * makes other tabs wait too; each request then carries the cookie the previous one set. (Browsers without
+ * Web Locks fall back to the per-tab queue. Plain form posts without JavaScript are one page at a time.)
  */
 let queue: Promise<unknown> = Promise.resolve();
+const LOCK = 'uc-shortlist';
+
+function exclusive<T>(task: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  return locks ? (locks.request(LOCK, task) as Promise<T>) : task();
+}
 
 /** Posts one shortlist action the way an enhanced form does, then refreshes the layout's list. */
 export function postShortlist(action: 'add' | 'remove', id: string): Promise<ShortlistResult> {
-  const run = queue.then(() => send(action, id));
+  const run = queue.then(() => exclusive(() => send(action, id)));
   queue = run.catch(() => undefined);
   return run;
 }

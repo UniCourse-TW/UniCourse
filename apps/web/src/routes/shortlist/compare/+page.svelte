@@ -66,8 +66,10 @@
     {
       key: 'offering', title: terms.length === 1 ? `${terms[0]} 學期的班次` : '各自學期的班次', note: '某學期的一個班；數字是這一班的',
       rows: [
-        { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.join('、') },
-        { key: 'schedule', label: '上課時間地點', cell: scheduleCell, value: scheduleValue },
+        // Teachers and rooms belong to a school (instructor pages are /instructors/<school>/<name>), so the
+        // same name or room at two schools is not 「相同」.
+        { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.length ? `${item.offering.school}|${item.offering.instructors.join('、')}` : '—' },
+        { key: 'schedule', label: '上課時間地點', cell: scheduleCell, value: (item) => { const text = scheduleValue(item); return text === '—' ? text : `${item.offering.school}|${text}`; } },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
         { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' },
@@ -110,6 +112,8 @@
   function same(row: Row) {
     if (!row.value || items.length < 2) return false;
     const first = row.value(items[0]);
+    // Nothing published anywhere is not a match either.
+    if (first === '—') return false;
     return items.every((item) => row.value!(item) === first);
   }
 </script>

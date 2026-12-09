@@ -128,6 +128,42 @@ test('a signed-in list follows the account to another browser, and a browser lis
   await other.close();
 });
 
+test('two tabs changing the browser list at once both keep their change', async ({ page }) => {
+  const { current, older } = await linearIds(page);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: `${current}.${older}`, domain: '127.0.0.1', path: '/' }]);
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { q: '微積分', school: 'nthu', term: '114-2' } });
+  const calculus = ((await response.json()) as { courses: { id: string }[] }).courses[0]?.id;
+  expect(calculus).toBeTruthy();
+  const other = await page.context().newPage();
+  await page.goto(`/courses/${calculus}`, { waitUntil: 'networkidle' });
+  await other.goto('/shortlist', { waitUntil: 'networkidle' });
+  // Both requests start from the same cookie; the second waits for the first (shared Web Lock), so it
+  // carries the cookie the first one set instead of overwriting it.
+  await Promise.all([
+    page.getByRole('button', { name: /^加入候選：微積分/ }).click(),
+    other.getByRole('listitem').filter({ hasText: '114-2' }).getByRole('button', { name: /^移出候選：/ }).click()
+  ]);
+  await expect(page.getByRole('button', { name: /^已加入候選/ })).toBeVisible();
+  await expect(other.getByText(/^已移出候選/)).toBeVisible();
+  await expect.poll(async () => {
+    const cookie = (await page.context().cookies()).find((entry) => entry.name === 'uc_shortlist')?.value ?? '';
+    return cookie.split('.').sort();
+  }).toEqual([calculus!, current].sort());
+  await other.close();
+});
+
+test('sections of two schools with no published teacher are not 「相同」', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '20' } });
+  const courses = ((await response.json()) as { courses: { id: string; school: string; instructors: string[] }[] }).courses;
+  const bare = courses.filter((course) => !course.instructors.length);
+  const pair = [bare.find((course) => course.school === 'nthu'), bare.find((course) => course.school !== 'nthu')];
+  expect(pair[0] && pair[1]).toBeTruthy();
+  await page.goto(`/shortlist/compare?ids=${pair.map((course) => course!.id).join('.')}`);
+  const teacher = page.locator('#p-teacher');
+  await expect(teacher).toBeVisible();
+  await expect(teacher.getByText('全部相同')).toHaveCount(0);
+});
+
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 

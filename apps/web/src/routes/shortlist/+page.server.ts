@@ -4,6 +4,7 @@ import { safeNext } from '$lib/community-paths';
 import { catalog } from '$lib/server/catalog';
 import { field } from '$lib/server/community-forms';
 import { SHORTLIST_LIMIT, loadShortlist, parseIds, readLocal, writeLocal } from '$lib/server/shortlist';
+import { leftAfterImport } from '$lib/shortlist-import';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ fetch, parent }) => {
@@ -90,11 +91,11 @@ export const actions = {
       .POST('/api/me/saved', { body: { offeringIds: [...local].reverse() } })
       .catch(() => null);
     if (!result?.data) return failure(result?.response.status === 401 ? 401 : 503, 'import', UNAVAILABLE);
-    writeLocal(event, []);
+    writeLocal(event, leftAfterImport(local, result.data.items.map((item) => item.offeringId), result.data.overLimit));
     if (result.data.overLimit > 0) {
       return fail(409, {
         action: 'import' as const, id: undefined,
-        message: `帳號清單已滿（最多 ${SHORTLIST_LIMIT} 班），加入了 ${result.data.added} 班，另外 ${result.data.overLimit} 班沒有加入。`
+        message: `帳號清單已滿（最多 ${SHORTLIST_LIMIT} 班），加入了 ${result.data.added} 班，另外 ${result.data.overLimit} 班沒有加入，仍留在這個瀏覽器；移出一些班次後可以再存一次。`
       });
     }
     return finish(event, form, { action: 'import', count: result.data.items.length, added: result.data.added });
