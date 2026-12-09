@@ -36,3 +36,6 @@ Behaviour that a static screenshot cannot show (see the Svelte source to verify)
 - A toast with 「復原」 stays until it is closed or the page changes; plain confirmations fade after 8 s
   unless hovered or focused. Errors stay until closed.
 - Course page without a saved search offers 「在〈學校〉搜尋「課名」」 instead of the back link.
+
+Note: under high host load one pre-existing community test (`community.spec.ts:35`, forum/profile flow) timed
+out in 3 of 8 full runs on this machine; it passes alone and in the other runs. It does not touch the shortlist.
