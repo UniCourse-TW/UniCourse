@@ -175,7 +175,7 @@
     <a href="/">查課</a><span aria-hidden="true">/</span><a href={schoolHref(course.school)}>{course.schoolName}</a>
     {#if course.department}<span aria-hidden="true">/</span><a href={departmentHref(course.school, course.department)}>{course.department}</a>{/if}
   </nav>
-    <SearchReturnLink fallback={{ href: overviewSearchHref({ query: course.title, school: course.school, term: 'all' }), label: `在 ${course.schoolName} 搜尋「${course.title}」` }} />
+    <SearchReturnLink fallback={{ href: overviewSearchHref({ query: course.title, school: course.school, term: 'all' }), label: `在本校搜尋「${Array.from(course.title).length > 12 ? `${Array.from(course.title).slice(0, 11).join('')}…` : course.title}」` }} />
   </div>
 
   <header class="head">
@@ -186,7 +186,7 @@
         {#if course.isDemo}<Badge label="示範" tone="demo" />{/if}
         {#if !course.active}<Badge label="已下架" tone="inactive" />{/if}
         <span class="item mono">{course.term}</span>
-        <span class="item mono">{course.courseCode}{#if course.classCode}-{course.classCode}{/if}</span>
+        <span class="item mono">{course.courseCode}{#if course.classCode}<span class="nowrap">&nbsp;· 班次&nbsp;{course.classCode}</span>{/if}</span>
         {#if course.instructors.length}
           <span class="item people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(course.school, name)}>{name}</a>{/each}</span>
         {:else}<span class="item muted">教師未公布</span>{/if}
@@ -441,7 +441,9 @@
   /* Padding with an equal negative margin: a 44 px wide target for short crumbs (「查課」) without moving the text. */
   .crumbs a { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); color: var(--ink-2); }
 
-  .head { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: start; justify-content: space-between; }
+  /* Actions sit under the facts they act on, left-aligned on every screen (a long meta line used to push
+     them onto a centred row of their own on desktop). */
+  .head { display: grid; gap: var(--space-3); align-items: start; }
   .title { flex: 1 1 28rem; display: grid; gap: var(--space-1); min-inline-size: 0; }
   /* Long titles use the full line: balancing left a third of each line empty on phones. */
   h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; text-wrap: pretty !important; }
@@ -461,8 +463,9 @@
   .meta .people a { padding-block: 0.75rem; }
   .meta .item::before { content: '·'; position: absolute; inset-inline-start: -1.5em; inline-size: 1.5em; color: var(--muted); text-align: center; }
   .notes-jump { display: none; }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: end; }
-  .actions-note { flex-basis: 100%; color: var(--ink-2); font-size: 0.8125rem; text-align: end; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-content: start; }
+  .actions-note { flex-basis: 100%; color: var(--ink-2); font-size: 0.8125rem; text-align: start; }
+  .nowrap { white-space: nowrap; }
   .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
   .button:hover { background: var(--hover-row); }
   .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand) !important; }

@@ -9,9 +9,10 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
   await page.waitForURL(/[?&]q=/);
   await expect(page.getByRole('link', { name: '資料結構' })).toHaveCount(2);
   await expect(page.getByText('共 2 班次', { exact: true })).toBeVisible();
-  await expect(page.getByRole('article').first().getByText('修課 —', { exact: true })).toBeVisible();
-  await expect(page.getByRole('article').first().getByText('名額 —', { exact: true })).toBeVisible();
-  await expect(page.getByText('—＝未公布', { exact: true })).toBeVisible();
+  await expect(page.getByRole('article').first().getByText('修課 未公布', { exact: true })).toBeVisible();
+  await expect(page.getByRole('article').first().getByText('名額 未公布', { exact: true })).toBeVisible();
+  // Phone cards spell it out, so the dash key (for the desktop table) is not shown.
+  await expect(page.getByText('—＝人數與名額都未公布', { exact: true })).toBeHidden();
   await expect(page.getByRole('article')).toHaveCount(2);
   await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('relevance');
   await page.waitForLoadState('networkidle');

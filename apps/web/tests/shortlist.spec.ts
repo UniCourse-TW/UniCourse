@@ -79,7 +79,7 @@ test('removes with undo, and explains an empty or single comparison', async ({ p
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
   const items = page.getByRole('listitem').filter({ has: page.getByRole('checkbox') });
   await expect(items).toHaveCount(2);
-  await items.filter({ hasText: '114-2' }).getByRole('button', { name: /^已加入候選，按此移出/ }).click();
+  await items.filter({ hasText: '114-2' }).getByRole('button', { name: /^移出候選：/ }).click();
   await expect(page.getByText('已移出候選（共 1 班）')).toBeVisible();
   await expect(items).toHaveCount(1);
   await page.getByRole('button', { name: '復原' }).click();

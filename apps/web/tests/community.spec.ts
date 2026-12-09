@@ -54,6 +54,9 @@ test('registers, rates a course, posts a linked question, replies, votes and log
 
   await page.getByRole('link', { name: '建立帳號', exact: true }).click();
   await expect(page.getByRole('heading', { name: '建立 UniCourse 帳號' })).toBeVisible();
+  // Wait for hydration (the password toggle is rendered by JavaScript): hydrating resets the 顯示名稱
+  // disclosure, so opening it earlier (likely on a loaded CI runner) leaves its field hidden.
+  await expect(page.getByRole('button', { name: '顯示密碼' })).toBeVisible();
   await page.getByLabel('帳號').fill(username);
   await page.getByLabel('密碼').fill('correct horse battery');
   await page.getByText('顯示名稱（選填）', { exact: false }).click();
@@ -187,6 +190,9 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   await page.getByRole('link', { name: title }).click();
   await expect(page).toHaveURL(/\/forum\/\d+$/);
   const threadUrl = page.url();
+  // The URL changes before the client-side render swaps the profile for the thread, and
+  // openAuthorTools only checks visibility once: wait for the thread so its menu is really opened.
+  await expect(thread.getByRole('heading', { name: title })).toBeVisible();
   await openAuthorTools(thread);
   await thread.locator('details.panel > summary', { hasText: '刪除' }).click();
   await thread.getByRole('button', { name: '確定刪除' }).click();
@@ -194,9 +200,14 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   expect((await page.goto(threadUrl))?.status()).toBe(404);
 
   // Logging out is a POST; afterwards the nav offers sign-in again and rating needs a login.
-  await openMenu(page);
-  await nav.getByRole('button', { name: '登出' }).click();
-  await expect(nav.getByRole('link', { name: '登入／註冊' })).toBeVisible();
+  // The 404 page above was a full load: if it hydrates after the menu opened, the menu closes again,
+  // so open and click as one retried step (as for 個人頁面).
+  await expect(async () => {
+    if (await nav.getByRole('link', { name: '登入／註冊' }).isVisible()) return;
+    await openMenu(page);
+    await nav.getByRole('button', { name: '登出' }).click({ timeout: 1000 });
+    await expect(nav.getByRole('link', { name: '登入／註冊' })).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 20_000 });
   await page.goto(`/courses/${course.id}`);
   await expect(ratings.getByRole('link', { name: /^登入/ })).toHaveCount(1);
   await expect(ratings.getByRole('button', { name: '送出評價' })).toHaveCount(0);

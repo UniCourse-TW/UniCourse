@@ -137,7 +137,7 @@
     { id: 'instructors', label: '教師／時間地點' },
     { id: 'credits', label: '學分', numeric: true, width: '4rem' },
     { id: 'requirement', label: '必選修', width: '4.25rem' },
-    { id: 'enrollment', label: '修課人數／名額', numeric: true, width: '13.5rem' },
+    { id: 'enrollment', label: '修課人數／名額', numeric: true, align: 'start', width: '13.5rem' },
     { id: 'save', label: '候選', width: '7.5rem' }
   ];
   let available = $derived({
@@ -186,7 +186,7 @@
 <svelte:window onscroll={updateJump} onresize={updateJump} />
 
 <header class="search-header" id="search-top" tabindex="-1">
-  <h1 title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
+  <h1 title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
     : filters.query ? `搜尋「${filters.query}」` : '搜尋課程'}</h1>
   <p class="dek">
     {#if isEmpty}<strong class="ui-tabular" role="status">0 班次</strong>{/if}
@@ -232,6 +232,10 @@
 
 {#snippet title(course: Offering)}
   <span class="course-title" title={course.title}>{@render markMatch(course.title)}</span>
+{/snippet}
+
+{#snippet demo(course: Offering)}
+  <!-- Outside the link, so the badge does not read as part of the title. -->
   {#if course.isDemo}<Badge label="示範" tone="demo" />{/if}
 {/snippet}
 
@@ -267,9 +271,7 @@
     {#if hasEnrollment || hasCapacity}<span class="scale-full">每頁尺度不同（本頁 0–{displayValue(enrollmentMax)} 人）</span><span class="scale-short">本頁 0–{displayValue(enrollmentMax)} 人</span>{/if}
     {#if hasCapacity}<span><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
     {#if hasOverCapacity}<span><i class="key-over" aria-hidden="true"></i>橘＝超額</span>{/if}
-    {#if hasUnknownCapacity || hasUnknownEnrollment}
-      <span class:mobile-key={!hasNoMeasures}>—＝未公布</span>
-    {/if}
+    {#if hasNoMeasures}<span class="desktop-key">—＝人數與名額都未公布</span>{/if}
   </p>
 {/snippet}
 
@@ -291,8 +293,8 @@
     {/if}
     {#if mobile}
       <span class="measure">
-        <span><small>修課</small> {displayValue(enrolled)}</span>
-        <span><small>名額</small> {displayValue(capacity)}</span>
+        <span><small>修課</small> {enrolled != null ? displayValue(enrolled) : '未公布'}</span>
+        <span><small>名額</small> {capacity != null ? displayValue(capacity) : '未公布'}</span>
       </span>
     {:else if enrolled != null && capacity != null}
       <span class="measure" title={enrolled > capacity ? '修課人數超過校方公布名額；兩欄可能採不同口徑' : undefined}>
@@ -324,15 +326,15 @@
     {#if Array.from(filters.query).length > 100}
       <a class="button secondary" href={overviewSearchHref({ ...filters, query: Array.from(filters.query.replace(/\s+/g, ' ')).slice(0, 100).join('').trim() })}>改用前 100 字搜尋</a>
     {/if}
-    <a class="text-action" href={overviewSearchHref({ ...filters, query: '' })}>清除關鍵字，保留其他條件</a>
+    <a class="button secondary" href={overviewSearchHref({ ...filters, query: '' })}>清除關鍵字</a>
   </div>
 {/snippet}
 
 <section class="results" aria-label="搜尋結果" aria-busy={pending}>
   {#if !result}
     <div id="search-problem">
-    <ErrorState level={2} title={invalid ? '無法使用這個搜尋條件' : '暫時無法取得搜尋結果'}
-      description={invalid ? '關鍵字最多 100 字，不可包含換行。可直接在上方修改關鍵字，或清除關鍵字並保留其他條件。' : '目前無法連線到課程資料庫，搜尋條件已保留。'}
+    <ErrorState level={2} title={invalid ? '關鍵字太長或含有換行' : '暫時無法取得搜尋結果'}
+      description={invalid ? '關鍵字最多 100 字，不可包含換行。學校與學期條件會保留。' : '目前無法連線到課程資料庫，搜尋條件已保留；候選清單仍在，但班次細節可能暫時無法顯示。'}
       action={invalid ? fixQuery : unavailable} />
     </div>
   {:else if !result.total}
@@ -414,7 +416,7 @@
           aria-label={`第 ${search.page} 頁，共 ${totalPages} 頁：跳到分頁`}>第 {search.page}/{totalPages} 頁 <span aria-hidden="true">↓</span></a>
       {/if}
     </div>
-    <div class="desktop-results">
+    <div class="desktop-results" inert={pending}>
       {#key `${href}|${result.offset}`}
       <DataTable caption="開課班次" {columns} {order} rows={groupedCourses} rowKey={(course) => course.id} groupLabel={(row) => groupLabels.get(row.id)}
         minWidth="52rem" maxHeight="none" scrollHint={false} showCaption={false}>
@@ -429,7 +431,7 @@
         {/snippet}
         {#snippet cell(course, column)}
           {#if column.id === 'course'}
-            <a class="title-line" href={courseHref(course)} data-offering={course.id} aria-label={which(course)}>{@render title(course)}</a>
+            <span class="title-row"><a class="title-line" href={courseHref(course)} data-offering={course.id} aria-label={which(course)}>{@render title(course)}</a>{@render demo(course)}</span>
             <span class="code-line">{@render code(course)}</span>
           {:else if column.id === 'school'}
             <span class="school-name">{course.schoolName}</span>
@@ -440,7 +442,7 @@
             {@const slots = time.text.split('；')}
             {@render teachers(course)}
             {#if hasSchedule}
-              <span class="schedule-preview" title={time.raw || time.text || '時間地點未公布'}>{slots[0] || '—'}{#if slots.length > 1} 等 {slots.length} 時段{/if}</span>
+              <span class="schedule-preview" title={time.raw || time.text || '時間地點未公布'}>{slots[0] || '—'}{#if slots.length > 1}<span class="more">（共&nbsp;{slots.length}&nbsp;時段）</span>{/if}</span>
             {/if}
           {:else if column.id === 'credits'}{displayValue(course.credits)}
           {:else if column.id === 'requirement'}{@render category(course)}
@@ -450,7 +452,7 @@
       </DataTable>
       {/key}
     </div>
-    <div class="mobile-results">
+    <div class="mobile-results" inert={pending}>
       {#key `${href}|${result.offset}`}
       {#each groups as [key, rows] (key)}
         {#if groupMode === 'title' && rows.length > 1}
@@ -473,7 +475,7 @@
         <div class="card-top">
           <h2 class="card-heading"><a href={courseHref(course)} data-offering={course.id} aria-label={grouped ? `${course.title} · ${course.schoolName} · ${course.courseCode}` : which(course)}>
               {#if grouped}{@render code(course, false)}{:else}{@render title(course)}{/if}
-            </a></h2>
+            </a>{#if !grouped}{@render demo(course)}{/if}</h2>
           <span class="card-save"><ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" /></span>
         </div>
         <p class="card-meta">
@@ -541,7 +543,7 @@
   .sort-link { display: inline-block; padding-block: var(--space-1); }
   .meter-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .meter-key > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-  .meter-key .mobile-key, .meter-key .scale-short { display: none; }
+  .meter-key .scale-short { display: none; }
   .meter-key i { block-size: 4px; inline-size: .65rem; border-radius: 2px; }
   .meter-key .key-tick { inline-size: 1px; block-size: .65rem; background: var(--ink); }
   .key-over { background: var(--warn); }
@@ -559,6 +561,8 @@
   .desktop-results :global(td a:not(:hover, :focus-visible)) { text-decoration: none; }
   .desktop-results :global(tr.returned td) { background: var(--brand-wash); }
   .desktop-results :global(tr.returned td:first-child) { box-shadow: inset 3px 0 0 var(--brand); }
+  .title-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); max-width: 100%; }
+  .schedule-preview .more { color: var(--muted); }
   .title-line { font-weight: 700; display: inline-flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: center; min-width: 0; max-width: 100%; }
   .title-line .course-title { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .code, .term { font-family: var(--font-mono); color: var(--muted); font-weight: 450; font-size: var(--t-sm); }
@@ -605,15 +609,14 @@
     .desktop-results { --table-pad-block: .125rem; }
   }
   @media (max-width: 56rem) {
-    .desktop-results { display: none; }
-    .meter-key .mobile-key { display: inline-flex; }
+    .desktop-results, .meter-key .desktop-key { display: none; }
     /* Pinned above the cards, the key has to stay on one line; "本頁" still says the scale is per page. */
     .with-jump .meter-key .scale-full { display: none; }
     .with-jump .meter-key .scale-short { display: inline-flex; }
     .result-top summary { white-space: nowrap; }
     .result-summary { gap: 0 var(--space-2); }
     .result-guide.with-jump { position: sticky; top: var(--shell-height); z-index: 4; display: flex; align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
-    .mobile-jump.text-action { display: inline-flex; flex: none; margin-inline-start: auto; font-size: var(--t-sm); }
+    .mobile-jump.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); margin-inline-start: auto; padding-inline: var(--space-1); font-size: var(--t-sm); }
     .mobile-jump[aria-current] { font-weight: 700; }
     .with-jump ~ .result-footer { scroll-margin-block-start: var(--target-min); }
     .mobile-results { display: grid; gap: var(--space-1); }

@@ -11,11 +11,13 @@
     size?: 'regular' | 'compact';
     /** The page's main action (course page): filled until saved. */
     primary?: boolean;
+    /** On the shortlist itself everything is saved, so the button only says「移出」. */
+    removeOnly?: boolean;
     /** Called after a successful removal, e.g. to move focus when the row disappears. */
     onremoved?: () => void;
   }
 
-  let { id, label, size = 'regular', primary = false, onremoved }: Props = $props();
+  let { id, label, size = 'regular', primary = false, removeOnly = false, onremoved }: Props = $props();
   let saved = $derived(Boolean(page.data.shortlist?.ids.includes(id)));
   /** The state shown while a request is in flight. */
   let optimistic = $state<boolean | null>(null);
@@ -61,12 +63,14 @@
   <input type="hidden" name="id" value={id} />
   <input type="hidden" name="returnTo" value={here} />
   <button class:on={shown} aria-busy={busy}
-    aria-label={shown ? `已加入候選，按此移出：${label}` : `加入候選：${label}`}>
+    aria-label={shown ? removeOnly ? `移出候選：${label}` : `已加入候選，按此移出：${label}` : `加入候選：${label}`}>
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill={shown ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
       <path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" />
       {#if !shown}<path d="M12 7.5v6M9 10.5h6" stroke-linecap="round" />{/if}
     </svg>
-    {#if shown}
+    {#if shown && removeOnly}
+      <span>移出</span>
+    {:else if shown}
       <!-- Saved: say so, and say what pressing it does. -->
       <span>已加入</span><span class="verb" aria-hidden="true">移出</span>
     {:else}

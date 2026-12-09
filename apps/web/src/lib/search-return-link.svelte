@@ -18,11 +18,15 @@
     <span aria-hidden="true">←</span> 回到搜尋結果<span class="what">：{searchLabel(last)}</span>
   </a>
 {:else if fallback}
-  <a class="return" href={fallback.href}><span aria-hidden="true">⌕</span> {fallback.label}</a>
+  <a class="return" href={fallback.href}>
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75" /><path d="m15 15 4 4" /></svg>
+    {fallback.label}
+  </a>
 {/if}
 
 <style>
   .return { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); max-inline-size: 100%; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; text-decoration: none; overflow-wrap: anywhere; }
   .return:hover { text-decoration: underline; }
+  .return svg { flex: none; inline-size: 1em; block-size: 1em; }
   .what { color: var(--ink-2); font-weight: 450; }
 </style>

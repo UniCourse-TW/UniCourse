@@ -79,11 +79,11 @@
 </svelte:head>
 
 <div class="shortlist-page">
-  <SearchReturnLink />
+  <SearchReturnLink fallback={shortlist.ids.length ? { href: '/#course-search', label: '去查課' } : undefined} />
   <header class="head">
     <h1 tabindex="-1">候選清單</h1>
     <p class="dek">
-      <span class="ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</span>
+      {#if shortlist.ids.length}<span class="ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</span>{/if}
       {#if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}，換裝置登入也看得到</span>
       {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
     </p>
@@ -135,8 +135,8 @@
       <!-- The IDs are known even without the catalog: the saved sections stay reachable. -->
       <section class="fallback" aria-labelledby="fallback-title">
         <h2 id="fallback-title">已存的 {shortlist.ids.length} 個班次</h2>
-        <p>暫時看不到課名與細節；可以直接開啟班次頁，或稍後再試。</p>
-        <ul>{#each shortlist.ids as id, index (id)}<li><a href={`/courses/${id}`}>第 {index + 1} 班（編號 {id}）</a></li>{/each}</ul>
+        <p>暫時看不到課名與細節，也還不能比較或移出；可以直接開啟班次頁，或稍後再試。</p>
+        <ul>{#each shortlist.ids as id, index (id)}<li><a href={`/courses/${id}`}>候選 {index + 1}：開啟班次頁</a></li>{/each}</ul>
       </section>
     {/if}
     <p class="after-error"><a href="/#course-search">去查課 →</a></p>
@@ -184,7 +184,7 @@
                     {/if}
                   </div>
                   <div class="item-actions">
-                    <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" onremoved={() => focusAfterRemoval(next)} />
+                    <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
                   </div>
                 </div>
                 <dl class="facts">
@@ -244,7 +244,8 @@
   .item-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: start; }
   .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
-  .pick input:disabled { cursor: not-allowed; opacity: 0.35; }
+  /* Disabled (four already picked): still a visible box, just inactive. */
+  .pick input:disabled { cursor: not-allowed; opacity: 1; filter: grayscale(1); outline: 1.5px dashed var(--control-line); outline-offset: 1px; }
   .pick:has(input:disabled) { cursor: not-allowed; }
   .title { padding-block-start: var(--space-2); }
   .title h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; font-size: var(--t-md); line-height: var(--leading-tight); }
@@ -276,7 +277,9 @@
     .facts { margin-inline-start: var(--space-3); }
     .facts { grid-template-columns: 1fr; gap: var(--space-1); }
     .facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); }
-    .compare-bar { inset-block-start: var(--shell-height); }
-    .compare-bar .button { flex: 1 1 auto; }
+    /* On phones the compare action follows the reader at the bottom, so ticks lower down are one tap away. */
+    .compare-bar { position: sticky; inset-block: auto max(0px, env(safe-area-inset-bottom)); order: 99; flex-wrap: nowrap; margin-inline: calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); border-block: 1px solid var(--line) 0; box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3); }
+    .compare-bar .hint { flex: 1 1 auto; font-size: var(--t-sm); }
+    .compare-bar .button { flex: none; }
   }
 </style>

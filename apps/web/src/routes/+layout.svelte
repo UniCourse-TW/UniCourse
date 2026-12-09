@@ -33,6 +33,8 @@
     if (page.status >= 400) return undefined;
     if (pathname === href) return 'page';
     if (pathname.startsWith(href === '/' ? '/courses/' : `${href}/`)) return 'location';
+    // Instructor pages sit under a school (their breadcrumb starts 學校 / …).
+    if (href === '/schools' && pathname.startsWith('/instructors/')) return 'location';
     return undefined;
   }
 </script>
@@ -61,7 +63,7 @@
       <a href="/shortlist" class="nav-shortlist icon-action" aria-current={pathname.startsWith('/shortlist') && page.status < 400 ? 'page' : undefined}
         aria-label={`候選清單：${shortlistCount} 班${data.shortlist.source === 'local' ? '（存在這個瀏覽器）' : ''}`} title="候選清單">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
-        <span class="label">候選</span>{#if shortlistCount}<span class="count ui-tabular" aria-hidden="true">{shortlistCount}</span>{/if}
+        <span class="label">候選</span><span class="count ui-tabular" class:zero={!shortlistCount} aria-hidden="true">{shortlistCount}</span>
       </a>
       <a href={searchTarget} class="nav-search icon-action" aria-label="前往查課" title="前往查課" aria-current={onSearch ? 'location' : undefined}>{@render searchIcon()}<span>前往查課</span></a>
       <form method="POST" action="/?/theme" class="theme-form">
@@ -156,6 +158,11 @@
   .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
   /* The word stays on phones too: a bare bookmark icon is not obviously「候選清單」. */
   .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
+  .nav-shortlist { white-space: nowrap; }
+  .nav-shortlist .count.zero { background: var(--chip); color: var(--ink-2); }
+  /* Phones: the bookmark and its count (0 included) stay; the word goes, so the header keeps one row
+     beside the wordmark even when signed in. Wider screens show「候選」 as well. */
+  @media (max-width: 30rem) { .nav-shortlist .label { display: none; } }
   .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
   .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); max-inline-size: min(36rem, 100%); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--ink); color: var(--bg); box-shadow: 0 10px 24px rgb(0 0 0 / 0.2); font-size: var(--t-base); pointer-events: auto; }
   .toast.error { background: var(--down); color: #fff; }

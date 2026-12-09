@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { importedAt, shortImportedAt } from '$lib/format';
-  import { departmentHref, instructorHref, schoolHref } from '$lib/overview-paths';
+  import { departmentHref, instructorHref, overviewSearchHref, schoolHref } from '$lib/overview-paths';
   import { meanRating, publishedEnrollment } from '$lib/schools-offerings';
   import SchoolsOfferingTable from '$lib/schools-offering-table.svelte';
   import SchoolsInstructorDiscussions from '$lib/schools-instructor-discussions.svelte';
@@ -60,7 +60,7 @@
   <nav class="browse-crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href="/schools">學校</a><span aria-hidden="true">/</span><a href={schoolHref(instructor.school)}>{instructor.schoolName}</a><span aria-hidden="true">/</span><span aria-current="page">{instructor.name}</span>
   </nav>
-    <SearchReturnLink />
+    <SearchReturnLink fallback={{ href: overviewSearchHref({ query: instructor.name, school: instructor.school, term: 'all' }), label: `搜尋${instructor.name}的課` }} />
   </div>
   <header class="browse-head" id="instructor-top" tabindex="-1">
     <div class="browse-stack">

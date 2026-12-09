@@ -7,7 +7,6 @@
   import { instructorHref, schoolHref } from '$lib/overview-paths';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel, percent } from '$lib/shortlist-format';
-  import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
@@ -21,7 +20,6 @@
   let named = $derived((id: string) => letterOf.get(id) ?? id);
   /** One scale for every sparkline, so taller means more students across columns too. */
   let seriesMax = $derived(Math.max(1, ...items.flatMap((item) => item.course.series.map((point) => point.enrolled ?? point.capacity ?? 0))));
-  let seatsMax = $derived(Math.max(1, ...items.flatMap((item) => [item.seats.enrolled ?? 0, item.seats.capacity ?? 0])));
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
   let legend = $derived(legendNames(items.map((item) => item.offering)));
 
@@ -94,14 +92,19 @@
     }
   ]);
 
-  /** Cells that differ from what most columns share (e.g. the one 選修 among 必修), to make them stand out. */
-  function outliers(row: Row) {
-    if (!row.value || items.length < 3) return new Set<string>();
-    const counts = new Map<string, number>();
-    for (const item of items) counts.set(row.value(item), (counts.get(row.value(item)) ?? 0) + 1);
-    const [mode, count] = [...counts].sort((left, right) => right[1] - left[1])[0];
-    if (count < 2 || count === items.length) return new Set<string>();
-    return new Set(items.filter((item) => row.value!(item) !== mode).map((item) => item.offering.id));
+  /**
+   * Columns that share a value when not all do, e.g.「A、C 相同」 for two sections meeting at the same
+   * time. Unpublished values ('—') never count as a match.
+   */
+  function matches(row: Row) {
+    if (!row.value || items.length < 3) return [] as string[];
+    const byValue = new Map<string, string[]>();
+    items.forEach((item, index) => {
+      const value = row.value!(item);
+      if (value === '—') return;
+      byValue.set(value, [...(byValue.get(value) ?? []), letters[index]]);
+    });
+    return [...byValue.values()].filter((group) => group.length > 1 && group.length < items.length).map((group) => group.join('、'));
   }
 
   function same(row: Row) {
@@ -142,10 +145,12 @@
       {#if seats.enrolled != null}<span class="num">{displayValue(seats.enrolled)}</span>{:else}<span class="missing">人數未公布</span>{/if}
       <span class="of">/ {seats.capacity != null ? `${displayValue(seats.capacity)} 人` : '名額未公布'}</span>
     </span>
-    <span class="meter" aria-hidden="true">
-      {#if seats.enrolled != null}<span class="fill" class:over={seats.fillRatio != null && seats.fillRatio > 1} style:width={`${Math.min(100, 100 * seats.enrolled / seatsMax)}%`}></span>{/if}
-      {#if seats.capacity != null}<span class="cap" style:left={`${100 * seats.capacity / seatsMax}%`}></span>{/if}
-    </span>
+    <!-- Each bar is this section's own fill (enrolled ÷ capacity); without a published capacity there is no bar. -->
+    {#if seats.fillRatio != null}
+      <span class="meter" aria-hidden="true">
+        <span class="fill" class:over={seats.fillRatio > 1} style:width={`${Math.min(100, 100 * seats.fillRatio)}%`}></span>
+      </span>
+    {/if}
     {#if seats.fillRatio != null}<span class="sub">{seats.fillRatio > 1 ? `超額，名額的 ${percent(seats.fillRatio)}` : `滿額率 ${percent(seats.fillRatio)}`}</span>{/if}
   {:else}{@render missingText('修課人數與名額都未公布')}{/if}
 {/snippet}
@@ -222,15 +227,17 @@
   <span class="cand-text">
     <a class="cand-title" href={`/courses/${item.offering.id}`}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
     <span class="cand-school"><a href={schoolHref(item.offering.school)}>{item.offering.schoolName}</a></span>
-    <span class="cand-code"><span class="mono token">{item.offering.term}</span>・<span class="mono token">{item.offering.courseCode}</span>{#if item.offering.classCode} <span class="token">班次 <span class="mono">{item.offering.classCode}</span></span>{/if}</span>
+    <span class="cand-code"><span class="mono token">{item.offering.term}</span>・<span class="mono token">{item.offering.courseCode}</span>{#if item.offering.classCode}・<span class="token">班次 <span class="mono">{item.offering.classCode}</span></span>{/if}</span>
     {#if item.offering.isDemo || !item.offering.active}
       <span class="badges">{#if item.offering.isDemo}<Badge label="示範" tone="demo" />{/if}{#if !item.offering.active}<Badge label="已下架" tone="inactive" />{/if}</span>
     {/if}
   </span>
-  <span class="cand-actions">
-    <ShortlistToggle id={item.offering.id} label={offeringLabel(item.offering)} size="compact" />
-    {#if items.length > 2}<a class="drop" href={without(item.offering.id)} aria-label={`把 ${letters[index]}（${offeringLabel(item.offering)}）移出比較`}>移出比較</a>{/if}
-  </span>
+  <!-- Only the view is changed here; the shortlist itself is managed on /shortlist. -->
+  {#if items.length > 2}
+    <span class="cand-actions">
+      <a class="drop" href={without(item.offering.id)} aria-label={`把 ${letters[index]}（${offeringLabel(item.offering)}）移出這次比較，仍留在候選清單`}>不比這班</a>
+    </span>
+  {/if}
   </div>
 {/snippet}
 
@@ -242,7 +249,7 @@
 <div class="compare-page">
   <nav class="back" aria-label="返回">
     <a href="/shortlist"><span aria-hidden="true">←</span> 候選清單</a>
-    <SearchReturnLink />
+    <SearchReturnLink fallback={items.length >= 2 ? { href: '/#course-search', label: '去查課' } : undefined} />
   </nav>
   <header class="head">
     <h1>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
@@ -287,10 +294,10 @@
             <tr class="group"><th scope="colgroup" colspan={items.length + 1}>{group.title}<span class="group-note">{group.note}</span></th></tr>
             {#each group.rows as row (row.key)}
               {@const allSame = same(row)}
-              {@const odd = outliers(row)}
+              {@const pairs = matches(row)}
               <tr class:same={allSame}>
-                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}</th>
-                {#each items as item (item.offering.id)}<td class:differs={odd.has(item.offering.id)}>{@render row.cell(item)}{#if odd.has(item.offering.id)}<span class="differs-tag">和其他班不同</span>{/if}</td>{/each}
+                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} 相同</span>{/each}</th>
+                {#each items as item (item.offering.id)}<td>{@render row.cell(item)}</td>{/each}
               </tr>
             {/each}
           </tbody>
@@ -313,15 +320,15 @@
           <h2 id={`p-${group.key}`}>{group.title}<span class="group-note">{group.note}</span></h2>
           {#each group.rows as row (row.key)}
             {@const allSame = same(row)}
-            {@const odd = outliers(row)}
+            {@const pairs = matches(row)}
             <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
-              <h3>{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}</h3>
+              <h3>{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} 相同</span>{/each}</h3>
               {#if allSame}
                 <div class="p-cell only">{@render row.cell(items[0])}</div>
               {:else}
                 <dl>
                   {#each items as item, index (item.offering.id)}
-                    <div class="p-cell" class:differs={odd.has(item.offering.id)}><dt><span class="letter small">{letters[index]}</span><span class="sr-only">{item.offering.title}</span></dt><dd>{@render row.cell(item)}{#if odd.has(item.offering.id)}<span class="differs-tag">和其他班不同</span>{/if}</dd></div>
+                    <div class="p-cell"><dt><span class="letter small">{letters[index]}</span><span class="sr-only">{item.offering.title}</span></dt><dd>{@render row.cell(item)}</dd></div>
                   {/each}
                 </dl>
               {/if}
@@ -379,7 +386,6 @@
   .meter { position: relative; display: block; block-size: 6px; max-inline-size: 12rem; margin-block: var(--space-1); border-radius: var(--radius-pill); background: var(--line); }
   .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--brand); }
   .meter .fill.over { background: var(--warn); }
-  .meter .cap { position: absolute; inset-block: -3px; inline-size: 2px; background: var(--ink); }
   .trend { display: block; inline-size: min(100%, 12rem, calc(var(--n) * 1.25rem + (var(--n) - 1) * 2px)); min-inline-size: 4.5rem; }
   .bars { display: flex; align-items: end; gap: 2px; block-size: 2.5rem; padding-block-end: 1px; border-block-end: 1px solid var(--axis); }
   .bar { flex: 1 1 0; border-radius: 2px 2px 0 0; background: var(--series-1); }
@@ -392,9 +398,8 @@
   .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
   .links a { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
   .token { white-space: nowrap; }
-  .differs { box-shadow: inset 3px 0 0 var(--warn); }
-  .grid td.differs { background: var(--warn-wash); }
-  .differs-tag { display: block; margin-block-start: 2px; color: var(--warn); font-size: var(--t-xs); font-weight: 650; }
+  .match-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-xs); font-weight: 650; white-space: nowrap; }
+  .grid th .match-tag, .grid th .same-tag { margin: 2px 0 0; }
   .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
   .group-note { display: block; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -407,7 +412,7 @@
   .grid .corner { inline-size: 10rem; }
   .grid thead .cand { font-weight: 450; }
   .grid .cand :global(.shortlist-toggle) { margin-block-start: var(--space-1); }
-  .grid tbody th[scope='row'] { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+  .grid tbody th[scope='row'] { overflow-wrap: normal; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
   .grid tr.group th { padding-block: var(--space-2) var(--space-1); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); font-weight: 750; }
   .grid tr.group .group-note { display: inline; margin-inline-start: var(--space-2); }
   .grid tr.same td { color: var(--ink-2); }
@@ -446,5 +451,7 @@
   /* Large text: the phone column is narrow in ems, so cards and the legend go to one column. */
   @container (max-width: 18em) {
     .cands, .legend { grid-template-columns: 1fr; }
+    /* Four full-width rows would cover too much of the screen while scrolling. */
+    .legend { position: static; }
   }
 </style>
