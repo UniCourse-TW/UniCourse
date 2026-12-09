@@ -1,0 +1,17 @@
+# shortlist-import-proof against the action at e351e87 (after the fix)
+PASS  nearly full: action reports the limit (409 failure)  (failure 409)
+PASS  nearly full: account reaches exactly 50  (50)
+PASS  nearly full: two new sections were added  (114,115)
+PASS  nearly full: the browser list keeps exactly the sections not imported  (cookie=112.113 expected=112.113)
+PASS  retry after making room: action succeeds  (success 200)
+PASS  retry: browser list is cleared
+PASS  retry: every browser section is now in the account  (49 saved)
+PASS  retry: no duplicates in the account  (49 saved)
+PASS  full: action reports the limit (409 failure)  (failure 409)
+PASS  full: account unchanged at 50  (50)
+PASS  full: the browser list keeps both sections  (cookie=116.117)
+PASS  room: action succeeds and both are added  (success)
+PASS  room: browser list is cleared
+
+all expectations passed
+exit=0
