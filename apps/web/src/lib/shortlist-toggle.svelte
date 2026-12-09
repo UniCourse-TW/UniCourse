@@ -9,9 +9,13 @@
     label: string;
     /** `compact` fits a table cell or card corner. */
     size?: 'regular' | 'compact';
+    /** The page's main action (course page): filled until saved. */
+    primary?: boolean;
+    /** Called after a successful removal, e.g. to move focus when the row disappears. */
+    onremoved?: () => void;
   }
 
-  let { id, label, size = 'regular' }: Props = $props();
+  let { id, label, size = 'regular', primary = false, onremoved }: Props = $props();
   let saved = $derived(Boolean(page.data.shortlist?.ids.includes(id)));
   /** The state shown while a request is in flight. */
   let optimistic = $state<boolean | null>(null);
@@ -31,6 +35,7 @@
     optimistic = null;
     busy = false;
     if (!result.ok) return shortlistUi.notify({ text: result.message, tone: 'error' });
+    if (!adding) onremoved?.();
     shortlistUi.notify(adding
       ? { text: `已加入候選（共 ${count(result)} 班）`, tone: 'done', link: { href: compareHref, label: '看候選與比較' } }
       : { text: `已移出候選（共 ${count(result)} 班）`, tone: 'done', undo: { label: '復原', run: undo } });
@@ -52,7 +57,7 @@
   }
 </script>
 
-<form method="POST" action={shown ? '/shortlist?/remove' : '/shortlist?/add'} class="shortlist-toggle {size}" onsubmit={submit}>
+<form method="POST" action={shown ? '/shortlist?/remove' : '/shortlist?/add'} class="shortlist-toggle {size}" class:primary onsubmit={submit}>
   <input type="hidden" name="id" value={id} />
   <input type="hidden" name="returnTo" value={here} />
   <button class:on={shown} aria-busy={busy}
@@ -61,7 +66,12 @@
       <path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" />
       {#if !shown}<path d="M12 7.5v6M9 10.5h6" stroke-linecap="round" />{/if}
     </svg>
-    <span>{shown ? '已加入' : size === 'compact' ? '加入' : '加入候選'}</span>
+    {#if shown}
+      <!-- Saved: say so, and say what pressing it does. -->
+      <span>已加入</span><span class="verb" aria-hidden="true">移出</span>
+    {:else}
+      <span>{size === 'compact' ? '加入' : '加入候選'}</span>
+    {/if}
   </button>
 </form>
 
@@ -78,6 +88,10 @@
   button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   button[aria-busy='true'] { cursor: progress; opacity: 0.75; }
   svg { flex: none; }
+  .primary button:not(.on) { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+  .primary button:not(.on):hover { border-color: var(--brand-ink); background: var(--brand-ink); }
+  .verb { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
+  .verb::before { content: ''; inline-size: 1px; block-size: 1em; background: var(--control-line); }
   /* In rows and cards the button is quieter (no frame) until saved, so the course title stays first. */
   .compact button { padding-inline: var(--space-2); border-color: transparent; background: transparent; font-size: var(--t-sm); }
   .compact button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }

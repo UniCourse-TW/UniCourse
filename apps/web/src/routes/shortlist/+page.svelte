@@ -52,6 +52,21 @@
     goto(`/shortlist/compare?ids=${ordered.join('.')}`);
   }
 
+  /** The item that takes a removed item's place (the next one, else the previous one). */
+  function neighbour(id: string) {
+    const order = groups.flatMap(([, list]) => list.map((item) => item.offering.id));
+    const index = order.indexOf(id);
+    return order[index + 1] ?? order[index - 1] ?? null;
+  }
+
+  /** The removed row is gone, so keyboard focus moves to its neighbour's title (or the page heading). */
+  function focusAfterRemoval(next: string | null) {
+    requestAnimationFrame(() => {
+      const target = (next && document.querySelector<HTMLElement>(`#item-${next} h3 a`)) || document.querySelector<HTMLElement>('.shortlist-page h1');
+      target?.focus();
+    });
+  }
+
   function newer(item: CompareItem) {
     const latest = item.course.latestActiveTerm;
     return latest && compareTerms(latest, item.offering.term) > 0 && item.course.latestActiveOfferingId ? latest : null;
@@ -66,17 +81,21 @@
 <div class="shortlist-page">
   <SearchReturnLink />
   <header class="head">
-    <h1>候選清單</h1>
+    <h1 tabindex="-1">候選清單</h1>
     <p class="dek">
       <span class="ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</span>
       {#if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}，換裝置登入也看得到</span>
       {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
     </p>
-    <p class="explain">候選是<strong>某學期的一個班次</strong>；比較時也會列出同校同課號的<strong>歷年資料</strong>。</p>
+    {#if shortlist.ids.length}<p class="explain">候選是<strong>某學期的一個班次</strong>；比較時也會列出同校同課號的<strong>歷年資料</strong>。</p>{/if}
   </header>
 
   {#if form?.message}
     <p class="notice error" role="alert">{form.message}</p>
+  {/if}
+
+  {#if shortlist.unavailable || data.listError}
+    <ErrorState level={2} title="暫時無法讀取候選清單" description={shortlist.unavailable ? '帳號裡的清單沒有遺失，請稍後再試。' : '清單沒有遺失，但目前無法取得班次資料，請稍後再試。'} retryHref={here} />
   {/if}
 
   {#if shortlist.source === 'local' && shortlist.ids.length}
@@ -112,11 +131,11 @@
   {/if}
 
   {#if shortlist.unavailable || data.listError}
-    <ErrorState title="暫時無法讀取候選清單" description={shortlist.unavailable ? '帳號裡的清單沒有遺失，請稍後再試。' : '清單沒有遺失，但目前無法取得班次資料，請稍後再試。'} retryHref={here} />
+    <!-- The error is shown above, before the storage panel. -->
   {:else if !items.length}
     <div class="empty">
       <h2>還沒有候選班次</h2>
-      <p>在搜尋結果或課程頁按 <span class="kbd">加入候選</span>，就能在這裡並排比較教師、上課時間、學分、修課人數與評價來源。</p>
+      <p>在搜尋結果或課程頁按「加入候選」，就能在這裡並排比較教師、上課時間、學分、修課人數與評價來源。</p>
       <a class="button primary" href="/#course-search">去查課</a>
     </div>
   {:else}
@@ -137,36 +156,39 @@
               {@const lines = meetingLines(offering)}
               {@const latest = newer(item)}
               {@const checked = chosen.includes(offering.id)}
-              <li class="item" class:picked={checked}>
-                <label class="pick">
-                  <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked} disabled={!checked && full}
-                    onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
-                  <span class="sr-only">比較 {offeringLabel(offering)}</span>
-                </label>
-                <div class="body">
-                  <h3><a href={`/courses/${offering.id}`}>{offering.title}</a>
-                    {#if offering.isDemo}<Badge label="示範" tone="demo" />{/if}
-                    {#if !offering.active}<Badge label="已下架" tone="inactive" />{/if}
-                  </h3>
-                  <p class="meta"><strong>{offering.schoolName}</strong><span class="mono">{sectionCode(offering)}</span>{#if offering.department}<span>{offering.department}</span>{/if}</p>
-                  <dl class="facts">
-                    <div><dt>教師</dt><dd>{#each offering.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(offering.school, name)}>{name}</a>{:else}<span class="missing">未公布</span>{/each}</dd></div>
-                    <div><dt>時間地點</dt><dd>{#if lines.length}{#each lines as line, index (index)}<span class="line">{line}</span>{/each}{:else}<span class="missing">未公布</span>{/if}</dd></div>
-                    <div><dt>學分</dt><dd>{#if offering.credits != null}{credits(offering.credits)}{:else}<span class="missing">未公布</span>{/if}</dd></div>
-                    <div><dt>修課／名額</dt><dd class="ui-tabular">
-                      {#if item.seats.enrolled != null && item.seats.capacity != null}{displayValue(item.seats.enrolled)} / {displayValue(item.seats.capacity)} 人{#if item.seats.fillRatio != null}<span class="muted">（{percent(item.seats.fillRatio)}）</span>{/if}
-                      {:else if item.seats.enrolled != null}{displayValue(item.seats.enrolled)} 人<span class="muted">・名額未公布</span>
-                      {:else if item.seats.capacity != null}名額 {displayValue(item.seats.capacity)}<span class="muted">・人數未公布</span>
-                      {:else}<span class="missing">未公布</span>{/if}
-                    </dd></div>
-                  </dl>
-                  {#if latest}
-                    <p class="newer">這門課在 <span class="mono">{latest}</span> 也有開課：<a href={`/courses/${item.course.latestActiveOfferingId}`}>看最新學期的班次 →</a></p>
-                  {/if}
+              {@const next = neighbour(offering.id)}
+              <li class="item" class:picked={checked} id={`item-${offering.id}`}>
+                <div class="item-head">
+                  <label class="pick">
+                    <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked} disabled={!checked && full}
+                      onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
+                    <span class="sr-only">比較 {offeringLabel(offering)}</span>
+                  </label>
+                  <div class="title">
+                    <h3><a href={`/courses/${offering.id}`}>{offering.title}</a>
+                      {#if offering.isDemo}<Badge label="示範" tone="demo" />{/if}
+                      {#if !offering.active}<Badge label="已下架" tone="inactive" />{/if}
+                    </h3>
+                    <p class="meta"><strong>{offering.schoolName}</strong><span class="mono">{sectionCode(offering)}</span>{#if offering.department}<span>{offering.department}</span>{/if}</p>
+                  </div>
+                  <div class="item-actions">
+                    <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" onremoved={() => focusAfterRemoval(next)} />
+                  </div>
                 </div>
-                <div class="item-actions">
-                  <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" />
-                </div>
+                <dl class="facts">
+                  <div><dt>教師</dt><dd>{#each offering.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(offering.school, name)}>{name}</a>{:else}<span class="missing">未公布</span>{/each}</dd></div>
+                  <div><dt>時間地點</dt><dd>{#if lines.length}{#each lines as line, index (index)}<span class="line">{line}</span>{/each}{:else}<span class="missing">未公布</span>{/if}</dd></div>
+                  <div><dt>學分</dt><dd>{#if offering.credits != null}{credits(offering.credits)}{:else}<span class="missing">未公布</span>{/if}</dd></div>
+                  <div><dt>修課／名額</dt><dd class="ui-tabular">
+                    {#if item.seats.enrolled != null && item.seats.capacity != null}{displayValue(item.seats.enrolled)} / {displayValue(item.seats.capacity)} 人{#if item.seats.fillRatio != null}<span class="muted">（{percent(item.seats.fillRatio)}）</span>{/if}
+                    {:else if item.seats.enrolled != null}{displayValue(item.seats.enrolled)} 人<span class="muted">・名額未公布</span>
+                    {:else if item.seats.capacity != null}名額 {displayValue(item.seats.capacity)}<span class="muted">・人數未公布</span>
+                    {:else}<span class="missing">未公布</span>{/if}
+                  </dd></div>
+                </dl>
+                {#if latest}
+                  <p class="newer">這門課在 <span class="mono">{latest}</span> 也有開課：<a href={`/courses/${item.course.latestActiveOfferingId}`}>看最新學期的班次 →</a></p>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -200,7 +222,6 @@
   .empty { padding: var(--space-8) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); text-align: center; }
   .empty h2 { margin: 0; font-size: var(--t-lg); }
   .empty p { max-inline-size: 32rem; margin: var(--space-2) auto var(--space-4); color: var(--ink-2); font-size: var(--t-base); text-wrap: pretty; }
-  .kbd { padding: 0 .35rem; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-weight: 650; white-space: nowrap; }
   .compare-form { display: grid; gap: var(--space-4); margin: 0; }
   .compare-bar { position: sticky; inset-block-start: var(--shell-height); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--line); background: var(--bg); }
   .hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
@@ -208,28 +229,34 @@
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-  .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: start; padding: var(--space-2) var(--space-3) var(--space-3) var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); overflow-wrap: anywhere; }
+  .item { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3) var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); overflow-wrap: anywhere; }
   .item.picked { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand); }
+  /* Same order on every screen: tick to compare · what it is · remove. */
+  .item-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: start; }
   .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
   .pick input:disabled { cursor: not-allowed; }
-  .body h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0; font-size: var(--t-md); line-height: var(--leading-tight); }
+  .title { padding-block-start: var(--space-2); }
+  .title h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; font-size: var(--t-md); line-height: var(--leading-tight); }
+  .title h3 a:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+  .facts, .newer { margin-inline-start: calc(var(--target-min) + var(--space-2)); }
   .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-sm); }
   .meta strong { color: var(--ink); font-weight: 650; }
   .mono { font-family: var(--font-mono); }
-  .facts { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(13rem, 2.2fr) 4.5rem minmax(9rem, 1.3fr); gap: var(--space-1) var(--space-4); margin: var(--space-2) 0 0; font-size: var(--t-base); line-height: 1.45; }
+  .facts { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(13rem, 2.2fr) 4.5rem minmax(9rem, 1.3fr); gap: var(--space-1) var(--space-4); margin-block: var(--space-1) 0; font-size: var(--t-base); line-height: 1.45; }
   .facts dt { color: var(--muted); font-size: var(--t-xs); line-height: 1.6; }
   .facts .line { display: block; }
   .facts dd { margin: 0; color: var(--ink); }
   .missing, .muted { color: var(--muted); }
-  .newer { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--t-sm); }
+  .newer { margin-block: var(--space-1) 0; color: var(--ink-2); font-size: var(--t-sm); }
   .item-actions { padding-block-start: var(--space-1); }
+  .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 56rem) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 40rem) {
     .head h1 { font-size: var(--t-2xl); }
-    .item { grid-template-columns: auto minmax(0, 1fr); padding-inline-end: var(--space-2); }
-    .item-actions { grid-column: 2; padding-block-start: 0; }
+    .item { padding-inline-end: var(--space-1); }
+    .facts, .newer { margin-inline-start: var(--space-3); }
     .facts { grid-template-columns: 1fr; gap: var(--space-1); }
     .facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); }
     .compare-bar { inset-block-start: var(--shell-height); }

@@ -7,16 +7,17 @@
     description?: string;
     retryHref?: string;
     action?: Snippet;
+    level?: 2 | 3;
   }
 
-  let { title = '資料暫時無法取得', description, retryHref, action }: Props = $props();
+  let { title = '資料暫時無法取得', description, retryHref, action, level }: Props = $props();
 </script>
 
 {#snippet retry()}
   {#if retryHref}<a href={retryHref} data-sveltekit-reload>再試一次</a>{/if}
 {/snippet}
 
-<EmptyState {title} {description} tone="error" action={action ?? (retryHref ? retry : undefined)} />
+<EmptyState {title} {description} {level} tone="error" action={action ?? (retryHref ? retry : undefined)} />
 
 <style>
   a {

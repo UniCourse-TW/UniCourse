@@ -4,7 +4,7 @@
   import { searchSorts, type OverviewSearchFilters } from './overview-paths';
   import FilterSelect from './ui/FilterSelect.svelte';
 
-  let { schools, terms, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint }: {
+  let { schools, terms, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId }: {
     schools: School[];
     terms: string[];
     filters?: OverviewSearchFilters;
@@ -13,11 +13,14 @@
     empty?: boolean;
     compact?: boolean;
     keywordHint?: string;
+    /** ID of an error message about the keyword; marks the field invalid and links the message. */
+    invalidId?: string;
   } = $props();
 
   const departmentOptions = $props.id();
   const hintId = `${departmentOptions}-hint`;
   const sortLabelId = `${departmentOptions}-sort`;
+  const applyNoteId = `${departmentOptions}-apply`;
   let selectedSchool = $derived(filters?.school ?? '');
   let selectedTerm = $derived(filters?.term ?? terms[0] ?? 'all');
   let schoolOptions = $derived([
@@ -26,7 +29,9 @@
   ]);
   let termOptions = $derived([{ value: 'all', label: '全部學期' }, ...terms.map((term) => ({ value: term, label: term }))]);
   let advancedCount = $derived(Number(Boolean(filters?.department && (empty || !selectedSchool))) + Number(Boolean(!externalSort && filters && filters.sort !== 'relevance')));
-  let loading = $derived(navigating.to?.url.pathname === '/' && navigating.to.url.searchParams.has('term'));
+  // Same rule as the results' busy state (overview-search.svelte), so the button and the list agree.
+  let loading = $derived(navigating.to?.url.pathname === '/' && navigating.from?.url.search !== navigating.to.url.search
+    && (navigating.to.url.searchParams.has('q') || navigating.to.url.searchParams.has('term')));
 
   let keyword = $state<HTMLInputElement>();
   let ready = $state(false);
@@ -49,13 +54,17 @@
 </script>
 
 {#snippet departmentField(value: string)}
-  <label class="department-field">
-    <span>開課單位</span>
-    {#key `${selectedSchool}|${value}`}
-      <input name="department" list={departments?.length ? departmentOptions : undefined} defaultValue={value}
-        placeholder={departments?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" />
-    {/key}
-  </label>
+  <div class="department-field">
+    <label>
+      <span>開課單位</span>
+      {#key `${selectedSchool}|${value}`}
+        <input name="department" list={departments?.length ? departmentOptions : undefined} defaultValue={value}
+          placeholder={departments?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" aria-describedby={applyNoteId} />
+      {/key}
+    </label>
+    <!-- The school and term menus apply at once; this text field waits for 搜尋 / Enter. -->
+    <p class="apply-note" id={applyNoteId}>按「搜尋」或 Enter 套用</p>
+  </div>
   {#if departments?.length}
     <datalist id={departmentOptions}>
       {#each departments as unit (unit)}<option value={unit}></option>{/each}
@@ -74,7 +83,8 @@
         <div class="search-input">
           <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75" /><path d="m15 15 4 4" /></svg>
           {#key filters?.query ?? ''}
-            <input id="course-keyword" name="q" type="search" bind:this={keyword} defaultValue={filters?.query ?? ''} maxlength="100" placeholder="課名、教師或課號" aria-describedby={keywordHint ? hintId : undefined} />
+            <input id="course-keyword" name="q" type="search" bind:this={keyword} defaultValue={filters?.query ?? ''} maxlength="100" placeholder="課名、教師或課號" aria-describedby={[keywordHint ? hintId : '', invalidId ?? ''].filter(Boolean).join(' ') || undefined}
+              aria-invalid={invalidId ? 'true' : undefined} />
           {/key}
         </div>
         {#if empty && ready && filters?.query}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}
@@ -126,6 +136,9 @@
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
   button:hover { text-decoration: underline; }
   .advanced { grid-column: 1 / -1; min-width: 0; }
+  .department-field { display: grid; gap: 2px; min-width: 0; }
+  .apply-note { margin: 0; color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
+  input[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
   .has-department > .department-field { grid-column: 1 / 3; }
   .has-department > .advanced { grid-column: 3 / -1; }
   summary { width: fit-content; min-height: var(--target-min); padding-inline: var(--space-2); align-content: center; border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; cursor: pointer; }
@@ -166,6 +179,17 @@
     .result-filters:not(.has-department) .advanced:not([open]) summary { padding-inline: var(--space-1); }
     .advanced-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     select { text-overflow: ellipsis; }
+  }
+  /* Large text (the container is narrow in ems): every field gets its own row so the chosen school and
+     term stay readable instead of being cut to「所…」「11…」. Needs an inline-size container ancestor. */
+  @container (max-width: 19em) {
+    .result-filters, .result-filters:not(.has-department) { grid-template-columns: minmax(0, 1fr) auto; }
+    .result-filters > .keyword, .result-filters:not(.has-department) > .keyword { grid-column: 1; }
+    .result-filters > button, .result-filters:not(.has-department) > button { grid-area: 1 / 2; }
+    .result-filters > :is(.school-field, .term-field, .department-field, .advanced),
+    .result-filters:not(.has-department) > :is(.school-field, .term-field),
+    .result-filters:not(.has-department) .advanced:not([open]):not(:has(summary span)) { grid-column: 1 / -1; }
+    .result-filters :is(.school-field, .term-field) :global(select) { padding-inline: var(--space-2); font-size: var(--t-base); }
   }
   @media (max-width: 53.99rem) {
     .empty { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -8,6 +8,7 @@
   import SchoolsInstructorDiscussions from '$lib/schools-instructor-discussions.svelte';
   import SchoolsTeachingHistory from '$lib/schools-teaching-history.svelte';
   import SchoolsSectionLinks from '$lib/schools-section-links.svelte';
+  import SearchReturnLink from '$lib/search-return-link.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import FilterBar from '$lib/ui/FilterBar.svelte';
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
@@ -55,9 +56,12 @@
 <svelte:head><title>{instructor.name} · {instructor.schoolName}｜UniCourse</title></svelte:head>
 
 <div class="browse-page instructor-page">
+  <div class="crumbs-row">
   <nav class="browse-crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href="/schools">學校</a><span aria-hidden="true">/</span><a href={schoolHref(instructor.school)}>{instructor.schoolName}</a><span aria-hidden="true">/</span><span aria-current="page">{instructor.name}</span>
   </nav>
+    <SearchReturnLink />
+  </div>
   <header class="browse-head" id="instructor-top" tabindex="-1">
     <div class="browse-stack">
       <h1>{instructor.name}</h1>
@@ -167,7 +171,8 @@
   .rating-courses a { display: inline-block; }
   .rating-tail { white-space: nowrap; }
   .rating-courses ul { margin: 0; padding-inline-start: var(--space-5); }
-  .instructor-page .browse-crumbs + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
+  .crumbs-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); min-width: 0; }
+  .instructor-page .crumbs-row + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
   .instructor-page :global(:is(#instructor-top, #history, #offerings, #discussions, #rated-courses)) { scroll-margin-block-start: 4.5rem; }
   .instructor-section { margin-block-start: var(--space-3); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
   .instructor-page :global(.browse-note) { text-wrap: pretty; }
@@ -186,7 +191,7 @@
     .enhancedFilters .filter-hint { display: block; order: 1; align-self: center; }
 
     .instructor-page { grid-template-areas: 'crumbs crumbs' 'heading links' 'stats stats' 'history history' 'offerings offerings' 'discussions discussions' 'top top'; grid-template-columns: minmax(0, 1fr) auto; }
-    .browse-crumbs { grid-area: crumbs; }
+    .crumbs-row { grid-area: crumbs; }
     .browse-head { grid-area: heading; }
     .instructor-stats { grid-area: stats; }
     .instructor-section { margin-block-start: var(--space-1); }

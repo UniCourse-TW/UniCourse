@@ -80,6 +80,29 @@ export function shortName(offering: Pick<Offering, 'title' | 'classCode'>) {
   return offering.classCode ? `${title} ${offering.classCode}` : title;
 }
 
+/** 「國立清華大學」→「清華」: enough to tell schools apart in a one-line legend. */
+export function schoolShort(name: string) {
+  return name.replace(/^(國立|私立|市立)/u, '').replace(/(科技)?大學$/u, (_, tech: string | undefined) => tech ? '科大' : '') || name;
+}
+
+/**
+ * One-line names that tell the compared sections apart: only the parts that differ between them
+ * (title, school, term, section), e.g.「線性代數・清華 01」 next to「線性代數・臺灣師範 01」.
+ */
+export function legendNames(offerings: Pick<Offering, 'title' | 'schoolName' | 'term' | 'classCode' | 'courseCode'>[]) {
+  const varies = (pick: (offering: (typeof offerings)[number]) => string) => new Set(offerings.map(pick)).size > 1;
+  const titles = varies((offering) => offering.title);
+  const schools = varies((offering) => offering.schoolName);
+  const terms = varies((offering) => offering.term);
+  return offerings.map((offering) => {
+    const chars = Array.from(offering.title);
+    const title = chars.length > 6 ? `${chars.slice(0, 5).join('')}…` : offering.title;
+    const where = [schools ? schoolShort(offering.schoolName) : '', terms ? offering.term : '', offering.classCode ?? (titles ? '' : offering.courseCode)]
+      .filter(Boolean).join(' ');
+    return [titles || !where ? title : '', where].filter(Boolean).join('・');
+  });
+}
+
 /** Notes that change how numbers read come first; the demo note goes last. */
 export function noteTone(note: CompareNote) {
   return note.kind === 'schedule_overlap' || note.kind === 'withdrawn' ? 'warn' : 'info';

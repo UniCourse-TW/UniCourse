@@ -6,7 +6,7 @@
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
   import SearchReturnLink from '$lib/search-return-link.svelte';
-  import { letters, meetingLines, noteText, noteTone, offeringLabel, percent, sectionCode, shortName } from '$lib/shortlist-format';
+  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel, percent, sectionCode } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -23,6 +23,7 @@
   let seriesMax = $derived(Math.max(1, ...items.flatMap((item) => item.course.series.map((point) => point.enrolled ?? point.capacity ?? 0))));
   let seatsMax = $derived(Math.max(1, ...items.flatMap((item) => [item.seats.enrolled ?? 0, item.seats.capacity ?? 0])));
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
+  let legend = $derived(legendNames(items.map((item) => item.offering)));
 
   function without(id: string) {
     const rest = items.map((item) => item.offering.id).filter((other) => other !== id);
@@ -145,15 +146,19 @@
   <span class="sub">共 {displayValue(course.offerings)} 班・<span class="mono">{course.courseCode}</span></span>
 {/snippet}
 
-{#snippet bars(points: Point[], pick: (point: Point) => number | null | undefined, unit: string)}
-  <span class="bars" role="img" aria-label={barsLabel(points, pick, unit)}>
-    {#each points as point (point.term)}
-      {@const value = pick(point)}
-      <span class="bar" class:none={value == null} style:block-size={value == null ? '100%' : `${Math.max(3, (100 * value) / seriesMax)}%`}
-        title={`${point.term}：${value == null ? '未公布' : `${displayValue(value)} ${unit}`}`}></span>
-    {/each}
+{#snippet bars(points: Point[], pick: (point: Point) => number | null | undefined, unit: string, capacity = false)}
+  <!-- The axis is exactly as wide as the bars, so the last term label sits under the last bar. -->
+  <span class="trend" style:--n={points.length}>
+    <span class="bars" class:capacity role="img" aria-label={barsLabel(points, pick, unit)}>
+      {#each points as point (point.term)}
+        {@const value = pick(point)}
+        <span class="bar" class:none={value == null} style:block-size={value == null ? '100%' : `${Math.max(3, (100 * value) / seriesMax)}%`}
+          title={`${point.term}：${value == null ? '未公布' : `${displayValue(value)} ${unit}`}`}></span>
+      {/each}
+    </span>
+    {#if points.length > 1}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span><span>{points.at(-1)?.term}</span></span>
+    {:else if points.length}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span></span>{/if}
   </span>
-  {#if points.length > 1}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span><span>{points.at(-1)?.term}</span></span>{/if}
 {/snippet}
 
 {#snippet trendCell(item: CompareItem)}
@@ -162,7 +167,8 @@
     {@render bars(course.series, (point) => point.enrolled, '人')}
     <span class="sub">累計 <span class="num">{displayValue(course.enrolledTotal)}</span> 人次・{course.enrolledTerms}/{course.terms} 期有公布</span>
   {:else if course.capacityTotal != null}
-    {@render bars(course.series, (point) => point.capacity, '個名額')}
+    <span class="series-kind">改畫名額（學校未公布人數）</span>
+    {@render bars(course.series, (point) => point.capacity, '個名額', true)}
     <span class="sub">學校只公布名額：累計 <span class="num">{displayValue(course.capacityTotal)}</span> 個名額・{course.capacityTerms}/{course.terms} 期</span>
   {:else}{@render missingText('歷年人數與名額都未公布')}{/if}
 {/snippet}
@@ -231,10 +237,11 @@
   <header class="head">
     <h1>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
     <p class="dek"><strong>班次</strong>是某學期的一個班；<strong>這門課的歷年資料</strong>彙整同校同課號的所有學期。</p>
+    <p class="stored">{data.shortlist.source === 'account' ? `候選清單已存到帳號 @${data.user?.username ?? ''}，換裝置登入也看得到` : '候選清單存在這個瀏覽器（未登入）'}</p>
   </header>
 
   {#if data.error}
-    <ErrorState title="暫時無法取得比較資料" description="候選清單沒有遺失，請稍後再試。" retryHref={`/shortlist/compare?ids=${data.ids.join('.')}`} />
+    <ErrorState level={2} title="暫時無法取得比較資料" description="候選清單沒有遺失，請稍後再試。" retryHref={`/shortlist/compare?ids=${data.ids.join('.')}`} />
   {:else if items.length < 2}
     <div class="empty">
       <h2>{items.length === 1 ? '再選一班才能比較' : '選 2–4 班來比較'}</h2>
@@ -281,8 +288,11 @@
     </div>
 
     <div class="phone">
+      <nav class="p-jump" aria-label="跳到比較項目">
+        {#each groups as group (group.key)}<a href={`#p-${group.key}`}>{group.key === 'offering' ? '班次' : group.key === 'course' ? '歷年' : '評價'}</a>{/each}
+      </nav>
       <div class="legend" aria-hidden="true">
-        {#each items as item, index (item.offering.id)}<span><span class="letter tiny">{letters[index]}</span>{shortName(item.offering)}</span>{/each}
+        {#each items as item, index (item.offering.id)}<span title={offeringLabel(item.offering)}><span class="letter tiny">{letters[index]}</span><span class="legend-name">{legend[index]}</span></span>{/each}
       </div>
       <ol class="cands" aria-label="比較的班次">
         {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index)}</li>{/each}
@@ -292,7 +302,7 @@
           <h2 id={`p-${group.key}`}>{group.title}<span class="group-note">{group.note}</span></h2>
           {#each group.rows as row (row.key)}
             {@const allSame = same(row)}
-            <div class="p-row" class:same={allSame}>
+            <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
               <h3>{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}</h3>
               {#if allSame}
                 <div class="p-cell only">{@render row.cell(items[0])}</div>
@@ -358,10 +368,15 @@
   .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--brand); }
   .meter .fill.over { background: var(--warn); }
   .meter .cap { position: absolute; inset-block: -3px; inline-size: 2px; background: var(--ink); }
-  .bars { display: flex; align-items: end; gap: 2px; max-inline-size: 12rem; block-size: 2.5rem; padding-block-end: 1px; border-block-end: 1px solid var(--axis); }
-  .bar { flex: 1 1 0; max-inline-size: 1.25rem; border-radius: 2px 2px 0 0; background: var(--series-1); }
+  .trend { display: block; inline-size: min(100%, 12rem, calc(var(--n) * 1.25rem + (var(--n) - 1) * 2px)); min-inline-size: 4.5rem; }
+  .bars { display: flex; align-items: end; gap: 2px; block-size: 2.5rem; padding-block-end: 1px; border-block-end: 1px solid var(--axis); }
+  .bar { flex: 1 1 0; border-radius: 2px 2px 0 0; background: var(--series-1); }
   .bar.none { background: transparent; border: 1px dashed var(--axis); border-block-end: 0; }
-  .bar-axis { display: flex; justify-content: space-between; max-inline-size: 12rem; color: var(--muted); font-size: var(--t-xs); }
+  /* Capacity drawn in place of enrolment: outlined, so it never reads as students. */
+  .bars.capacity .bar:not(.none) { border: 1.5px solid var(--series-1); border-block-end: 0; background: color-mix(in srgb, var(--series-1) 14%, transparent); }
+  .series-kind { display: block; margin-block-end: 2px; color: var(--ink-2); font-size: var(--t-xs); font-weight: 650; }
+  .bar-axis { display: flex; justify-content: space-between; gap: var(--space-1); color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }
+  .stored { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
   .links a { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
   .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
@@ -398,13 +413,22 @@
     .p-cell { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
     .p-cell.only { display: block; }
     .p-cell dd { margin: 0; min-width: 0; }
-    .bars, .bar-axis, .meter { max-inline-size: 100%; }
+    .meter { max-inline-size: 100%; }
+    .phone { container-type: inline-size; }
+    .p-jump { display: flex; gap: var(--space-2); margin-block-end: calc(-1 * var(--space-2)); }
+    .p-jump a { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel-raised); font-size: var(--t-sm); font-weight: 650; text-decoration: none; }
+    .p-group h2, .p-row { scroll-margin-block-start: calc(var(--shell-height) + 5rem); }
     .legend { position: sticky; inset-block-start: var(--shell-height); z-index: 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); margin-block-end: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: var(--t-sm); font-weight: 600; }
-    .legend > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .legend > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; }
+    .legend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
     .cands { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .cands .cand-box { grid-template-columns: 1fr; }
     .cands .cand-box .cand-actions { grid-column: 1; }
     .cands .cand-title { font-size: var(--t-base); }
+  }
+  /* Large text: the phone column is narrow in ems, so cards and the legend go to one column. */
+  @container (max-width: 18em) {
+    .cands, .legend { grid-template-columns: 1fr; }
   }
 </style>

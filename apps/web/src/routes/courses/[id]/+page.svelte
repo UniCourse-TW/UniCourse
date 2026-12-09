@@ -206,9 +206,9 @@
       </p>
     </div>
     <div class="actions">
-      <ShortlistToggle id={course.id} label={offeringLabel(course)} />
+      <ShortlistToggle id={course.id} label={offeringLabel(course)} primary />
       {#if isHttpUrl(course.sourceUrl)}
-        <a class="button primary" href={course.sourceUrl} target="_blank" rel="noopener noreferrer">{sourceLabel}<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
+        <a class="button" href={course.sourceUrl} target="_blank" rel="noopener noreferrer">{sourceLabel}<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
       {/if}
       {#if syllabus}
         <a class="button" href={syllabus} target="_blank" rel="noopener noreferrer">課綱<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>

@@ -16,7 +16,11 @@
   let shortlistCount = $derived(data.shortlist.ids.length);
   let notice = $derived(shortlistUi.notice);
 
-  afterNavigate(() => { accountOpen = false; });
+  afterNavigate(({ from, to }) => {
+    accountOpen = false;
+    // An undo offer belongs to the page it was made on.
+    if (shortlistUi.notice?.undo && from && to && from.url.pathname !== to.url.pathname) shortlistUi.dismiss();
+  });
 
   const tabs = [
     { href: '/', label: '查課' },
@@ -148,7 +152,7 @@
   .set-light { display: none; }
   .nav-search[aria-current], .nav-shortlist[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
   .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
-  .nav-shortlist .label { display: none; }
+  /* The word stays on phones too: a bare bookmark icon is not obviously「候選清單」. */
   .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
   .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
   .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); max-inline-size: min(36rem, 100%); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--ink); color: var(--bg); box-shadow: 0 10px 24px rgb(0 0 0 / 0.2); font-size: var(--t-base); pointer-events: auto; }
@@ -161,7 +165,7 @@
   .nav-search span { display: none; }
   @media (min-width: 56rem) {
     .nav-search { display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); font-size: var(--t-base); font-weight: 650; }
-    .nav-search span, .nav-shortlist .label { display: inline; }
+    .nav-search span { display: inline; }
   }
   [data-shell-theme='dark'] .set-light { display: inline-grid; }
   @media (prefers-color-scheme: dark) {

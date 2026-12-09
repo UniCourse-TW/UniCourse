@@ -21,8 +21,9 @@ class ShortlistUi {
     this.notice = notice;
     this.serial += 1;
     clearTimeout(this.#timer);
-    // Errors stay until dismissed; confirmations fade after a while unless the pointer or focus is on them.
-    if (notice.tone === 'done') this.#timer = setTimeout(() => this.dismiss(), 8000);
+    // Errors and undo offers stay until dismissed (or, for undo, until leaving the page), so nobody has to
+    // race a timer; plain confirmations fade after a while unless the pointer or focus is on them.
+    if (notice.tone === 'done' && !notice.undo) this.#timer = setTimeout(() => this.dismiss(), 8000);
   }
 
   hold() {
