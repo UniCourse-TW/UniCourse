@@ -32,7 +32,7 @@ const VIEWPORTS = {
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
 };
 
-const ACCOUNT = { username: 'ui_shortlist_demo', password: 'ui-shortlist-demo-pass', displayName: '候選示範帳號' };
+const ACCOUNT = { username: 'ui_shortlist_demo', password: 'ui-shortlist-demo-pass', displayName: '示範同學' };
 
 const ids = await lookupIds();
 const session = await signIn();

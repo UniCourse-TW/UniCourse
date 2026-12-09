@@ -92,8 +92,8 @@
   .primary button:not(.on):hover { border-color: var(--brand-ink); background: var(--brand-ink); }
   .verb { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
   .verb::before { content: ''; inline-size: 1px; block-size: 1em; background: var(--control-line); }
-  /* In rows and cards the button is quieter (no frame) until saved, so the course title stays first. */
-  .compact button { padding-inline: var(--space-2); border-color: transparent; background: transparent; font-size: var(--t-sm); }
+  /* In rows and cards: a light frame, so it reads as the row's action without outweighing the title. */
+  .compact button { padding-inline: var(--space-2); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: transparent; font-size: var(--t-sm); }
   .compact button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }
-  .compact button.on { border-color: transparent; background: var(--brand-wash); }
+  .compact button.on { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: var(--brand-wash); }
 </style>

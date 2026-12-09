@@ -68,6 +68,12 @@
   let facetLabel = $derived(facetKind === 'school' ? '學校' : '學期');
 
   let isEmpty = $derived(result?.total === 0);
+  /** No hits for a long keyword: its first two characters (e.g.「量子烹飪學」→「量子」) often find the course. */
+  let shorterQuery = $derived.by(() => {
+    const chars = Array.from(filters.query.trim());
+    // Chinese titles only: shortening a course code or an English word to two letters would not help.
+    return isEmpty && chars.length >= 3 && /^\p{Script=Han}{3,}$/u.test(chars.join('')) ? chars.slice(0, 2).join('') : '';
+  });
   let range = $derived(result && totalPages > 1 ? `第 ${displayValue(result.offset + 1)}–${displayValue(result.offset + courses.length)} 筆，` : '');
   let pending = $derived(navigating.to?.url.pathname === '/' && navigating.to.url.search !== page.url.search
     && (navigating.to.url.searchParams.has('q') || navigating.to.url.searchParams.has('term')));
@@ -261,7 +267,6 @@
     {#if hasEnrollment || hasCapacity}<span class="scale-full">每頁尺度不同（本頁 0–{displayValue(enrollmentMax)} 人）</span><span class="scale-short">本頁 0–{displayValue(enrollmentMax)} 人</span>{/if}
     {#if hasCapacity}<span><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
     {#if hasOverCapacity}<span><i class="key-over" aria-hidden="true"></i>橘＝超額</span>{/if}
-    {#if hasUnknownCapacity}<span class="desktop-key">無刻線＝未公布名額</span>{/if}
     {#if hasUnknownCapacity || hasUnknownEnrollment}
       <span class:mobile-key={!hasNoMeasures}>—＝未公布</span>
     {/if}
@@ -293,10 +298,18 @@
       <span class="measure" title={enrolled > capacity ? '修課人數超過校方公布名額；兩欄可能採不同口徑' : undefined}>
         <span class="sr-only">修課人數／名額：</span><span>{displayValue(enrolled)} / {displayValue(capacity)}</span>
       </span>
-    {:else if enrolled != null}<span class="measure" title="名額未公布">{displayValue(enrolled)} 人<span class="sr-only">，名額未公布</span></span>
+    {:else if enrolled != null}<span class="measure">{displayValue(enrolled)} 人<small>名額未公布</small></span>
     {:else if capacity != null}<span class="measure">名額 {displayValue(capacity)}<small>人數未公布</small></span>
     {:else}<span class="measure muted" title="修課人數／名額未公布"><span aria-hidden="true">—</span><span class="sr-only">修課人數／名額未公布</span></span>{/if}
   </span>
+{/snippet}
+
+{#snippet unavailable()}
+  <!-- The catalog is down: retry first, and what still works without it. -->
+  <div class="fix-actions">
+    <a class="button primary" href={overviewSearchHref({ ...filters, page: search.page })} data-sveltekit-reload>再試一次</a>
+    <a class="text-action" href="/shortlist">看候選清單</a>
+  </div>
 {/snippet}
 
 {#snippet fixQuery()}
@@ -308,6 +321,9 @@
       input.focus();
       input.select();
     }}>修改關鍵字</a>
+    {#if Array.from(filters.query).length > 100}
+      <a class="button secondary" href={overviewSearchHref({ ...filters, query: Array.from(filters.query.replace(/\s+/g, ' ')).slice(0, 100).join('').trim() })}>改用前 100 字搜尋</a>
+    {/if}
     <a class="text-action" href={overviewSearchHref({ ...filters, query: '' })}>清除關鍵字，保留其他條件</a>
   </div>
 {/snippet}
@@ -317,7 +333,7 @@
     <div id="search-problem">
     <ErrorState level={2} title={invalid ? '無法使用這個搜尋條件' : '暫時無法取得搜尋結果'}
       description={invalid ? '關鍵字最多 100 字，不可包含換行。可直接在上方修改關鍵字，或清除關鍵字並保留其他條件。' : '目前無法連線到課程資料庫，搜尋條件已保留。'}
-      retryHref={invalid ? undefined : overviewSearchHref({ ...filters, page: search.page })} action={invalid ? fixQuery : undefined} />
+      action={invalid ? fixQuery : unavailable} />
     </div>
   {:else if !result.total}
     <div class="empty-recovery">
@@ -330,6 +346,12 @@
           {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
           <a class="text-action" href={relaxed}>{filters.query ? '保留關鍵字，清除篩選' : '清除篩選'}</a>
         </div>
+      {/if}
+      {#if !search.suggestions.length && shorterQuery}
+        <nav class="empty-examples" aria-label="較短的關鍵字">
+          <strong>試試較短的關鍵字</strong>
+          <a class="button secondary" href={overviewSearchHref({ ...filters, query: shorterQuery })}>{shorterQuery}</a>
+        </nav>
       {/if}
       {#if search.suggestions.length || search.exampleQueries.length}
         <nav class="empty-examples" aria-label="搜尋建議">
@@ -578,18 +600,19 @@
   .button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target-min); padding-inline: var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); text-decoration: none; font: inherit; font-weight: 650; cursor: pointer; }
   .button:hover { text-decoration: underline; }
   .secondary { border-color: var(--control-line); }
+  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   @media (min-width: 56.01rem) {
     .desktop-results { --table-pad-block: .125rem; }
   }
   @media (max-width: 56rem) {
-    .desktop-results, .meter-key .desktop-key { display: none; }
+    .desktop-results { display: none; }
     .meter-key .mobile-key { display: inline-flex; }
     /* Pinned above the cards, the key has to stay on one line; "本頁" still says the scale is per page. */
     .with-jump .meter-key .scale-full { display: none; }
     .with-jump .meter-key .scale-short { display: inline-flex; }
     .result-top summary { white-space: nowrap; }
     .result-summary { gap: 0 var(--space-2); }
-    .result-guide.with-jump { position: sticky; top: var(--shell-height); z-index: 4; display: flex; align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); }
+    .result-guide.with-jump { position: sticky; top: var(--shell-height); z-index: 4; display: flex; align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
     .mobile-jump.text-action { display: inline-flex; flex: none; margin-inline-start: auto; font-size: var(--t-sm); }
     .mobile-jump[aria-current] { font-weight: 700; }
     .with-jump ~ .result-footer { scroll-margin-block-start: var(--target-min); }

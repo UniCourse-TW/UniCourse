@@ -11,7 +11,7 @@
   import { englishTitle } from '$lib/course-title';
   import { shortDateTime } from '$lib/community-format';
   import { importedAt, isHttpUrl, meeting, requirement } from '$lib/format';
-  import { departmentHref, instructorHref, schoolHref } from '$lib/overview-paths';
+  import { departmentHref, instructorHref, overviewSearchHref, schoolHref } from '$lib/overview-paths';
   import Badge from '$lib/ui/Badge.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import SearchReturnLink from '$lib/search-return-link.svelte';
@@ -175,7 +175,7 @@
     <a href="/">查課</a><span aria-hidden="true">/</span><a href={schoolHref(course.school)}>{course.schoolName}</a>
     {#if course.department}<span aria-hidden="true">/</span><a href={departmentHref(course.school, course.department)}>{course.department}</a>{/if}
   </nav>
-    <SearchReturnLink />
+    <SearchReturnLink fallback={{ href: overviewSearchHref({ query: course.title, school: course.school, term: 'all' }), label: `在 ${course.schoolName} 搜尋「${course.title}」` }} />
   </div>
 
   <header class="head">
@@ -213,6 +213,7 @@
       {#if syllabus}
         <a class="button" href={syllabus} target="_blank" rel="noopener noreferrer">課綱<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
       {/if}
+      <p class="actions-note stored">{data.shortlist.source === 'account' ? '候選清單存在帳號，換裝置登入也看得到' : '候選清單存在這個瀏覽器（未登入）'}</p>
       <p class="actions-note">更新於 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>・臺北時間{#if isHttpUrl(course.sourceUrl)}；即時名額以校方為準{/if}</p>
     </div>
   </header>
@@ -442,7 +443,8 @@
 
   .head { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: start; justify-content: space-between; }
   .title { flex: 1 1 28rem; display: grid; gap: var(--space-1); min-inline-size: 0; }
-  h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; }
+  /* Long titles use the full line: balancing left a third of each line empty on phones. */
+  h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; text-wrap: pretty !important; }
   .en { color: var(--ink-2); font-size: var(--t-md); overflow-wrap: anywhere; }
   .schedule { display: contents; }
   .meta .slot { display: inline-flex; flex-wrap: wrap; align-items: baseline; white-space: normal; }

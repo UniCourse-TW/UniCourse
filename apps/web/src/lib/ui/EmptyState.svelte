@@ -23,7 +23,7 @@
 
 <style>
   .state {
-    padding: var(--space-12) var(--space-4);
+    padding: var(--space-8) var(--space-4);
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
     color: var(--ink);

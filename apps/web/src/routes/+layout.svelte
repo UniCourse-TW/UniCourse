@@ -150,6 +150,8 @@
   .tools { min-width: 0; gap: var(--space-1); margin-inline-start: auto; }
   .icon-action, .account summary { display: inline-grid; place-items: center; min-width: var(--target-min); min-height: var(--target-min); padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink-2); cursor: pointer; }
   .set-light { display: none; }
+  /* Icons grow with the root text size (150 % text), like the labels next to them. */
+  .icon-action svg { inline-size: 1.2rem; block-size: 1.2rem; }
   .nav-search[aria-current], .nav-shortlist[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
   .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
   /* The word stays on phones too: a bare bookmark icon is not obviously「候選清單」. */

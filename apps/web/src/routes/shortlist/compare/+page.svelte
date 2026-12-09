@@ -6,7 +6,7 @@
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
   import SearchReturnLink from '$lib/search-return-link.svelte';
-  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel, percent, sectionCode } from '$lib/shortlist-format';
+  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel, percent } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -93,6 +93,16 @@
       ]
     }
   ]);
+
+  /** Cells that differ from what most columns share (e.g. the one 選修 among 必修), to make them stand out. */
+  function outliers(row: Row) {
+    if (!row.value || items.length < 3) return new Set<string>();
+    const counts = new Map<string, number>();
+    for (const item of items) counts.set(row.value(item), (counts.get(row.value(item)) ?? 0) + 1);
+    const [mode, count] = [...counts].sort((left, right) => right[1] - left[1])[0];
+    if (count < 2 || count === items.length) return new Set<string>();
+    return new Set(items.filter((item) => row.value!(item) !== mode).map((item) => item.offering.id));
+  }
 
   function same(row: Row) {
     if (!row.value || items.length < 2) return false;
@@ -212,7 +222,7 @@
   <span class="cand-text">
     <a class="cand-title" href={`/courses/${item.offering.id}`}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
     <span class="cand-school"><a href={schoolHref(item.offering.school)}>{item.offering.schoolName}</a></span>
-    <span class="cand-code"><span class="mono">{item.offering.term}</span>・<span class="mono">{sectionCode(item.offering)}</span></span>
+    <span class="cand-code"><span class="mono token">{item.offering.term}</span>・<span class="mono token">{item.offering.courseCode}</span>{#if item.offering.classCode} <span class="token">班次 <span class="mono">{item.offering.classCode}</span></span>{/if}</span>
     {#if item.offering.isDemo || !item.offering.active}
       <span class="badges">{#if item.offering.isDemo}<Badge label="示範" tone="demo" />{/if}{#if !item.offering.active}<Badge label="已下架" tone="inactive" />{/if}</span>
     {/if}
@@ -277,9 +287,10 @@
             <tr class="group"><th scope="colgroup" colspan={items.length + 1}>{group.title}<span class="group-note">{group.note}</span></th></tr>
             {#each group.rows as row (row.key)}
               {@const allSame = same(row)}
+              {@const odd = outliers(row)}
               <tr class:same={allSame}>
                 <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}</th>
-                {#each items as item (item.offering.id)}<td>{@render row.cell(item)}</td>{/each}
+                {#each items as item (item.offering.id)}<td class:differs={odd.has(item.offering.id)}>{@render row.cell(item)}{#if odd.has(item.offering.id)}<span class="differs-tag">和其他班不同</span>{/if}</td>{/each}
               </tr>
             {/each}
           </tbody>
@@ -302,6 +313,7 @@
           <h2 id={`p-${group.key}`}>{group.title}<span class="group-note">{group.note}</span></h2>
           {#each group.rows as row (row.key)}
             {@const allSame = same(row)}
+            {@const odd = outliers(row)}
             <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
               <h3>{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}</h3>
               {#if allSame}
@@ -309,7 +321,7 @@
               {:else}
                 <dl>
                   {#each items as item, index (item.offering.id)}
-                    <div class="p-cell"><dt><span class="letter small">{letters[index]}</span><span class="sr-only">{item.offering.title}</span></dt><dd>{@render row.cell(item)}</dd></div>
+                    <div class="p-cell" class:differs={odd.has(item.offering.id)}><dt><span class="letter small">{letters[index]}</span><span class="sr-only">{item.offering.title}</span></dt><dd>{@render row.cell(item)}{#if odd.has(item.offering.id)}<span class="differs-tag">和其他班不同</span>{/if}</dd></div>
                   {/each}
                 </dl>
               {/if}
@@ -379,6 +391,10 @@
   .stored { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
   .links a { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
+  .token { white-space: nowrap; }
+  .differs { box-shadow: inset 3px 0 0 var(--warn); }
+  .grid td.differs { background: var(--warn-wash); }
+  .differs-tag { display: block; margin-block-start: 2px; color: var(--warn); font-size: var(--t-xs); font-weight: 650; }
   .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
   .group-note { display: block; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
