@@ -1,6 +1,7 @@
 <script lang="ts">
   import { afterNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
+  import { onMount } from 'svelte';
   import { initial } from '$lib/community-format';
   import { loginHref, profileHref } from '$lib/community-paths';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
@@ -10,11 +11,32 @@
   let { data, children }: LayoutProps = $props();
   let pathname = $derived(page.url.pathname);
   let here = $derived(pathname + page.url.search);
-  let onSearch = $derived(page.status < 400 && pathname === '/' && page.data.content?.kind === 'search' && (page.data.content.result?.total ?? 0) > 0);
+  let onSearch = $derived(page.status < 400 && pathname === '/' && page.data.content?.kind === 'search');
   let searchTarget = $derived(pathname === '/' && page.status < 400 ? '#course-keyword' : '/#course-keyword');
   let accountOpen = $state(false);
   let shortlistCount = $derived(data.shortlist.ids.length);
   let notice = $derived(shortlistUi.notice);
+
+  /**
+   * Sticky bars below the header (search key, compare legend, shortlist bar) start at its real height. With
+   * large text the header can wrap to three rows; past a fifth of the screen it scrolls away instead, so
+   * reading space is not taken by navigation.
+   */
+  let header = $state<HTMLElement>();
+  onMount(() => {
+    if (!header || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const fit = () => {
+      const height = header!.offsetHeight;
+      const tall = height > window.innerHeight * 0.2;
+      root.toggleAttribute('data-shell-static', tall);
+      root.style.setProperty('--shell-height', tall ? '0px' : `${height}px`);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(header);
+    window.addEventListener('resize', fit);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fit); };
+  });
 
   afterNavigate(({ from, to }) => {
     accountOpen = false;
@@ -46,7 +68,7 @@
 {/snippet}
 
 <a class="skip" href="#main-content">跳至主要內容</a>
-<header class="site-header" data-shell-theme={data.theme}>
+<header class="site-header" data-shell-theme={data.theme} bind:this={header}>
   <nav class="bar" aria-label="主要導覽">
     <a href="/" class="wordmark" aria-label="UniCourse 首頁">
       <img src="/unicourse.png" alt="" width="28" height="28" />
@@ -141,6 +163,7 @@
   .skip { position: fixed; z-index: 12; top: var(--space-2); left: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--bg); transform: translateY(-150%); }
   .skip:focus { transform: none; }
   .site-header { position: sticky; inset-block-start: 0; z-index: 10; border-block-end: 1px solid var(--line); background: var(--bg); }
+  :global(html[data-shell-static]) .site-header { position: static; }
   .bar, .page, .footer-inner { width: min(100% - 2 * clamp(1rem, 3vw, 2.5rem), 73rem); margin-inline: auto; }
   .bar, .tools, .tabs, .wordmark { display: flex; align-items: center; }
   .bar { gap: clamp(0.75rem, 2vw, 2rem); min-block-size: 3.75rem; }
@@ -164,6 +187,10 @@
      beside the wordmark even when signed in. Wider screens show「候選」 as well. */
   @media (max-width: 30rem) { .nav-shortlist .label { display: none; } }
   .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
+  /* Phones: the shortlist's compare bar is pinned to the bottom, so notices (with 復原) sit above it. */
+  @media (max-width: 40rem) {
+    :global(body:has(.compare-bar)) .toast-region { inset-block-end: calc(max(var(--space-4), env(safe-area-inset-bottom)) + 4.5rem); }
+  }
   .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); max-inline-size: min(36rem, 100%); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--ink); color: var(--bg); box-shadow: 0 10px 24px rgb(0 0 0 / 0.2); font-size: var(--t-base); pointer-events: auto; }
   .toast.error { background: var(--down); color: #fff; }
   .toast-text { padding-block: var(--space-2); font-weight: 600; }

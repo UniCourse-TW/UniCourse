@@ -41,7 +41,9 @@ test('saves sections from search, compares them and returns to the same search',
   const searchUrl = page.url();
   await page.getByRole('article').filter({ hasText: '114-2' }).getByRole('link', { name: '線性代數' }).click();
   await expect(page.getByRole('heading', { level: 1, name: '線性代數' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^已加入候選，按此移出/ })).toBeVisible();
+  // The course page states the saved status beside a plain 「移出候選」 button.
+  await expect(page.getByText('已在候選清單')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^移出候選：線性代數/ })).toBeVisible();
   await page.getByRole('link', { name: /回到搜尋結果\s*：「線性」/ }).click();
   await expect(page).toHaveURL(searchUrl);
   await expect(page.locator(':focus')).toHaveAttribute('href', /^\/courses\/\d+$/);
@@ -69,7 +71,7 @@ test('saves sections from search, compares them and returns to the same search',
   const history = page.getByRole('region', { name: /這門課的歷年資料/ });
   await expect(history.getByText('累計 113 人次・2/2 期有公布').first()).toBeVisible();
   await expect(page.getByRole('img', { name: /114-2 至 115-1 共 2 期/ }).first()).toBeVisible();
-  await page.getByRole('link', { name: /回到搜尋結果/ }).click();
+  await page.getByRole('link', { name: /回到搜尋結果/ }).first().click();
   await expect(page).toHaveURL(searchUrl);
 });
 
@@ -143,7 +145,7 @@ test('two tabs changing the browser list at once both keep their change', async 
     page.getByRole('button', { name: /^加入候選：微積分/ }).click(),
     other.getByRole('listitem').filter({ hasText: '114-2' }).getByRole('button', { name: /^移出候選：/ }).click()
   ]);
-  await expect(page.getByRole('button', { name: /^已加入候選/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^移出候選：微積分/ })).toBeVisible();
   await expect(other.getByText(/^已移出候選/)).toBeVisible();
   await expect.poll(async () => {
     const cookie = (await page.context().cookies()).find((entry) => entry.name === 'uc_shortlist')?.value ?? '';
@@ -162,6 +164,32 @@ test('sections of two schools with no published teacher are not 「相同」', a
   const teacher = page.locator('#p-teacher');
   await expect(teacher).toBeVisible();
   await expect(teacher.getByText('全部相同')).toHaveCount(0);
+});
+
+test('an instructor opened from a course leads back to that section', async ({ page }) => {
+  const { current } = await linearIds(page);
+  await page.goto(`/courses/${current}`);
+  await page.locator('.key-facts').getByRole('link', { name: '王示範' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '王示範' })).toBeVisible();
+  const back = page.getByRole('link', { name: /^回到 線性代數\s*（115-1 班次 01）/ });
+  await expect(back).toHaveAttribute('href', `/courses/${current}`);
+  // Rendered by the server from `from`, so it survives a reload.
+  await page.reload();
+  await back.click();
+  await expect(page).toHaveURL(new RegExp(`/courses/${current}$`));
+});
+
+test('dropping a column from the comparison can be undone', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '3' } });
+  const ids = ((await response.json()) as { courses: { id: string }[] }).courses.map((course) => course.id).slice(0, 3);
+  expect(ids).toHaveLength(3);
+  await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
+  await page.getByRole('link', { name: /^把 A（.*）移出這次比較/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: '並排比較 2 個班次' })).toBeVisible();
+  await expect(page.getByText('已從這次比較拿掉 A，它仍在候選清單')).toBeVisible();
+  await page.getByRole('link', { name: '復原', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
 });
 
 test.describe('without JavaScript', () => {

@@ -8,6 +8,8 @@
   import OverviewSearchForm from './overview-search-form.svelte';
   import { scheduleLines } from './schedule';
   import { rememberSearch, takeRestore } from './search-return';
+  import { recall, remember, type CachedList } from './offline-cache';
+  import OfflineList from './offline-list.svelte';
   import { offeringLabel } from './shortlist-format';
   import ShortlistToggle from './shortlist-toggle.svelte';
   import { reportedCapacity } from './schools-offerings';
@@ -68,6 +70,19 @@
   let facetLabel = $derived(facetKind === 'school' ? '學校' : '學期');
 
   let isEmpty = $derived(result?.total === 0);
+  /** The catalog is unreachable (not a bad query): show the error first and the last results this browser kept. */
+  let down = $derived(!result && !invalid);
+  let offline = $state<CachedList | null>(null);
+  $effect(() => {
+    const key = `search:${page.url.search}`;
+    if (result?.total) {
+      remember(key, filters.query, courses);
+      remember('search:last', filters.query, courses);
+      offline = null;
+    } else if (down) {
+      offline = recall(key) ?? recall('search:last');
+    }
+  });
   /** No hits for a long keyword: its first two characters (e.g.「量子烹飪學」→「量子」) often find the course. */
   let shorterQuery = $derived.by(() => {
     const chars = Array.from(filters.query.trim());
@@ -146,7 +161,10 @@
     requirement: courses.some((course) => requirement(course)),
     enrollment: courses.some((course) => course.enrolled != null || reportedCapacity(course) != null)
   });
-  let columns = $derived(allColumns.filter(({ id }) => available[id as keyof typeof available] ?? true));
+  /** A chosen school or term is in the heading: the table drops the 學期 column and names only the unit. */
+  let columns = $derived(allColumns
+    .filter(({ id }) => (id === 'term' ? filters.term === 'all' : available[id as keyof typeof available] ?? true))
+    .map((column) => (column.id === 'school' && filters.school ? { ...column, label: '開課單位' } : column)));
   let order = $derived(groupMode !== 'none' ? undefined : filters.sort === 'enrolled' ? { column: 'enrollment', direction: 'descending' as const }
     : filters.sort === 'title' ? { column: 'course', direction: 'ascending' as const }
     : !filters.query ? { column: 'term', direction: 'descending' as const } : undefined);
@@ -186,7 +204,7 @@
 <svelte:window onscroll={updateJump} onresize={updateJump} />
 
 <header class="search-header" id="search-top" tabindex="-1">
-  <h1 title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
+  <h1 title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
     : filters.query ? `搜尋「${filters.query}」` : '搜尋課程'}</h1>
   <p class="dek">
     {#if isEmpty}<strong class="ui-tabular" role="status">0 班次</strong>{/if}
@@ -196,19 +214,21 @@
   </p>
 </header>
 
-{#if !isEmpty}
-<section class="toolbar" aria-label="搜尋與篩選">
+{#snippet toolbar()}
+<section class="toolbar" class:after-error={down} aria-label="搜尋與篩選">
   <OverviewSearchForm {schools} {terms} {filters} {departments} externalSort={Boolean(result)} invalidId={invalid ? 'search-problem' : undefined} />
   {@render activeFilters()}
 </section>
-{/if}
+{/snippet}
+
+{#if !isEmpty && !down}{@render toolbar()}{/if}
 
 {#snippet activeFilters()}
   {#if hasFilters}
-    <div class="active-filters" class:menu-only={!filters.department && !isEmpty} role="group" aria-label="已套用的篩選">
+    <div class="active-filters" role="group" aria-label="已套用的篩選">
       <span>已套用</span>
-      {#if filters.school}<a class="active-chip menu-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
-      {#if filters.term !== 'all'}<a class="active-chip menu-chip" href={allTerms} aria-label={`移除篩選：${filters.term} 學期`}>{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.school}<a class="active-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.term !== 'all'}<a class="active-chip" href={allTerms} aria-label={`移除篩選：${filters.term} 學期`}>{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
       {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
       {#if !isEmpty}<a class="clear" href={relaxed}>清除篩選</a>{/if}
     </div>
@@ -268,9 +288,9 @@
 
 {#snippet meterKey()}
   <p class="meter-key">
-    {#if hasEnrollment || hasCapacity}<span class="scale-full">每頁尺度不同（本頁 0–{displayValue(enrollmentMax)} 人）</span><span class="scale-short">本頁 0–{displayValue(enrollmentMax)} 人</span>{/if}
-    {#if hasCapacity}<span><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
-    {#if hasOverCapacity}<span><i class="key-over" aria-hidden="true"></i>橘＝超額</span>{/if}
+    {#if hasEnrollment || hasCapacity}<span class="scale-full">長條依本頁最多人數縮放（0–{displayValue(enrollmentMax)} 人），換頁不能比長短</span><span class="scale-short">本頁 0–{displayValue(enrollmentMax)} 人</span>{/if}
+    {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
+    {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘＝超額</span>{/if}
     {#if hasNoMeasures}<span class="desktop-key">—＝人數與名額都未公布</span>{/if}
   </p>
 {/snippet}
@@ -330,12 +350,17 @@
   </div>
 {/snippet}
 
-<section class="results" aria-label="搜尋結果" aria-busy={pending}>
+<!-- aria-busy sits on the result lists only, so the 「正在搜尋」 status above them is read at once. -->
+<section class="results" aria-label="搜尋結果">
   {#if !result}
     <div id="search-problem">
     <ErrorState level={2} title={invalid ? '關鍵字太長或含有換行' : '暫時無法取得搜尋結果'}
-      description={invalid ? '關鍵字最多 100 字，不可包含換行。學校與學期條件會保留。' : '目前無法連線到課程資料庫，搜尋條件已保留；候選清單仍在，但班次細節可能暫時無法顯示。'}
+      description={invalid ? `關鍵字最多 100 字、不可包含換行；目前是 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '，含換行' : ''}。學校與學期條件會保留。` : '目前無法連線到課程資料庫，搜尋條件已保留；候選清單仍在，但班次細節可能暫時無法顯示。'}
       action={invalid ? fixQuery : unavailable} />
+    {#if offline?.items.length}
+      <OfflineList list={offline} title={offline.label === filters.query ? '上次在這個瀏覽器查到的班次' : `上次搜尋「${offline.label}」查到的班次`}
+        note="課程資料庫恢復前，可以先看這份舊清單，或直接開校方課程頁確認。" />
+    {/if}
     </div>
   {:else if !result.total}
     <div class="empty-recovery">
@@ -416,7 +441,7 @@
           aria-label={`第 ${search.page} 頁，共 ${totalPages} 頁：跳到分頁`}>第 {search.page}/{totalPages} 頁 <span aria-hidden="true">↓</span></a>
       {/if}
     </div>
-    <div class="desktop-results" inert={pending}>
+    <div class="desktop-results" inert={pending} aria-busy={pending}>
       {#key `${href}|${result.offset}`}
       <DataTable caption="開課班次" {columns} {order} rows={groupedCourses} rowKey={(course) => course.id} groupLabel={(row) => groupLabels.get(row.id)}
         minWidth="52rem" maxHeight="none" scrollHint={false} showCaption={false}>
@@ -434,7 +459,7 @@
             <span class="title-row"><a class="title-line" href={courseHref(course)} data-offering={course.id} aria-label={which(course)}>{@render title(course)}</a>{@render demo(course)}</span>
             <span class="code-line">{@render code(course)}</span>
           {:else if column.id === 'school'}
-            <span class="school-name">{course.schoolName}</span>
+            {#if !filters.school}<span class="school-name">{course.schoolName}</span>{/if}
             <span class="unit">{@render unit(course)}</span>
           {:else if column.id === 'term'}<span class="code">{course.term}</span>
           {:else if column.id === 'instructors'}
@@ -452,7 +477,7 @@
       </DataTable>
       {/key}
     </div>
-    <div class="mobile-results" inert={pending}>
+    <div class="mobile-results" inert={pending} aria-busy={pending}>
       {#key `${href}|${result.offset}`}
       {#each groups as [key, rows] (key)}
         {#if groupMode === 'title' && rows.length > 1}
@@ -509,14 +534,19 @@
   {/if}
 </section>
 
+<!-- While the catalog is down, changing the search comes after the error and the kept results. -->
+{#if down}{@render toolbar()}{/if}
+
 <style>
   .search-header { overflow-wrap: anywhere; }
   h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); overflow-wrap: anywhere; text-wrap: balance; }
   /* A very long query must not push the results (or an error about it) below the fold. */
+  .key-item { white-space: nowrap; }
+  .toolbar.after-error { margin-block-start: var(--space-6); }
   .search-header h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .toolbar { container-type: inline-size; }
   /* While new results load, the old ones stay readable but clearly stale. */
-  .results[aria-busy='true'] :is(.desktop-results, .mobile-results) { opacity: 0.5; transition: opacity 120ms ease 150ms; }
+  :is(.desktop-results, .mobile-results)[aria-busy='true'] { opacity: 0.5; transition: opacity 120ms ease 150ms; }
   .fix-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-4); }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
   .dek strong { color: var(--ink); }
@@ -577,7 +607,7 @@
   .measure { text-align: start; grid-area: 1 / 1; line-height: 1.25; }
   .measure.muted { font-size: var(--t-sm); }
   .measure small { display: block; color: var(--ink-2); font-size: var(--t-sm); line-height: 1.25; }
-  .meter { grid-area: 1 / 2; position: relative; display: inline-flex; height: 6px; border-radius: var(--radius-pill); background: var(--line); }
+  .meter { grid-area: 1 / 2; position: relative; display: inline-flex; height: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--axis) 45%, transparent); }
   .meter-fill { display: flex; justify-content: end; height: 100%; border-radius: inherit; background: var(--brand); overflow: hidden; }
   .meter-fill.positive { min-inline-size: min(3px, 100%); }
   .meter .excess { height: 100%; background: var(--warn); }
@@ -657,10 +687,6 @@
     .result-top { gap: 0 var(--space-1); }
     .result-top summary { padding-inline: 0; }
     .active-filters > span:first-child { display: none; }
-    /* On phones the school and term menus sit right above and show the same values (and「所有學校」
-       clears them), so only the chips the menus do not show stay. */
-    .active-filters .menu-chip { display: none; }
-    .active-filters.menu-only { display: none; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
     .empty-browse .quick-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-content: center; gap: 0 var(--space-1); line-height: var(--leading-tight); }
     .empty-browse .quick-chip :is(.browse-name, .ui-tabular) { grid-column: 1; text-align: start; }

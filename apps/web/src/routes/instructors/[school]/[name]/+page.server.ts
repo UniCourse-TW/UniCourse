@@ -60,6 +60,12 @@ export const load: PageServerLoad = async ({ fetch, params, url }) => {
     return stats?.average != null && stats.count > 0 ? [{ id: row.id, courseCode: row.courseCode, title: row.title, average: stats.average, count: stats.count }] : [];
   }).sort((left, right) => right.count - left.count);
 
+  // Opened from a course page (its instructor link carries `from`): offer the way back to that section,
+  // named, but only when it is one of this instructor's own sections.
+  const fromId = url.searchParams.get('from')?.match(/^\d{1,18}$/)?.[0];
+  const fromRow = fromId ? offerings.find((row) => String(row.id) === fromId) : undefined;
+  const from = fromRow ? { id: String(fromRow.id), title: fromRow.title, term: fromRow.term, classCode: fromRow.classCode ?? null } : null;
+
   const matrix = buildTeachingMatrix(offerings, offerings.length === instructor.summary.offerings);
   const matrixRows = matrix.rows.map((row) => ({ ...row, department: latestByCourse.get(row.id)?.department ?? null }));
 
@@ -70,6 +76,7 @@ export const load: PageServerLoad = async ({ fetch, params, url }) => {
     externalReviews: externalReviews?.data ?? null,
     courseReviews: courseReviews.filter(({ count }) => count > 0),
     listed: offerings.length,
+    from,
     updatedAt: offeringEdition(offerings)
   };
 };

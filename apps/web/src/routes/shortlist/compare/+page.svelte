@@ -1,5 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
+  import { page } from '$app/state';
+  import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import type { CompareItem } from '@unicourse/api-client';
   import { averageScore } from '$lib/community-format';
   import { compareTerms } from '$lib/course-history';
@@ -59,7 +62,11 @@
     cell: Snippet<[CompareItem]>;
     /** Comparable text per item; equal everywhere means the row says 「相同」. */
     value?: (item: CompareItem) => string;
+    /** Tag for columns sharing a value, e.g. 「同一門課」 for course-wide rows (default 「相同」). */
+    matchLabel?: string;
   }
+  /** Course-wide rows are equal for sections of the same course (same school and 課號). */
+  const sameCourse = (item: CompareItem) => `${item.offering.school}|${item.offering.courseCode}`;
   interface Group { key: string; title: string; note: string; rows: Row[] }
 
   let groups = $derived<Group[]>([
@@ -79,15 +86,15 @@
     {
       key: 'course', title: '這門課的歷年資料', note: '同校同課號，所有已收錄學期',
       rows: [
-        { key: 'history', label: '開課紀錄', cell: historyCell },
-        { key: 'trend', label: '歷年修課人數', cell: trendCell },
-        { key: 'latest', label: '最新學期', cell: latestCell }
+        { key: 'history', label: '開課紀錄', cell: historyCell, value: sameCourse, matchLabel: '同一門課' },
+        { key: 'trend', label: '歷年修課人數', cell: trendCell, value: sameCourse, matchLabel: '同一門課' },
+        { key: 'latest', label: '最新學期', cell: latestCell, value: sameCourse, matchLabel: '同一門課' }
       ]
     },
     {
       key: 'reviews', title: '評價來源', note: '評價屬於整門課（跨學期），外站文章另標本班教師',
       rows: [
-        { key: 'ratings', label: '站內評價', cell: ratingsCell },
+        { key: 'ratings', label: '站內評價', cell: ratingsCell, value: sameCourse, matchLabel: '同一門課' },
         { key: 'external', label: '外站討論', cell: externalCell },
         { key: 'links', label: '校方資料', cell: linksCell }
       ]
@@ -108,6 +115,30 @@
     });
     return [...byValue.values()].filter((group) => group.length > 1 && group.length < items.length).map((group) => group.join('、'));
   }
+
+  /** Phone cells: columns with the same value share one cell (「A B」), in first-appearance order. */
+  function cells(row: Row) {
+    const shared = new Map<string, number[]>();
+    const result: number[][] = [];
+    items.forEach((item, index) => {
+      const value = row.value?.(item);
+      if (value === undefined || value === '—') return result.push([index]);
+      const group = shared.get(value);
+      if (group) group.push(index);
+      else { const fresh = [index]; shared.set(value, fresh); result.push(fresh); }
+    });
+    return result;
+  }
+
+  /** 「不比這班」 changes only this view: say so, and offer the previous set back. */
+  function dropped(index: number) {
+    shortlistUi.notify({ text: `已從這次比較拿掉 ${letters[index]}，它仍在候選清單`, tone: 'done', link: { href: page.url.pathname + page.url.search, label: '復原' } });
+  }
+  let heading = $state<HTMLHeadingElement>();
+  afterNavigate(({ from, type }) => {
+    // The columns were re-lettered: start reading again at the heading instead of a link that is gone.
+    if (type === 'link' && from?.url.pathname === '/shortlist/compare') heading?.focus();
+  });
 
   function same(row: Row) {
     if (!row.value || items.length < 2) return false;
@@ -248,7 +279,7 @@
   <!-- Only the view is changed here; the shortlist itself is managed on /shortlist. -->
   {#if items.length > 2}
     <span class="cand-actions">
-      <a class="drop" href={without(item.offering.id)} aria-label={`把 ${letters[index]}（${offeringLabel(item.offering)}）移出這次比較，仍留在候選清單`}>不比這班</a>
+      <a class="drop" href={without(item.offering.id)} onclick={() => dropped(index)} aria-label={`把 ${letters[index]}（${offeringLabel(item.offering)}）移出這次比較，仍留在候選清單`}>不比這班</a>
     </span>
   {/if}
   </div>
@@ -265,7 +296,7 @@
     <SearchReturnLink fallback={items.length >= 2 ? { href: '/#course-search', label: '去查課' } : undefined} />
   </nav>
   <header class="head">
-    <h1>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
+    <h1 tabindex="-1" bind:this={heading}>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
     <p class="dek"><strong>班次</strong>是某學期的一個班；<strong>這門課的歷年資料</strong>彙整同校同課號的所有學期。</p>
     <p class="stored">{data.shortlist.source === 'account' ? `候選清單已存到帳號 @${data.user?.username ?? ''}，換裝置登入也看得到` : '候選清單存在這個瀏覽器（未登入）'}</p>
   </header>
@@ -309,7 +340,7 @@
               {@const allSame = same(row)}
               {@const pairs = matches(row)}
               <tr class:same={allSame}>
-                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} 相同</span>{/each}</th>
+                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}</th>
                 {#each items as item (item.offering.id)}<td>{@render row.cell(item)}</td>{/each}
               </tr>
             {/each}
@@ -335,13 +366,13 @@
             {@const allSame = same(row)}
             {@const pairs = matches(row)}
             <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
-              <h3>{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} 相同</span>{/each}</h3>
+              <h3>{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}</h3>
               {#if allSame}
                 <div class="p-cell only">{@render row.cell(items[0])}</div>
               {:else}
                 <dl>
-                  {#each items as item, index (item.offering.id)}
-                    <div class="p-cell"><dt><span class="letter small">{letters[index]}</span><span class="sr-only">{item.offering.title}</span></dt><dd>{@render row.cell(item)}</dd></div>
+                  {#each cells(row) as group (group.join())}
+                    <div class="p-cell"><dt>{#each group as index (index)}<span class="letter small">{letters[index]}</span><span class="sr-only">{offeringLabel(items[index].offering)}</span>{/each}</dt><dd>{@render row.cell(items[group[0]])}</dd></div>
                   {/each}
                 </dl>
               {/if}
@@ -350,6 +381,11 @@
         </section>
       {/each}
     </div>
+    <!-- After a long comparison (phones especially) the next steps are here too, not only at the top. -->
+    <nav class="back bottom" aria-label="比較完之後">
+      <a href="/shortlist"><span aria-hidden="true">←</span> 回候選清單換班</a>
+      <SearchReturnLink fallback={{ href: '/#course-search', label: '去查課' }} />
+    </nav>
   {/if}
 </div>
 
@@ -358,6 +394,7 @@
   .back { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
   .back > a { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
   .back > a:hover { text-decoration: underline; }
+  .back.bottom { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
   .head h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .dek { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-base); }
   .dek strong { color: var(--ink); font-weight: 650; }
@@ -448,6 +485,7 @@
     .p-row { padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
     .p-row h3 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
     .p-row dl { display: grid; gap: var(--space-2); margin: 0; }
+    .p-cell dt { display: flex; flex-direction: column; gap: 2px; }
     .p-cell { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
     .p-cell.only { display: block; }
     .p-cell dd { margin: 0; min-width: 0; }

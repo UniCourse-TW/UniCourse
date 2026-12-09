@@ -59,17 +59,24 @@
   }
 </script>
 
-<form method="POST" action={shown ? '/shortlist?/remove' : '/shortlist?/add'} class="shortlist-toggle {size}" class:primary onsubmit={submit}>
+<form method="POST" action={shown ? '/shortlist?/remove' : '/shortlist?/add'} class="shortlist-toggle {size}" class:primary class:remove-only={removeOnly} onsubmit={submit}>
+  <!-- Full size: the saved state is a status beside a plain 「移出候選」 button, so the button says only what it does. -->
+  {#if size === 'regular' && !removeOnly && saved && !busy}<span class="status" role="status"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>已在候選清單</span>{/if}
   <input type="hidden" name="id" value={id} />
   <input type="hidden" name="returnTo" value={here} />
   <button class:on={shown} aria-busy={busy}
-    aria-label={shown ? removeOnly ? `移出候選：${label}` : `已加入候選，按此移出：${label}` : `加入候選：${label}`}>
+    aria-label={shown ? removeOnly || size === 'regular' ? `移出候選：${label}` : `已加入候選，按此移出：${label}` : `加入候選：${label}`}>
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill={shown ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
       <path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" />
       {#if !shown}<path d="M12 7.5v6M9 10.5h6" stroke-linecap="round" />{/if}
     </svg>
-    {#if shown && removeOnly}
+    {#if busy}
+      <!-- Not 「已加入」 until the server has answered. -->
+      <span>{optimistic ? '加入中…' : '移出中…'}</span>
+    {:else if shown && removeOnly}
       <span>移出</span>
+    {:else if shown && size === 'regular'}
+      <span>移出候選</span>
     {:else if shown}
       <!-- Saved: say so, and say what pressing it does. -->
       <span>已加入</span><span class="verb" aria-hidden="true">移出</span>
@@ -80,7 +87,8 @@
 </form>
 
 <style>
-  .shortlist-toggle { display: inline-flex; margin: 0; }
+  .shortlist-toggle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; }
+  .status { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--up); font-size: var(--t-base); font-weight: 650; white-space: nowrap; }
   button {
     position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
     min-block-size: var(--target-min); min-inline-size: var(--target-min); padding-inline: var(--space-3);
@@ -91,7 +99,8 @@
   button.on { border-color: color-mix(in srgb, var(--brand) 45%, var(--control-line)); background: var(--brand-wash); }
   button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   button[aria-busy='true'] { cursor: progress; opacity: 0.75; }
-  svg { flex: none; }
+  /* Icons follow the text size (large-text settings scale them too). */
+  svg { flex: none; inline-size: 1.15em; block-size: 1.15em; }
   .primary button:not(.on) { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   .primary button:not(.on):hover { border-color: var(--brand-ink); background: var(--brand-ink); }
   .verb { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
@@ -100,4 +109,7 @@
   .compact button { padding-inline: var(--space-2); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: transparent; font-size: var(--t-sm); }
   .compact button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }
   .compact button.on { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: var(--brand-wash); }
+  /* On the shortlist removing is secondary to ticking for comparison: a quiet outline, no fill. */
+  .remove-only button.on { border-color: var(--line); background: transparent; color: var(--ink-2); font-weight: 600; }
+  .remove-only button.on:hover { border-color: var(--control-line); background: var(--hover-row); color: var(--ink); }
 </style>

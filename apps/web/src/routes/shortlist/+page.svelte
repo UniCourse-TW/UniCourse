@@ -6,7 +6,7 @@
   import type { CompareItem } from '@unicourse/api-client';
   import { loginHref } from '$lib/community-paths';
   import { compareTerms } from '$lib/course-history';
-  import { credits } from '$lib/format';
+  import { credits, requirement } from '$lib/format';
   import { instructorHref } from '$lib/overview-paths';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import { meetingLines, offeringLabel, percent, sectionCode } from '$lib/shortlist-format';
@@ -14,6 +14,8 @@
   import { messageOf, shortlistUi } from '$lib/shortlist-ui.svelte';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
+  import { recall, remember, type CachedList } from '$lib/offline-cache';
+  import OfflineList from '$lib/offline-list.svelte';
   import { displayValue } from '$lib/ui/format';
   import type { PageProps } from './$types';
 
@@ -42,11 +44,33 @@
   /** The 4-班 cap and the 2-班 minimum are only enforced once JavaScript runs: a plain form post can
    *  tick any boxes, and the compare page keeps the first four (and explains a short pick). */
   let enhanced = $state(false);
-  onMount(() => (enhanced = true));
+  onMount(() => {
+    enhanced = true;
+    // Coming back from a comparison keeps the boxes the student ticked (this tab only).
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(PICKED_KEY) ?? 'null');
+      if (Array.isArray(kept)) picked = kept.filter((id): id is string => typeof id === 'string');
+    } catch { /* storage unavailable */ }
+  });
 
+  /** The summaries last read here, shown (for the saved IDs only) while the catalog is unreachable. */
+  let offline = $state<CachedList | null>(null);
+  $effect(() => {
+    if (items.length) {
+      remember('shortlist', '候選清單', items.map((item) => item.offering));
+      offline = null;
+    } else if (data.listError && shortlist.ids.length) {
+      const kept = recall('shortlist');
+      const saved = new Set(shortlist.ids);
+      offline = kept ? { ...kept, items: kept.items.filter((item) => saved.has(item.id)) } : null;
+    }
+  });
+
+  const PICKED_KEY = 'uc:compare-picked';
   function toggle(id: string, checked: boolean) {
     const current = chosen.filter((value) => value !== id);
     picked = checked ? [...current, id].slice(0, COMPARE_LIMIT) : current;
+    try { sessionStorage.setItem(PICKED_KEY, JSON.stringify(picked)); } catch { /* the default pick is fine */ }
   }
 
   function compare(event: SubmitEvent) {
@@ -92,7 +116,7 @@
       {#if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}，換裝置登入也看得到</span>
       {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
     </p>
-    {#if shortlist.ids.length}<p class="explain">候選是<strong>某學期的一個班次</strong>；比較時也會列出同校同課號的<strong>歷年資料</strong>。</p>{/if}
+    {#if shortlist.ids.length && !data.listError}<p class="explain">候選是<strong>某學期的一個班次</strong>；比較時也會列出同校同課號的<strong>歷年資料</strong>。</p>{/if}
   </header>
 
   {#if form?.message}
@@ -137,7 +161,10 @@
   {/if}
 
   {#if shortlist.unavailable || data.listError}
-    {#if !shortlist.unavailable && shortlist.ids.length}
+    {#if !shortlist.unavailable && offline?.items.length}
+      <OfflineList list={offline} title={`已存的 ${shortlist.ids.length} 個班次`}
+        note={`課程資料庫恢復前，先列出上次讀到的摘要${offline.items.length < shortlist.ids.length ? `（${offline.items.length} 班有摘要）` : ''}；比較與移出要等恢復後才能用，清單本身沒有遺失。`} />
+    {:else if !shortlist.unavailable && shortlist.ids.length}
       <!-- The IDs are known even without the catalog: the saved sections stay reachable. -->
       <section class="fallback" aria-labelledby="fallback-title">
         <h2 id="fallback-title">已存的 {shortlist.ids.length} 個班次</h2>
@@ -149,9 +176,9 @@
   {:else if !items.length}
     <div class="empty">
       <h2>還沒有候選班次</h2>
-      <p>在搜尋結果或課程頁按「加入候選」，就能在這裡並排比較教師、上課時間、學分、修課人數與評價來源。</p>
+      <p>在搜尋結果或課程頁按「加入」，存 2–{COMPARE_LIMIT} 班就能在這裡並排比較。</p>
       <a class="button primary" href="/#course-search">去查課</a>
-      <p class="empty-note">{signedIn ? `加入的班次會存到帳號 @${data.user?.username}，換裝置登入也看得到。` : '未登入時清單只存在這個瀏覽器；登入後加入的班次會存到帳號。'}</p>
+      <p class="empty-note">{#if signedIn}加入的班次會存到帳號 @{data.user?.username}，換裝置登入也看得到。{:else}未登入時清單只存在這個瀏覽器；<a href={loginHref('/shortlist')}>登入</a>後加入的班次會存到帳號。{/if}</p>
     </div>
   {:else}
     <div class="compare-form">
@@ -197,7 +224,7 @@
                 <dl class="facts">
                   <div><dt>教師</dt><dd>{#each offering.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(offering.school, name)}>{name}</a>{:else}<span class="missing">未公布</span>{/each}</dd></div>
                   <div><dt>時間地點</dt><dd>{#if lines.length}{#each lines as line, index (index)}<span class="line">{line}</span>{/each}{:else}<span class="missing">未公布</span>{/if}</dd></div>
-                  <div><dt>學分</dt><dd>{#if offering.credits != null}{credits(offering.credits)}{:else}<span class="missing">未公布</span>{/if}</dd></div>
+                  <div><dt>學分</dt><dd>{#if offering.credits != null}{credits(offering.credits)}{:else}<span class="missing">未公布</span>{/if}{#if requirement(offering)}<span class="muted">・</span>{requirement(offering)}{/if}</dd></div>
                   <div><dt>修課／名額</dt><dd class="ui-tabular">
                     {#if item.seats.enrolled != null && item.seats.capacity != null}{displayValue(item.seats.enrolled)} / {displayValue(item.seats.capacity)} 人{#if item.seats.fillRatio != null}<span class="muted">（{percent(item.seats.fillRatio)}）</span>{/if}
                     {:else if item.seats.enrolled != null}{displayValue(item.seats.enrolled)} 人<span class="muted">・名額未公布</span>
@@ -241,7 +268,7 @@
   .compare-form { display: grid; gap: var(--space-4); margin: 0; }
   .compare-bar { position: sticky; inset-block-start: var(--shell-height); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--line); background: var(--bg); }
   .hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
-  .full { color: var(--warn); font-weight: 650; }
+  .full { color: var(--ink-2); font-weight: 600; }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -261,7 +288,7 @@
   .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-sm); }
   .meta strong { color: var(--ink); font-weight: 650; }
   .mono { font-family: var(--font-mono); }
-  .facts { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(13rem, 2.2fr) 4.5rem minmax(9rem, 1.3fr); gap: var(--space-1) var(--space-4); margin-block: var(--space-1) 0; font-size: var(--t-base); line-height: 1.45; }
+  .facts { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(13rem, 2.2fr) 7.5rem minmax(9rem, 1.3fr); gap: var(--space-1) var(--space-4); margin-block: var(--space-1) 0; font-size: var(--t-base); line-height: 1.45; }
   .facts dt { color: var(--muted); font-size: var(--t-xs); line-height: 1.6; }
   .facts .line { display: block; }
   .facts dd { margin: 0; color: var(--ink); }
@@ -281,9 +308,12 @@
   @media (max-width: 40rem) {
     .head h1 { font-size: var(--t-2xl); }
     .item { padding-inline-end: var(--space-1); }
-    /* The title takes the full width; 移出 sits under the school line instead of narrowing long names. */
-    .item-head { grid-template-columns: auto minmax(0, 1fr); }
-    .item-actions { grid-column: 2; padding-block-start: var(--space-1); }
+    /* The title takes the full width and 移出 goes to the card's bottom corner, after the facts, so it
+       neither narrows long names nor sits between a title and its details. */
+    .item { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+    .item-head { display: contents; }
+    .item-actions { grid-column: 1 / -1; justify-self: end; padding-block-start: var(--space-1); }
+    .facts { grid-column: 1 / -1; }
     .facts { margin-inline-start: var(--space-3); }
     .facts { grid-template-columns: 1fr; gap: var(--space-1); }
     .facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); }

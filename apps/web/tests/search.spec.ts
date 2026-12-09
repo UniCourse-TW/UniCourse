@@ -64,7 +64,7 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(card.getByText('修課 58', { exact: true })).toBeVisible();
   await expect(card.getByText('名額 60', { exact: true })).toBeVisible();
   await expect(card.locator('.meter .capacity-marker')).toHaveCount(1);
-  await expect(page.getByText('每頁尺度不同（本頁 0–60 人）', { exact: true })).toBeVisible();
+  await expect(page.getByText('長條依本頁最多人數縮放（0–60 人），換頁不能比長短', { exact: true })).toBeVisible();
   await expect(page.getByText('刻線＝名額', { exact: true }).filter({ visible: true })).toBeVisible();
 
   // fixtures/nthu-114-2.json has a 線性代數 offering too, so each term filter shows a different set.
@@ -90,10 +90,12 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await page.getByRole('link', { name: '線性代數' }).click();
   await expect(page.getByRole('heading', { name: '線性代數' })).toBeVisible();
   await expect(page.getByText('Linear Algebra (Demo)')).toBeVisible();
-  await expect(page.getByLabel('上課時間地點')).toContainText('週二 第 3、4 節');
-  await expect(page.getByLabel('上課時間地點')).toContainText('示範館 101');
-  // Credits and 必選修 sit in the header meta line; seat counts in the tiles above the fold; school
-  // fields are a definition list further down.
+  // Teacher, time/room and credits/必選修 are labelled lines under the title; seat counts in the tiles above
+  // the fold; school fields are a definition list further down.
+  const keyFacts = page.locator('.key-facts');
+  await expect(keyFacts.getByText('時間地點', { exact: true })).toBeVisible();
+  await expect(keyFacts).toContainText('週二 第 3、4 節');
+  await expect(keyFacts).toContainText('示範館 101');
   await expect(page.getByText('3 學分', { exact: true })).toBeVisible();
   await expect(page.getByText('必修', { exact: true }).first()).toBeVisible();
   const facts = page.getByRole('group', { name: '課程重點' });
@@ -177,7 +179,8 @@ test('keeps global filters on pagination redirects and offers applicable empty-s
   await results.getByRole('button', { name: '清除關鍵字' }).click();
   await expect(results.getByRole('searchbox')).toHaveValue('');
   await expect(results.getByRole('searchbox')).toBeFocused();
-  await expect(page.getByRole('link', { name: '前往查課' })).not.toHaveAttribute('aria-current', 'location');
+  // Still the search page (with no hits), so the header's search shortcut keeps marking the location.
+  await expect(page.getByRole('link', { name: '前往查課' })).toHaveAttribute('aria-current', 'location');
   await page.goto('/?q=zzzz&school=nthu&term=115-1');
   await expect(results.getByRole('link', { name: '保留關鍵字，清除篩選' })).toHaveAttribute('href', '/?q=zzzz&term=all');
   await expect(results.getByRole('combobox', { name: '學校' })).toHaveValue('nthu');

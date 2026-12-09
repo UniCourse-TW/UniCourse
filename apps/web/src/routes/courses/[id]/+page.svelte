@@ -187,23 +187,23 @@
         {#if !course.active}<Badge label="已下架" tone="inactive" />{/if}
         <span class="item mono">{course.term}</span>
         <span class="item mono">{course.courseCode}{#if course.classCode}<span class="nowrap">&nbsp;· 班次&nbsp;{course.classCode}</span>{/if}</span>
-        {#if course.instructors.length}
-          <span class="item people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(course.school, name)}>{name}</a>{/each}</span>
-        {:else}<span class="item muted">教師未公布</span>{/if}
         {#if course.language}<span class="item">{course.language}授課</span>{/if}
         {#if course.campus}<span class="item">{course.campus}</span>{/if}
         {#if course.grade}<span class="item">{course.grade}</span>{/if}
-        <span class="schedule" role="group" aria-label="上課時間地點、學分與必選修">
-          {#each slots as slot, index (index)}
-            <span class="item slot"><span class="when">{meeting(slot)}</span>{#if slot.location}<span class="room">{slot.location}</span>{/if}</span>
-          {:else}
-            {#if scheduleText}<span class="item slot"><span class="when">{scheduleText}</span></span>{:else}<span class="item slot muted">校方未公布上課時間</span>{/if}
-          {/each}
-          <span class="item slot fact">{#if course.credits != null}<span class="num">{credits(course.credits)}</span> 學分{:else}學分未公布{/if}</span>
-          <span class="item slot fact">{#if requirementLabel}{requirementLabel}{#if requirementDetail}<a class="detail" href="#requirement-detail" title={`校方原文：「${requirementDetail}」`} aria-label="必選修的校方原文">ⓘ</a>{/if}{:else}必選修未公布{/if}</span>
-        </span>
-        {#if course.notes}<a class="item notes-jump" href="#notes" onclick={() => (notesOpen = true)}>查看校方備註&nbsp;↓</a>{/if}
       </p>
+      <!-- The facts students decide on, each on its own labelled line (same order on every screen). -->
+      <dl class="key-facts">
+        <div><dt>教師</dt><dd class="people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={`${instructorHref(course.school, name)}?from=${course.id}`}>{name}</a>{:else}<span class="muted">校方未公布</span>{/each}</dd></div>
+        <div><dt>時間地點</dt><dd>
+          {#each slots as slot, index (index)}
+            <span class="slot"><span class="when">{meeting(slot)}</span>{#if slot.location}<span class="room">{slot.location}</span>{/if}</span>
+          {:else}
+            {#if scheduleText}<span class="slot"><span class="when">{scheduleText}</span></span>{:else}<span class="slot muted">校方未公布上課時間</span>{/if}
+          {/each}
+        </dd></div>
+        <div><dt>學分</dt><dd>{#if course.credits != null}<span><span class="num">{credits(course.credits)}</span> 學分</span>{:else}<span class="muted">未公布</span>{/if}<span class="sep" aria-hidden="true">・</span>{#if requirementLabel}<span>{requirementLabel}</span>{#if requirementDetail}<a class="detail" href="#requirement-detail" title={`校方原文：「${requirementDetail}」`} aria-label="必選修的校方原文">ⓘ</a>{/if}{:else}<span class="muted">必選修未公布</span>{/if}</dd></div>
+      </dl>
+      {#if course.notes}<a class="notes-jump" href="#notes" onclick={() => (notesOpen = true)}>查看校方備註&nbsp;↓</a>{/if}
     </div>
     <div class="actions">
       <ShortlistToggle id={course.id} label={offeringLabel(course)} primary />
@@ -250,7 +250,7 @@
           <dd class="meter" aria-hidden="true"><span style:width={`${Math.min(100, ratio * 100)}%`}></span></dd>
           {#if latestTerm}
             <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
-            <dd class="note" title="UniCourse 匯入校方資料當時的快照，即時名額以校方為準">{course.term} {ratio > 1 ? `超額，名額的 ${share}%` : `已選 ${share}%`}{#if full && ratio <= 1}，接近額滿{/if}・<span class="nowrap">{importDay} 匯入</span></dd>
+            <dd class="note" title="UniCourse 匯入校方資料當時的快照，即時名額以校方為準">{course.term} {ratio > 1 ? `超額，名額的 ${share}%` : `已選 ${share}%`}{#if full && ratio <= 1}<span class="nowrap">，接近額滿</span>{/if}</dd>
           {:else}
             <!-- A finished class: its final result, said as history so it is not read as today's seats. -->
             <dd class="note">{ratio > 1 ? `最終超額，名額的 ${share}%` : `修課人數占名額 ${share}%`}</dd>
@@ -448,19 +448,21 @@
   /* Long titles use the full line: balancing left a third of each line empty on phones. */
   h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; text-wrap: pretty !important; }
   .en { color: var(--ink-2); font-size: var(--t-md); overflow-wrap: anywhere; }
-  .schedule { display: contents; }
-  .meta .slot { display: inline-flex; flex-wrap: wrap; align-items: baseline; white-space: normal; }
-  .meta .fact { display: block; }
-  .meta .room::before { content: '・'; color: var(--muted); }
-  .meta .detail { display: inline-grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block: -0.875rem; margin-inline: -0.5rem -0.875rem; color: var(--ink-2); font-size: 0.8125rem; text-decoration: none; vertical-align: middle; }
+  .key-facts { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; font-size: var(--t-md); }
+  .key-facts > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; }
+  .key-facts dt { color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+  .key-facts dd { margin: 0; color: var(--ink); }
+  .key-facts .slot { display: block; }
+  .key-facts .room::before { content: '・'; color: var(--muted); }
+  .key-facts .sep { color: var(--muted); }
+  /* Teacher links: invisible block padding makes a 44 px tall target without changing the line. */
+  .key-facts .people a { padding-block: 0.75rem; }
+  .key-facts .detail { display: inline-grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block: -0.875rem; margin-inline: -0.5rem -0.875rem; color: var(--ink-2); font-size: 0.8125rem; text-decoration: none; vertical-align: middle; }
   /* Everything else about the class on one wrapping line: term, code, teachers, credits, 必選修, language. */
   /* Each item carries its dot in the gap before it; the row clips anything left of its edge, so a wrapped
      line never starts with a stray「・」. */
   .meta { margin-block-start: var(--space-1) !important; display: flex; flex-wrap: wrap; gap: 0.125rem 1.5em; align-items: center; color: var(--ink-2); font-size: var(--t-md); overflow-x: clip; }
   .meta .item { position: relative; white-space: nowrap; }
-  .meta .item.people { white-space: normal; }
-  /* Teacher links: invisible block padding makes a 44 px tall target without changing the line. */
-  .meta .people a { padding-block: 0.75rem; }
   .meta .item::before { content: '·'; position: absolute; inset-inline-start: -1.5em; inline-size: 1.5em; color: var(--muted); text-align: center; }
   .notes-jump { display: none; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-content: start; }

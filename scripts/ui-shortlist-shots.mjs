@@ -45,20 +45,23 @@ const STATES = [
   { id: 'search-filtered', url: `/?q=${q('微積分')}&school=nthu&term=115-1` },
   { id: 'search-paged', url: `/?q=${q('微積分')}&term=all&page=2`, act: (tab) => scrollToText(tab, '微積分', 6) },
   { id: 'search-empty', url: `/?q=${q('量子烹飪學')}&term=all` },
-  { id: 'search-invalid', url: `/?q=${'很長'.repeat(51)}&term=all`, variants: ['phone-light', 'desktop-light'] },
-  { id: 'search-loading', url: `/?q=${q('微積分')}&term=all`, act: holdNavigation, variants: ['phone-light', 'desktop-light'] },
+  { id: 'search-invalid', url: `/?q=${'很長'.repeat(51)}&term=all` },
+  { id: 'search-loading', url: `/?q=${q('微積分')}&term=all`, act: holdNavigation },
   { id: 'search-large-text', url: `/?q=${q('線性代數')}`, large: true, variants: ['phone-light', 'phone-dark'] },
   { id: 'course', url: `/courses/${ids.linear}` },
   { id: 'course-long', url: `/courses/${ids.long}` },
-  { id: 'course-signed-in', url: `/courses/${ids.linear}`, loggedIn: true, variants: ['phone-light', 'desktop-light'] },
-  { id: 'instructor', url: `/instructors/nthu/${q(ids.linearTeacher)}`, variants: ['phone-light', 'desktop-light'] },
-  { id: 'shortlist-empty', url: '/shortlist', cookie: '', variants: ['phone-light', 'desktop-light', 'phone-dark'] },
+  { id: 'course-signed-in', url: `/courses/${ids.linear}`, loggedIn: true },
+  // Reached from the course page's instructor link, which carries `from`.
+  { id: 'instructor', url: `/instructors/nthu/${q(ids.linearTeacher)}?from=${ids.linear}` },
+  { id: 'shortlist-empty', url: '/shortlist', cookie: '' },
   { id: 'shortlist', url: '/shortlist', cookie: ids.localList },
   { id: 'compare', url: `/shortlist/compare?ids=${ids.compare}`, cookie: ids.localList },
   { id: 'compare-signed-in', url: `/shortlist/compare?ids=${ids.compare}`, loggedIn: true },
-  { id: 'compare-large-text', url: `/shortlist/compare?ids=${ids.compare}`, cookie: ids.localList, large: true, variants: ['phone-light'] },
-  { id: 'shortlist-error', url: '/shortlist', cookie: ids.localList, server: 'down', variants: ['phone-light', 'desktop-light'] },
-  { id: 'search-error', url: `/?q=${q('線性代數')}`, server: 'down', variants: ['phone-light', 'desktop-light'] }
+  { id: 'compare-large-text', url: `/shortlist/compare?ids=${ids.compare}`, cookie: ids.localList, large: true, variants: ['phone-light', 'phone-dark'] },
+  // Outages are captured in a browser that used the site before: `warm` visits the healthy server first and the
+  // app's own localStorage copy (uc:offline:*) is carried over, as it would be in the same browser.
+  { id: 'shortlist-error', url: '/shortlist', cookie: ids.localList, server: 'down', warm: true },
+  { id: 'search-error', url: `/?q=${q('線性代數')}`, server: 'down', warm: true }
 ];
 
 await mkdir(out, { recursive: true });
@@ -72,7 +75,17 @@ for (const state of STATES) {
     for (const scheme of ['light', 'dark']) {
       if (state.variants && !state.variants.includes(`${device}-${scheme}`)) continue;
       const origin = state.server === 'down' ? down : base;
+      let kept = [];
+      if (state.warm) {
+        const warm = await browser.newContext({ ...options, colorScheme: scheme, locale: 'zh-TW', timezoneId: 'Asia/Taipei' });
+        if (state.cookie) await warm.addCookies([{ name: 'uc_shortlist', value: state.cookie, domain: new URL(base).hostname, path: '/' }]);
+        const warmTab = await warm.newPage();
+        await warmTab.goto(base + state.url, { waitUntil: 'networkidle', timeout: 60_000 });
+        kept = await warmTab.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('uc:offline:')));
+        await warm.close();
+      }
       const context = await browser.newContext({ ...options, colorScheme: scheme, locale: 'zh-TW', timezoneId: 'Asia/Taipei' });
+      if (kept.length) await context.addInitScript((entries) => { for (const [key, value] of entries) localStorage.setItem(key, value); }, kept);
       const { hostname } = new URL(origin);
       if (state.loggedIn && session) await context.addCookies([{ name: 'uc_session', value: session, domain: hostname, path: '/' }]);
       if (state.cookie) await context.addCookies([{ name: 'uc_shortlist', value: state.cookie, domain: hostname, path: '/' }]);

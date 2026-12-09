@@ -133,7 +133,7 @@
   .keyword-controls:has(.clear-keyword) input::-webkit-search-cancel-button { display: none; }
   .clear-keyword { width: auto; padding-inline: var(--space-2); border-color: var(--control-line); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-sm); white-space: nowrap; }
   .clear-keyword:hover { text-decoration: underline; }
-  .search-icon { position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .search-icon { inline-size: 1.25rem; block-size: 1.25rem; position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .search-input input { padding-inline: 2.35rem var(--space-2); font-size: 1rem; }
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
   button:hover { text-decoration: underline; }
