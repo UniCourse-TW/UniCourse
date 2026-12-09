@@ -31,6 +31,7 @@ just check
   - 查課：`/api/schools`、`/api/schools/{school}`（學期與開課單位）、`/api/schools/{school}/departments/{department}`、`/api/instructors/{school}/{name}`、`/api/terms`（新到舊）、`/api/departments?school=`、`/api/courses`（`q`、`school`、`term`、`department`）和 `/api/courses/{id}`。
   - 總覽：`/api/rankings/courses?school=&limit=`（跨學期課程依歷年累計 `enrolled` 排序，沒有修課人數的學校改用 `capacity` 名額）和 `/api/stats/overview`。排名是 materialized view `course_rankings`，每次匯入成功後由 ingest 重新整理。
   - 社群：`/api/auth/register|login|logout|me`（帳號密碼、argon2id、HttpOnly cookie `uc_session`，session 存在 PostgreSQL；同一帳號每分鐘最多 10 次登入失敗）、`/api/users/{username}`、`/api/courses/{school}/{courseCode}/ratings`（`/stats`、`/me`）、`/api/posts`（回覆、投票、軟刪除）。公告需要 `users.is_admin`，目前只能用 SQL 設定。
+  - 候選清單：`/api/compare?ids=`（公開：班次與所屬跨學期課程的彙整、評價來源與口徑註記）和 `/api/me/saved`（登入後的收藏班次，最多 50 個；未登入時網頁以 `uc_shortlist` Cookie 存在瀏覽器）。規格見 [`docs/shortlist.md`](docs/shortlist.md)。
   - 環境變數：`DATABASE_URL`、`API_BIND`，以及 `COOKIE_SECURE=1`（HTTPS 正式環境替 cookie 加上 `Secure`；本機預設關閉）。API 啟動時會自動跑 migrations。
 - `apps/web`：SvelteKit SSR；不直接查 PostgreSQL 或校方網站。搜尋頁預設最新學期。
 

@@ -1,0 +1,410 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import type { CompareItem } from '@unicourse/api-client';
+  import { averageScore } from '$lib/community-format';
+  import { compareTerms } from '$lib/course-history';
+  import { isHttpUrl, requirement } from '$lib/format';
+  import { instructorHref, schoolHref } from '$lib/overview-paths';
+  import SearchReturnLink from '$lib/search-return-link.svelte';
+  import { letters, meetingLines, noteText, noteTone, offeringLabel, percent, sectionCode, shortName } from '$lib/shortlist-format';
+  import ShortlistToggle from '$lib/shortlist-toggle.svelte';
+  import Badge from '$lib/ui/Badge.svelte';
+  import ErrorState from '$lib/ui/ErrorState.svelte';
+  import { displayValue } from '$lib/ui/format';
+  import type { PageProps } from './$types';
+
+  let { data }: PageProps = $props();
+  let items = $derived(data.comparison?.items ?? []);
+  let notes = $derived(data.comparison?.notes ?? []);
+  let missing = $derived(data.comparison ? data.ids.length - items.length : 0);
+  let letterOf = $derived(new Map(items.map((item, index) => [item.offering.id, letters[index]])));
+  let named = $derived((id: string) => letterOf.get(id) ?? id);
+  /** One scale for every sparkline, so taller means more students across columns too. */
+  let seriesMax = $derived(Math.max(1, ...items.flatMap((item) => item.course.series.map((point) => point.enrolled ?? point.capacity ?? 0))));
+  let seatsMax = $derived(Math.max(1, ...items.flatMap((item) => [item.seats.enrolled ?? 0, item.seats.capacity ?? 0])));
+  let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
+
+  function without(id: string) {
+    const rest = items.map((item) => item.offering.id).filter((other) => other !== id);
+    return `/shortlist/compare?ids=${rest.join('.')}`;
+  }
+
+  function scheduleValue(item: CompareItem) {
+    return meetingLines(item.offering).join('；') || '—';
+  }
+
+  function seatsValue(item: CompareItem) {
+    return `${item.seats.enrolled ?? '—'}/${item.seats.capacity ?? '—'}`;
+  }
+
+  type Point = CompareItem['course']['series'][number];
+  /** 「111-1 至 115-1 共 9 期，每期 140–170 人」 */
+  function barsLabel(points: Point[], pick: (point: Point) => number | null | undefined, unit: string) {
+    const known = points.map(pick).filter((value): value is number => value != null);
+    const span = points.length > 1 ? `${points[0].term} 至 ${points.at(-1)?.term} 共 ${points.length} 期` : `${points[0]?.term ?? ''} 1 期`;
+    if (!known.length) return `${span}，都未公布`;
+    const low = Math.min(...known);
+    const high = Math.max(...known);
+    const missingCount = points.length - known.length;
+    return `${span}，每期 ${low === high ? displayValue(low) : `${displayValue(low)}–${displayValue(high)}`} ${unit}${missingCount ? `，${missingCount} 期未公布` : ''}`;
+  }
+
+  function newerTerm(item: CompareItem) {
+    const latest = item.course.latestActiveTerm;
+    return latest && compareTerms(latest, item.offering.term) > 0 ? latest : null;
+  }
+
+  interface Row {
+    key: string;
+    label: string;
+    cell: Snippet<[CompareItem]>;
+    /** Comparable text per item; equal everywhere means the row says 「相同」. */
+    value?: (item: CompareItem) => string;
+  }
+  interface Group { key: string; title: string; note: string; rows: Row[] }
+
+  let groups = $derived<Group[]>([
+    {
+      key: 'offering', title: terms.length === 1 ? `${terms[0]} 學期的班次` : '各自學期的班次', note: '某學期的一個班；數字是這一班的',
+      rows: [
+        { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.join('、') },
+        { key: 'schedule', label: '上課時間地點', cell: scheduleCell, value: scheduleValue },
+        { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
+        { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
+        { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' },
+        { key: 'seats', label: '修課人數／名額', cell: seatsCell, value: seatsValue }
+      ]
+    },
+    {
+      key: 'course', title: '這門課的歷年資料', note: '同校同課號，所有已收錄學期',
+      rows: [
+        { key: 'history', label: '開課紀錄', cell: historyCell },
+        { key: 'trend', label: '歷年修課人數', cell: trendCell },
+        { key: 'latest', label: '最新學期', cell: latestCell }
+      ]
+    },
+    {
+      key: 'reviews', title: '評價來源', note: '評價屬於整門課（跨學期），外站文章另標本班教師',
+      rows: [
+        { key: 'ratings', label: '站內評價', cell: ratingsCell },
+        { key: 'external', label: '外站討論', cell: externalCell },
+        { key: 'links', label: '校方資料', cell: linksCell }
+      ]
+    }
+  ]);
+
+  function same(row: Row) {
+    if (!row.value || items.length < 2) return false;
+    const first = row.value(items[0]);
+    return items.every((item) => row.value!(item) === first);
+  }
+</script>
+
+{#snippet missingText(text = '未公布')}<span class="missing">{text}</span>{/snippet}
+
+{#snippet teacherCell(item: CompareItem)}
+  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(item.offering.school, name)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
+{/snippet}
+
+{#snippet scheduleCell(item: CompareItem)}
+  {@const lines = meetingLines(item.offering)}
+  {#if lines.length}<ul class="lines">{#each lines as line, index (index)}<li>{line}</li>{/each}</ul>
+  {:else}{@render missingText('校方未公布上課時間')}{/if}
+{/snippet}
+
+{#snippet creditsCell(item: CompareItem)}
+  {#if item.offering.credits != null}<span class="num">{displayValue(item.offering.credits)}</span> 學分{:else}{@render missingText()}{/if}
+{/snippet}
+
+{#snippet requirementCell(item: CompareItem)}
+  {requirement(item.offering) ?? ''}{#if !requirement(item.offering)}{@render missingText()}{/if}
+{/snippet}
+
+{#snippet languageCell(item: CompareItem)}
+  {item.offering.language ?? ''}{#if !item.offering.language}{@render missingText()}{/if}
+{/snippet}
+
+{#snippet seatsCell(item: CompareItem)}
+  {@const seats = item.seats}
+  {#if seats.enrolled != null || seats.capacity != null}
+    <span class="seats ui-tabular">
+      {#if seats.enrolled != null}<span class="num">{displayValue(seats.enrolled)}</span>{:else}<span class="missing">人數未公布</span>{/if}
+      <span class="of">/ {seats.capacity != null ? `${displayValue(seats.capacity)} 人` : '名額未公布'}</span>
+    </span>
+    <span class="meter" aria-hidden="true">
+      {#if seats.enrolled != null}<span class="fill" class:over={seats.fillRatio != null && seats.fillRatio > 1} style:width={`${Math.min(100, 100 * seats.enrolled / seatsMax)}%`}></span>{/if}
+      {#if seats.capacity != null}<span class="cap" style:left={`${100 * seats.capacity / seatsMax}%`}></span>{/if}
+    </span>
+    {#if seats.fillRatio != null}<span class="sub">{seats.fillRatio > 1 ? `超額，名額的 ${percent(seats.fillRatio)}` : `滿額率 ${percent(seats.fillRatio)}`}</span>{/if}
+  {:else}{@render missingText('修課人數與名額都未公布')}{/if}
+{/snippet}
+
+{#snippet historyCell(item: CompareItem)}
+  {@const course = item.course}
+  <span class="num">{course.terms}</span> 期{#if course.terms > 1}<span class="sub mono">{course.firstTerm}–{course.lastTerm}</span>{:else}<span class="sub mono">{course.firstTerm}</span>{/if}
+  <span class="sub">共 {displayValue(course.offerings)} 班・<span class="mono">{course.courseCode}</span></span>
+{/snippet}
+
+{#snippet bars(points: Point[], pick: (point: Point) => number | null | undefined, unit: string)}
+  <span class="bars" role="img" aria-label={barsLabel(points, pick, unit)}>
+    {#each points as point (point.term)}
+      {@const value = pick(point)}
+      <span class="bar" class:none={value == null} style:block-size={value == null ? '100%' : `${Math.max(3, (100 * value) / seriesMax)}%`}
+        title={`${point.term}：${value == null ? '未公布' : `${displayValue(value)} ${unit}`}`}></span>
+    {/each}
+  </span>
+  {#if points.length > 1}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span><span>{points.at(-1)?.term}</span></span>{/if}
+{/snippet}
+
+{#snippet trendCell(item: CompareItem)}
+  {@const course = item.course}
+  {#if course.enrolledTotal != null}
+    {@render bars(course.series, (point) => point.enrolled, '人')}
+    <span class="sub">累計 <span class="num">{displayValue(course.enrolledTotal)}</span> 人次・{course.enrolledTerms}/{course.terms} 期有公布</span>
+  {:else if course.capacityTotal != null}
+    {@render bars(course.series, (point) => point.capacity, '個名額')}
+    <span class="sub">學校只公布名額：累計 <span class="num">{displayValue(course.capacityTotal)}</span> 個名額・{course.capacityTerms}/{course.terms} 期</span>
+  {:else}{@render missingText('歷年人數與名額都未公布')}{/if}
+{/snippet}
+
+{#snippet latestCell(item: CompareItem)}
+  {@const course = item.course}
+  {@const newer = newerTerm(item)}
+  {#if !course.latestActiveTerm}{@render missingText('目前沒有開課中的班次')}
+  {:else if newer && course.latestActiveOfferingId}
+    <span class="mono">{newer}</span> 有 {course.latestActiveSections} 班<a class="sub-link" href={`/courses/${course.latestActiveOfferingId}`}>看最新班次 →</a>
+  {:else}<span class="mono">{course.latestActiveTerm}</span>・本學期共 {course.latestActiveSections} 班{#if !item.offering.active}<span class="sub">本班已下架</span>{/if}{/if}
+{/snippet}
+
+{#snippet ratingsCell(item: CompareItem)}
+  {#if item.ratings.count > 0}
+    <span class="num">★ {averageScore(item.ratings.average)}</span><span class="sub">{item.ratings.count} 則評價（整門課）</span>
+  {:else}{@render missingText('還沒有站內評價')}{/if}
+  <a class="sub-link" href={`/courses/${item.offering.id}#ratings`}>{item.ratings.count > 0 ? '看評價' : '去評價'} →</a>
+{/snippet}
+
+{#snippet externalCell(item: CompareItem)}
+  {@const total = item.external.sources.reduce((sum, source) => sum + source.count, 0)}
+  {#if total > 0}
+    {#each item.external.sources as source (source.source)}<span class="num">{source.count}</span> 篇 {source.sourceLabel.replace(/\s*批踢踢$/u, '')}{/each}
+    {#if item.offering.instructors.length}<span class="sub">其中 {item.external.teacherPosts} 篇提到本班教師</span>{/if}
+    <a class="sub-link" href={`/courses/${item.offering.id}#external-reviews`}>看文章 →</a>
+  {:else if item.external.indexed}{@render missingText('已收錄該校看板，沒有找到這門課的文章')}
+  {:else}{@render missingText('沒有收錄這所學校的評價看板')}{/if}
+{/snippet}
+
+{#snippet linksCell(item: CompareItem)}
+  <span class="links">
+    {#if isHttpUrl(item.offering.sourceUrl)}<a href={item.offering.sourceUrl} target="_blank" rel="noopener noreferrer">校方課程頁<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>{/if}
+    {#if item.offering.syllabusUrl && isHttpUrl(item.offering.syllabusUrl)}<a href={item.offering.syllabusUrl} target="_blank" rel="noopener noreferrer">課綱<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>{/if}
+  </span>
+{/snippet}
+
+{#snippet candidate(item: CompareItem, index: number)}
+  <div class="cand-box">
+  <span class="letter" aria-hidden="true">{letters[index]}</span>
+  <span class="cand-text">
+    <a class="cand-title" href={`/courses/${item.offering.id}`}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
+    <span class="cand-school"><a href={schoolHref(item.offering.school)}>{item.offering.schoolName}</a></span>
+    <span class="cand-code"><span class="mono">{item.offering.term}</span>・<span class="mono">{sectionCode(item.offering)}</span></span>
+    {#if item.offering.isDemo || !item.offering.active}
+      <span class="badges">{#if item.offering.isDemo}<Badge label="示範" tone="demo" />{/if}{#if !item.offering.active}<Badge label="已下架" tone="inactive" />{/if}</span>
+    {/if}
+  </span>
+  <span class="cand-actions">
+    <ShortlistToggle id={item.offering.id} label={offeringLabel(item.offering)} size="compact" />
+    {#if items.length > 2}<a class="drop" href={without(item.offering.id)} aria-label={`把 ${letters[index]}（${offeringLabel(item.offering)}）移出比較`}>移出比較</a>{/if}
+  </span>
+  </div>
+{/snippet}
+
+<svelte:head>
+  <title>{items.length ? `比較 ${items.length} 個班次` : '比較候選班次'}｜UniCourse</title>
+  <meta name="robots" content="noindex" />
+</svelte:head>
+
+<div class="compare-page">
+  <nav class="back" aria-label="返回">
+    <a href="/shortlist"><span aria-hidden="true">←</span> 候選清單</a>
+    <SearchReturnLink />
+  </nav>
+  <header class="head">
+    <h1>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
+    <p class="dek"><strong>班次</strong>是某學期的一個班；<strong>這門課的歷年資料</strong>彙整同校同課號的所有學期。</p>
+  </header>
+
+  {#if data.error}
+    <ErrorState title="暫時無法取得比較資料" description="候選清單沒有遺失，請稍後再試。" retryHref={`/shortlist/compare?ids=${data.ids.join('.')}`} />
+  {:else if items.length < 2}
+    <div class="empty">
+      <h2>{items.length === 1 ? '再選一班才能比較' : '選 2–4 班來比較'}</h2>
+      <p>{missing > 0 ? `有 ${missing} 個班次已找不到。` : ''}到候選清單勾選 2–4 個班次，或在搜尋結果按「加入候選」。</p>
+      <div class="empty-actions"><a class="button primary" href="/shortlist">到候選清單</a><a class="button" href="/#course-search">去查課</a></div>
+    </div>
+  {:else}
+    {#if data.requested > items.length + missing || missing > 0}
+      <p class="limit-note">{data.requested > data.ids.length ? `一次最多比較 ${data.ids.length} 班，只顯示前 ${data.ids.length} 班。` : ''}{missing > 0 ? `有 ${missing} 個班次已找不到，沒有列出。` : ''}</p>
+    {/if}
+    {#if notes.length}
+      <section class="notes" aria-labelledby="notes-title">
+        <h2 id="notes-title">比較前先看：資料口徑不同的地方</h2>
+        <ul>
+          {#each notes as note, index (index)}
+            <li class={noteTone(note)}>{noteText(note, named, items.length)}</li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    <div class="desktop">
+      <table class="grid" style:--cols={items.length}>
+        <caption class="sr-only">並排比較 {items.length} 個班次；欄是班次，列是比較項目</caption>
+        <thead>
+          <tr>
+            <td class="corner"><span class="sr-only">比較項目</span></td>
+            {#each items as item, index (item.offering.id)}<th scope="col" class="cand">{@render candidate(item, index)}</th>{/each}
+          </tr>
+        </thead>
+        {#each groups as group (group.key)}
+          <tbody>
+            <tr class="group"><th scope="colgroup" colspan={items.length + 1}>{group.title}<span class="group-note">{group.note}</span></th></tr>
+            {#each group.rows as row (row.key)}
+              {@const allSame = same(row)}
+              <tr class:same={allSame}>
+                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}</th>
+                {#each items as item (item.offering.id)}<td>{@render row.cell(item)}</td>{/each}
+              </tr>
+            {/each}
+          </tbody>
+        {/each}
+      </table>
+    </div>
+
+    <div class="phone">
+      <div class="legend" aria-hidden="true">
+        {#each items as item, index (item.offering.id)}<span><span class="letter tiny">{letters[index]}</span>{shortName(item.offering)}</span>{/each}
+      </div>
+      <ol class="cands" aria-label="比較的班次">
+        {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index)}</li>{/each}
+      </ol>
+      {#each groups as group (group.key)}
+        <section class="p-group" aria-labelledby={`p-${group.key}`}>
+          <h2 id={`p-${group.key}`}>{group.title}<span class="group-note">{group.note}</span></h2>
+          {#each group.rows as row (row.key)}
+            {@const allSame = same(row)}
+            <div class="p-row" class:same={allSame}>
+              <h3>{row.label}{#if allSame}<span class="same-tag">全部相同</span>{/if}</h3>
+              {#if allSame}
+                <div class="p-cell only">{@render row.cell(items[0])}</div>
+              {:else}
+                <dl>
+                  {#each items as item, index (item.offering.id)}
+                    <div class="p-cell"><dt><span class="letter small">{letters[index]}</span><span class="sr-only">{item.offering.title}</span></dt><dd>{@render row.cell(item)}</dd></div>
+                  {/each}
+                </dl>
+              {/if}
+            </div>
+          {/each}
+        </section>
+      {/each}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .compare-page { display: grid; gap: var(--space-4); min-width: 0; }
+  .back { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+  .back > a { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
+  .back > a:hover { text-decoration: underline; }
+  .head h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
+  .dek { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-base); }
+  .dek strong { color: var(--ink); font-weight: 650; }
+  .limit-note { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
+  .notes { padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--info) 5%, var(--panel-raised)); }
+  .notes h2 { margin: 0 0 var(--space-1); font-size: var(--t-base); }
+  .notes ul { display: grid; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-5); color: var(--ink-2); font-size: var(--t-base); }
+  .notes li.warn { color: var(--ink); font-weight: 600; }
+  .notes li.warn::marker { color: var(--warn); }
+  .empty { padding: var(--space-8) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); text-align: center; }
+  .empty h2 { margin: 0; font-size: var(--t-lg); }
+  .empty p { margin: var(--space-2) 0 var(--space-4); color: var(--ink-2); font-size: var(--t-base); }
+  .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-weight: 650; text-decoration: none; }
+  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+
+  .letter { display: inline-grid; place-items: center; flex: none; inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-weight: 750; font-size: var(--t-base); }
+  .letter.small { inline-size: 1.5rem; block-size: 1.5rem; font-size: var(--t-sm); }
+  .cand-box { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: start; }
+  .cand-box .cand-actions { grid-column: 2; }
+  .cand-text { display: grid; gap: 2px; min-width: 0; }
+  .cand-title { font-size: var(--t-md); font-weight: 700; line-height: var(--leading-tight); text-decoration: none; }
+  .cand-title:hover { text-decoration: underline; }
+  .cand-school a { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .cand-school a:hover { text-decoration: underline; }
+  .cand-code { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
+  .badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .cand-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+  .drop { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 600; }
+  .mono { font-family: var(--font-mono); }
+  .num { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .missing { color: var(--muted); font-size: var(--t-sm); }
+  .sub { display: block; color: var(--muted); font-size: var(--t-sm); }
+  .sub-link { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
+  .sub + .sub-link, .missing + .sub-link { display: flex; }
+  .lines { margin: 0; padding: 0; list-style: none; }
+  .seats { display: block; }
+  .seats .of { color: var(--ink-2); font-size: var(--t-sm); }
+  .meter { position: relative; display: block; block-size: 6px; max-inline-size: 12rem; margin-block: var(--space-1); border-radius: var(--radius-pill); background: var(--line); }
+  .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--brand); }
+  .meter .fill.over { background: var(--warn); }
+  .meter .cap { position: absolute; inset-block: -3px; inline-size: 2px; background: var(--ink); }
+  .bars { display: flex; align-items: end; gap: 2px; max-inline-size: 12rem; block-size: 2.5rem; padding-block-end: 1px; border-block-end: 1px solid var(--axis); }
+  .bar { flex: 1 1 0; max-inline-size: 1.25rem; border-radius: 2px 2px 0 0; background: var(--series-1); }
+  .bar.none { background: transparent; border: 1px dashed var(--axis); border-block-end: 0; }
+  .bar-axis { display: flex; justify-content: space-between; max-inline-size: 12rem; color: var(--muted); font-size: var(--t-xs); }
+  .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+  .links a { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
+  .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
+  .group-note { display: block; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
+  .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .desktop { border: 1px solid var(--line); border-radius: var(--radius-panel); }
+  @media (max-width: 64rem) { .desktop { overflow-x: auto; } .grid thead th, .grid .corner { position: static; } }
+  .grid { inline-size: 100%; min-inline-size: calc(10rem + var(--cols) * 13rem); border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--t-base); line-height: var(--leading-table); overflow-wrap: anywhere; }
+  .grid :is(th, td) { padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; }
+  .grid thead th, .grid .corner { position: sticky; inset-block-start: var(--shell-height); z-index: 2; background: var(--table-head); border-block-end: 2px solid var(--line); }
+  .grid .corner { inline-size: 10rem; }
+  .grid thead .cand { font-weight: 450; }
+  .grid .cand :global(.shortlist-toggle) { margin-block-start: var(--space-1); }
+  .grid tbody th[scope='row'] { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+  .grid tr.group th { padding-block: var(--space-2) var(--space-1); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); font-weight: 750; }
+  .grid tr.group .group-note { display: inline; margin-inline-start: var(--space-2); }
+  .grid tr.same td { color: var(--ink-2); }
+  .grid td { background: var(--panel-raised); }
+  .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
+  .phone { display: none; }
+
+  @media (max-width: 47.99rem) {
+    .head h1 { font-size: var(--t-2xl); }
+    .desktop { display: none; }
+    .phone { display: grid; gap: var(--space-4); }
+    .cands { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+    .cands .cand { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); overflow-wrap: anywhere; }
+    .p-group { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
+    .p-group h2 { margin: 0; padding: var(--space-2) var(--space-3); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); }
+    .p-row { padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
+    .p-row h3 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
+    .p-row dl { display: grid; gap: var(--space-2); margin: 0; }
+    .p-cell { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
+    .p-cell.only { display: block; }
+    .p-cell dd { margin: 0; min-width: 0; }
+    .bars, .bar-axis, .meter { max-inline-size: 100%; }
+    .legend { position: sticky; inset-block-start: var(--shell-height); z-index: 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); margin-block-end: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: var(--t-sm); font-weight: 600; }
+    .legend > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
+    .cands { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cands .cand-box { grid-template-columns: 1fr; }
+    .cands .cand-box .cand-actions { grid-column: 1; }
+    .cands .cand-title { font-size: var(--t-base); }
+  }
+</style>

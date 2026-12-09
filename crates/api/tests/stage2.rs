@@ -1581,3 +1581,274 @@ async fn external_reviews_by_course_and_instructor(pool: PgPool) {
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
     assert_eq!(missing.body["message"], "Course not found");
 }
+
+/// Offering IDs by `school:term:sourceId`, looked up through the search API.
+async fn offering_ids(app: &Router) -> std::collections::HashMap<String, String> {
+    let page = call(app, "GET", "/api/courses/search?term=", None, None).await;
+    page.body["courses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|course| {
+            (
+                format!(
+                    "{}:{}:{}",
+                    course["school"].as_str().unwrap(),
+                    course["term"].as_str().unwrap(),
+                    course["sourceId"].as_str().unwrap()
+                ),
+                course["id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn compare_keeps_course_and_offering_apart(pool: PgPool) {
+    seed(&pool).await;
+    unicourse_ingest::import_external_reviews(
+        &pool,
+        &unicourse_ingest::parse_external_reviews(include_bytes!(
+            "../../../fixtures/external-reviews/ptt-demo.json"
+        ))
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+    let app = unicourse_api::router(pool.clone());
+    let ids = offering_ids(&app).await;
+    let current = &ids["nthu:115-1:demo-11510-001"];
+    let older = &ids["nthu:114-2:demo-11420-001"];
+    let programming = &ids["nthu:115-1:demo-11510-002"];
+    let ntnu = &ids["ntnu:115-1:demo-001"];
+
+    let uri = format!("/api/compare?ids={current},{older},{programming},999999,{current},{ntnu}");
+    let comparison = call(&app, "GET", &uri, None, None).await;
+    assert_eq!(comparison.status, StatusCode::OK, "{}", comparison.body);
+    let items = comparison.body["items"].as_array().unwrap();
+    let order: Vec<_> = items
+        .iter()
+        .map(|item| item["offering"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, [current, older, programming, ntnu]);
+
+    // Both DEMO201 sections share one cross-term course summary.
+    let course = &items[0]["course"];
+    assert_eq!(course, &items[1]["course"]);
+    assert_eq!(course["terms"], 2);
+    assert_eq!(course["firstTerm"], "114-2");
+    assert_eq!(course["lastTerm"], "115-1");
+    assert_eq!(course["enrolledTotal"], 113);
+    assert_eq!(course["enrolledTerms"], 2);
+    assert_eq!(course["capacityTotal"], 60);
+    assert_eq!(course["capacityTerms"], 1);
+    assert_eq!(course["latestActiveTerm"], "115-1");
+    assert_eq!(course["latestActiveOfferingId"], current.as_str());
+    assert_eq!(course["series"][0]["term"], "114-2");
+    assert_eq!(items[0]["seats"]["enrolled"], 58);
+    assert_eq!(items[0]["seats"]["capacity"], 60);
+    assert!((items[0]["seats"]["fillRatio"].as_f64().unwrap() - 58.0 / 60.0).abs() < 1e-9);
+    assert_eq!(items[0]["ratings"]["count"], 0);
+    assert_eq!(items[0]["external"]["indexed"], true);
+    assert_eq!(items[0]["external"]["sources"][0]["source"], "ptt");
+    // Every matched demo post names the section's teacher.
+    assert_eq!(
+        items[0]["external"]["teacherPosts"],
+        items[0]["external"]["sources"][0]["count"]
+    );
+    // Capacity 0 is unpublished; NTNU has no board indexed.
+    assert_eq!(items[2]["seats"]["capacity"], Value::Null);
+    assert_eq!(items[3]["external"]["indexed"], false);
+
+    let notes = comparison.body["notes"].as_array().unwrap();
+    let note = |kind: &str| notes.iter().find(|note| note["kind"] == kind).cloned();
+    assert_eq!(
+        note("different_terms").unwrap()["terms"],
+        json!(["115-1", "114-2"])
+    );
+    assert!(note("different_schools").is_some());
+    assert_eq!(
+        note("newer_term").unwrap()["offeringIds"],
+        json!([older.as_str()])
+    );
+    let unpublished = note("capacity_unpublished").unwrap();
+    assert!(
+        unpublished["offeringIds"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(programming.as_str()))
+    );
+    assert_eq!(
+        note("history_partial"),
+        None,
+        "both DEMO201 terms publish enrolment"
+    );
+    assert!(note("demo").is_some());
+    assert!(note("schedule_overlap").is_none());
+
+    for bad in [
+        "/api/compare?ids=",
+        "/api/compare?ids=1,,2",
+        "/api/compare?ids=-1",
+    ] {
+        let response = call(&app, "GET", bad, None, None).await;
+        assert_eq!(response.status, StatusCode::BAD_REQUEST, "{bad}");
+        assert_eq!(response.body["code"], "invalid_query");
+    }
+    let unknown = call(&app, "GET", "/api/compare?ids=999999", None, None).await;
+    assert_eq!(unknown.body["items"], json!([]));
+    assert_eq!(unknown.body["notes"], json!([]));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn saved_offerings_belong_to_the_account(pool: PgPool) {
+    seed(&pool).await;
+    let app = unicourse_api::router(pool.clone());
+    let ids = offering_ids(&app).await;
+    let current = ids["nthu:115-1:demo-11510-001"].clone();
+    let older = ids["nthu:114-2:demo-11420-001"].clone();
+
+    let anonymous = call(&app, "GET", "/api/me/saved", None, None).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    let alice = register(&app, "alice").await;
+    let bob = register(&app, "bob").await;
+
+    let saved = call(
+        &app,
+        "PUT",
+        &format!("/api/me/saved/{current}"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.body);
+    assert_eq!(saved.body["offeringId"], current.as_str());
+    let again = call(
+        &app,
+        "PUT",
+        &format!("/api/me/saved/{current}"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(again.body, saved.body, "saving twice keeps the first time");
+    for (path, status) in [
+        ("/api/me/saved/999999", StatusCode::NOT_FOUND),
+        ("/api/me/saved/abc", StatusCode::NOT_FOUND),
+    ] {
+        let response = call(&app, "PUT", path, Some(&alice), None).await;
+        assert_eq!(response.status, status, "{path}");
+    }
+
+    let imported = call(
+        &app,
+        "POST",
+        "/api/me/saved",
+        Some(&alice),
+        Some(json!({ "offeringIds": [older, "x", current, "999999", older] })),
+    )
+    .await;
+    assert_eq!(imported.status, StatusCode::OK, "{}", imported.body);
+    assert_eq!(imported.body["added"], 1);
+    assert_eq!(imported.body["unknown"], 2);
+    assert_eq!(imported.body["overLimit"], 0);
+    assert_eq!(imported.body["limit"], 50);
+    let listed: Vec<_> = imported.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["offeringId"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(listed, [older.clone(), current.clone()]);
+
+    // Another account's list is separate.
+    let other = call(&app, "GET", "/api/me/saved", Some(&bob), None).await;
+    assert_eq!(other.body["items"], json!([]));
+
+    let removed = call(
+        &app,
+        "DELETE",
+        &format!("/api/me/saved/{current}"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT);
+    let missing = call(
+        &app,
+        "DELETE",
+        &format!("/api/me/saved/{current}"),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(missing.status, StatusCode::NO_CONTENT);
+    let after = call(&app, "GET", "/api/me/saved", Some(&alice), None).await;
+    assert_eq!(after.body["items"].as_array().unwrap().len(), 1);
+
+    let too_many = call(
+        &app,
+        "POST",
+        "/api/me/saved",
+        Some(&alice),
+        Some(json!({ "offeringIds": vec!["1"; 51] })),
+    )
+    .await;
+    assert_eq!(too_many.status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn saved_offerings_stop_at_the_limit(pool: PgPool) {
+    seed(&pool).await;
+    let offerings = (0..51)
+        .map(|index| synthetic_offering(&format!("LIM{index:02}"), "上限測試", index))
+        .collect();
+    import_offerings(&pool, NTHU_OLDER, offerings).await;
+    let app = unicourse_api::router(pool.clone());
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id::text FROM offerings WHERE course_code LIKE 'LIM%' ORDER BY course_code",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let alice = register(&app, "alice").await;
+    let imported = call(
+        &app,
+        "POST",
+        "/api/me/saved",
+        Some(&alice),
+        Some(json!({ "offeringIds": ids[..49] })),
+    )
+    .await;
+    assert_eq!(imported.body["added"], 49);
+    let overflow = call(
+        &app,
+        "POST",
+        "/api/me/saved",
+        Some(&alice),
+        Some(json!({ "offeringIds": ids[48..51] })),
+    )
+    .await;
+    assert_eq!(overflow.body["added"], 1);
+    assert_eq!(overflow.body["overLimit"], 1);
+    let full = call(
+        &app,
+        "PUT",
+        &format!("/api/me/saved/{}", ids[50]),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(full.status, StatusCode::CONFLICT);
+    assert_eq!(full.body["code"], "shortlist_full");
+    // Saving one that is already there still succeeds at the limit.
+    let kept = call(
+        &app,
+        "PUT",
+        &format!("/api/me/saved/{}", ids[0]),
+        Some(&alice),
+        None,
+    )
+    .await;
+    assert_eq!(kept.status, StatusCode::OK);
+}

@@ -14,6 +14,9 @@
   import { departmentHref, instructorHref, schoolHref } from '$lib/overview-paths';
   import Badge from '$lib/ui/Badge.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import SearchReturnLink from '$lib/search-return-link.svelte';
+  import { offeringLabel } from '$lib/shortlist-format';
+  import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { displayValue } from '$lib/ui/format';
   import '$lib/community-ui.css';
   import type { PageProps } from './$types';
@@ -167,10 +170,13 @@
 </svelte:head>
 
 <div class="course-page">
+  <div class="top-links">
   <nav class="crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href={schoolHref(course.school)}>{course.schoolName}</a>
     {#if course.department}<span aria-hidden="true">/</span><a href={departmentHref(course.school, course.department)}>{course.department}</a>{/if}
   </nav>
+    <SearchReturnLink />
+  </div>
 
   <header class="head">
     <div class="title">
@@ -200,6 +206,7 @@
       </p>
     </div>
     <div class="actions">
+      <ShortlistToggle id={course.id} label={offeringLabel(course)} />
       {#if isHttpUrl(course.sourceUrl)}
         <a class="button primary" href={course.sourceUrl} target="_blank" rel="noopener noreferrer">{sourceLabel}<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
       {/if}
@@ -428,7 +435,8 @@
   .muted { color: var(--muted); }
   .small { font-size: 0.8125rem; }
 
-  .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-end: calc(-1 * var(--space-5)); color: var(--muted); font-size: var(--t-base); }
+  .top-links { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); margin-block-end: calc(-1 * var(--space-5)); }
+  .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; color: var(--muted); font-size: var(--t-base); }
   /* Padding with an equal negative margin: a 44 px wide target for short crumbs (「查課」) without moving the text. */
   .crumbs a { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); color: var(--ink-2); }
 
@@ -543,7 +551,9 @@
   }
   @media (max-width: 40rem) {
     .course-page { gap: var(--space-5); }
-    .crumbs { margin-block-end: calc(-1 * var(--space-4)); }
+    .top-links { margin-block-end: calc(-1 * var(--space-4)); }
+    .actions :global(.shortlist-toggle) { flex: 1 1 100%; }
+    .actions :global(.shortlist-toggle button) { inline-size: 100%; }
     .actions .button { flex: 1 1 auto; }
     .actions-note { text-align: start; }
     .notes-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; font-size: var(--t-base); font-weight: 600; }

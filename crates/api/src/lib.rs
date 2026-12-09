@@ -17,11 +17,12 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 use unicourse_catalog::{
-    self as catalog, CourseRanking, Coverage, CrawlStatus, DepartmentCount, DepartmentOfferings,
-    EducationSystem, ExternalMatchKind, ExternalReview, ExternalReviewMatch, ExternalSourceCount,
+    self as catalog, CompareItem, CompareNote, CompareNoteKind, Comparison, CourseRanking,
+    CourseSummary, Coverage, CrawlStatus, DepartmentCount, DepartmentOfferings, EducationSystem,
+    ExternalMatchKind, ExternalReview, ExternalReviewMatch, ExternalSourceCount, ExternalSummary,
     ExtraValue, Institution, InstitutionKind, Institutions, InstructorOfferings, InstructorSummary,
     Meeting, Offering, Overview, OverviewTotals, Ownership, Requirement, School, SchoolCoverage,
-    SchoolDetail, SchoolOverview, SearchPage, SearchSort,
+    SchoolDetail, SchoolOverview, SearchPage, SearchSort, Seats,
 };
 use utoipa::{
     IntoParams, Modify, OpenApi, ToSchema,
@@ -33,6 +34,7 @@ mod external_reviews;
 mod forum;
 mod history;
 mod ratings;
+mod shortlist;
 mod text;
 
 #[derive(OpenApi)]
@@ -46,6 +48,7 @@ mod text;
         ratings::list, ratings::stats, ratings::batch_stats, ratings::mine, ratings::put_mine, ratings::delete_mine,
         forum::list, forum::create, forum::detail, forum::reply, forum::update, forum::delete,
         forum::vote, external_reviews::course, external_reviews::instructor,
+        shortlist::compare, shortlist::mine, shortlist::save, shortlist::unsave, shortlist::import,
     ),
     components(schemas(
         School, Offering, Meeting, Requirement, ExtraValue, ErrorBody, CourseRanking, Overview,
@@ -54,6 +57,8 @@ mod text;
         Ownership, EducationSystem, CrawlStatus, SearchSort, Coverage, SchoolCoverage,
         forum::TopLevelPostType, ExternalReview, ExternalReviewMatch, ExternalMatchKind,
         ExternalSourceCount, external_reviews::ExternalReviews, external_reviews::OutboundLink,
+        Comparison, CompareItem, CompareNote, CompareNoteKind, CourseSummary, Seats, ExternalSummary,
+        shortlist::SavedList, shortlist::SavedOffering, shortlist::SavedImport,
     )),
     modifiers(&SessionCookie)
 )]
@@ -213,6 +218,7 @@ enum ErrorCode {
     MethodNotAllowed,
     UsernameTaken,
     RateLimited,
+    ShortlistFull,
     InternalError,
 }
 
@@ -381,6 +387,15 @@ pub fn router_with(pool: PgPool, config: Config) -> Router {
             get(ratings::mine)
                 .put(ratings::put_mine)
                 .delete(ratings::delete_mine),
+        )
+        .route("/api/compare", get(shortlist::compare))
+        .route(
+            "/api/me/saved",
+            get(shortlist::mine).post(shortlist::import),
+        )
+        .route(
+            "/api/me/saved/{offering_id}",
+            put(shortlist::save).delete(shortlist::unsave),
         )
         .route("/api/posts", get(forum::list).post(forum::create))
         .route(
@@ -736,6 +751,13 @@ mod tests {
                 "/api/courses/nthu/DEMO201/ratings/me",
                 StatusCode::UNAUTHORIZED,
             ),
+            ("GET", "/api/compare", StatusCode::BAD_REQUEST),
+            ("GET", "/api/compare?ids=", StatusCode::BAD_REQUEST),
+            ("GET", "/api/compare?ids=1,x", StatusCode::BAD_REQUEST),
+            ("GET", "/api/me/saved", StatusCode::UNAUTHORIZED),
+            ("PUT", "/api/me/saved/1", StatusCode::UNAUTHORIZED),
+            ("DELETE", "/api/me/saved/1", StatusCode::UNAUTHORIZED),
+            ("POST", "/api/me/saved", StatusCode::UNAUTHORIZED),
         ] {
             let response = app
                 .clone()

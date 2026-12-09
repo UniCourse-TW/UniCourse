@@ -1,0 +1,143 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const API = 'http://127.0.0.1:3001';
+const SEARCH = '/?q=線性&school=nthu&term=all';
+
+/** The two 線性代數 sections in the fixtures: DEMO201 in 115-1 and in 114-2 (same course, two terms). */
+async function linearIds(page: Page) {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { q: '線性', school: 'nthu' } });
+  const { courses } = (await response.json()) as { courses: { id: string; term: string; courseCode: string }[] };
+  const current = courses.find((course) => course.term === '115-1' && course.courseCode === 'DEMO201');
+  const older = courses.find((course) => course.term === '114-2' && course.courseCode === 'DEMO201');
+  expect(current && older).toBeTruthy();
+  return { current: current!.id, older: older!.id };
+}
+
+async function register(page: Page) {
+  const username = `sl_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  const response = await page.request.post(`${API}/api/auth/register`, { data: { username, password: 'correct horse battery' } });
+  expect(response.status()).toBe(201);
+  const token = /uc_session=([^;]+)/.exec(response.headers()['set-cookie'] ?? '')?.[1];
+  expect(token).toBeTruthy();
+  return { username, token: token! };
+}
+
+test('saves sections from search, compares them and returns to the same search', async ({ page }) => {
+  await page.goto(SEARCH, { waitUntil: 'networkidle' });
+  const nav = page.getByRole('navigation', { name: '主要導覽' });
+  await expect(nav.getByRole('link', { name: '候選清單：0 班（存在這個瀏覽器）' })).toBeVisible();
+
+  // Both sections, from the phone cards; the page stays where it is and says what happened.
+  for (const term of ['115-1', '114-2']) {
+    const card = page.getByRole('article').filter({ hasText: term });
+    await card.getByRole('button', { name: /^加入候選：線性代數/ }).click();
+    await expect(card.getByRole('button', { name: /^已加入候選，按此移出/ })).toBeVisible();
+  }
+  await expect(page.getByText('已加入候選（共 2 班）')).toBeVisible();
+  await expect(page).toHaveURL(/\/\?q=/);
+  await expect(nav.getByRole('link', { name: '候選清單：2 班（存在這個瀏覽器）' })).toBeVisible();
+
+  // Open one result, then come back through the course page's link: conditions and focus are kept.
+  const searchUrl = page.url();
+  await page.getByRole('article').filter({ hasText: '114-2' }).getByRole('link', { name: '線性代數' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '線性代數' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^已加入候選，按此移出/ })).toBeVisible();
+  await page.getByRole('link', { name: /回到搜尋結果\s*：「線性」/ }).click();
+  await expect(page).toHaveURL(searchUrl);
+  await expect(page.locator(':focus')).toHaveAttribute('href', /^\/courses\/\d+$/);
+  await expect(page.locator('article.returned')).toContainText('114-2');
+
+  // The list: both sections, stored in this browser, both ticked for comparison.
+  await nav.getByRole('link', { name: /^候選清單/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '候選清單' })).toBeVisible();
+  await expect(page.getByText('存在這個瀏覽器（未登入）')).toBeVisible();
+  await expect(page.getByRole('link', { name: '登入並存到帳號' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /^比較 線性代數/ })).toHaveCount(2);
+  await expect(page.getByText('這門課在 115-1 也有開課')).toBeVisible();
+
+  // Tick the older one too (only the newest term is pre-ticked) and compare.
+  await page.getByRole('checkbox', { name: /114-2/ }).check();
+  await page.getByRole('button', { name: '比較所選 2 班' }).click();
+  await expect(page).toHaveURL(/\/shortlist\/compare\?ids=\d+\.\d+$/);
+  await expect(page.getByRole('heading', { level: 1, name: '並排比較 2 個班次' })).toBeVisible();
+  const notes = page.getByRole('region', { name: /資料口徑不同的地方/ });
+  await expect(notes).toContainText('班次來自不同學期（115-1、114-2）');
+  await expect(notes).toContainText('B 是較舊學期的班次');
+  // Same teacher and course: the phone layout says so once instead of repeating it.
+  const offering = page.getByRole('region', { name: /學期的班次|各自學期的班次/ });
+  await expect(offering.getByRole('heading', { name: /教師\s*全部相同/ })).toBeVisible();
+  const history = page.getByRole('region', { name: /這門課的歷年資料/ });
+  await expect(history.getByText('累計 113 人次・2/2 期有公布').first()).toBeVisible();
+  await expect(page.getByRole('img', { name: /114-2 至 115-1 共 2 期/ }).first()).toBeVisible();
+  await page.getByRole('link', { name: /回到搜尋結果/ }).click();
+  await expect(page).toHaveURL(searchUrl);
+});
+
+test('removes with undo, and explains an empty or single comparison', async ({ page }) => {
+  const { current, older } = await linearIds(page);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: `${current}.${older}`, domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const items = page.getByRole('listitem').filter({ has: page.getByRole('checkbox') });
+  await expect(items).toHaveCount(2);
+  await items.filter({ hasText: '114-2' }).getByRole('button', { name: /^已加入候選，按此移出/ }).click();
+  await expect(page.getByText('已移出候選（共 1 班）')).toBeVisible();
+  await expect(items).toHaveCount(1);
+  await page.getByRole('button', { name: '復原' }).click();
+  await expect(page.getByText('已放回候選（共 2 班）')).toBeVisible();
+  await expect(items).toHaveCount(2);
+
+  await page.goto(`/shortlist/compare?ids=${current}`);
+  await expect(page.getByRole('heading', { name: '再選一班才能比較' })).toBeVisible();
+  await page.goto('/shortlist/compare?ids=999999999.888888888');
+  await expect(page.getByText('有 2 個班次已找不到。', { exact: false })).toBeVisible();
+
+  await page.context().clearCookies();
+  await page.goto('/shortlist');
+  await expect(page.getByRole('heading', { name: '還沒有候選班次' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '去查課' })).toHaveAttribute('href', '/#course-search');
+});
+
+test('a signed-in list follows the account to another browser, and a browser list is merged on request', async ({ page, browser }) => {
+  const { current, older } = await linearIds(page);
+  const { username, token } = await register(page);
+  await page.context().addCookies([
+    { name: 'uc_session', value: token, domain: '127.0.0.1', path: '/' },
+    { name: 'uc_shortlist', value: older, domain: '127.0.0.1', path: '/' }
+  ]);
+
+  await page.goto(`/courses/${current}`, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: /^加入候選：線性代數/ }).click();
+  await expect(page.getByText('已加入候選（共 1 班）')).toBeVisible();
+
+  // The browser list (from before signing in) is not merged silently.
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await expect(page.getByText(`已存到帳號 @${username}`, { exact: false })).toBeVisible();
+  await expect(page.getByText('這個瀏覽器還有 1 班', { exact: false })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ has: page.getByRole('checkbox') })).toHaveCount(1);
+  await page.getByRole('button', { name: '把 1 班存到帳號' }).click();
+  await expect(page.getByText('已把 1 班存到帳號')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ has: page.getByRole('checkbox') })).toHaveCount(2);
+  await expect(page.getByText('這個瀏覽器還有', { exact: false })).toHaveCount(0);
+
+  // Another device: same account, empty browser.
+  const other = await browser.newContext({ ...test.info().project.use });
+  await other.addCookies([{ name: 'uc_session', value: token, domain: '127.0.0.1', path: '/' }]);
+  const phone = await other.newPage();
+  await phone.goto('http://127.0.0.1:5173/shortlist');
+  await expect(phone.getByRole('listitem').filter({ has: phone.getByRole('checkbox') })).toHaveCount(2);
+  await other.close();
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('the add button posts and returns to the search', async ({ page }) => {
+    await page.goto(SEARCH);
+    const card = page.getByRole('article').filter({ hasText: '115-1' });
+    await card.getByRole('button', { name: /^加入候選：線性代數/ }).click();
+    await expect(page).toHaveURL(/\/\?q=%E7%B7%9A%E6%80%A7&school=nthu&term=all$|\/\?q=線性&school=nthu&term=all$/);
+    await expect(page.getByRole('article').filter({ hasText: '115-1' }).getByRole('button', { name: /^已加入候選/ })).toBeVisible();
+    await page.goto('/shortlist');
+    await expect(page.getByRole('listitem').filter({ has: page.getByRole('checkbox') })).toHaveCount(1);
+  });
+});

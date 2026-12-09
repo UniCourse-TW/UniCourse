@@ -3,6 +3,7 @@
   import { navigating, page } from '$app/state';
   import { initial } from '$lib/community-format';
   import { loginHref, profileHref } from '$lib/community-paths';
+  import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import '$lib/ui/tokens.css';
   import type { LayoutProps } from './$types';
 
@@ -12,6 +13,8 @@
   let onSearch = $derived(page.status < 400 && pathname === '/' && page.data.content?.kind === 'search' && (page.data.content.result?.total ?? 0) > 0);
   let searchTarget = $derived(pathname === '/' && page.status < 400 ? '#course-keyword' : '/#course-keyword');
   let accountOpen = $state(false);
+  let shortlistCount = $derived(data.shortlist.ids.length);
+  let notice = $derived(shortlistUi.notice);
 
   afterNavigate(() => { accountOpen = false; });
 
@@ -51,6 +54,11 @@
     </div>
 
     <div class="tools">
+      <a href="/shortlist" class="nav-shortlist icon-action" aria-current={pathname.startsWith('/shortlist') && page.status < 400 ? 'page' : undefined}
+        aria-label={`候選清單：${shortlistCount} 班${data.shortlist.source === 'local' ? '（存在這個瀏覽器）' : ''}`} title="候選清單">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
+        <span class="label">候選</span>{#if shortlistCount}<span class="count ui-tabular" aria-hidden="true">{shortlistCount}</span>{/if}
+      </a>
       <a href={searchTarget} class="nav-search icon-action" aria-label="前往查課" title="前往查課" aria-current={onSearch ? 'location' : undefined}>{@render searchIcon()}<span>前往查課</span></a>
       <form method="POST" action="/?/theme" class="theme-form">
         <input type="hidden" name="returnTo" value={here} />
@@ -86,6 +94,20 @@
 <main class="page" class:course-search-page={pathname === '/' && page.data.content?.kind === 'search'} class:empty-search={pathname === '/' && page.data.content?.kind === 'search' && page.data.content.result?.total === 0} id="main-content" tabindex="-1">
   {@render children()}
 </main>
+
+<div class="toast-region" aria-live="polite" aria-atomic="true">
+  {#if notice}
+    {#key shortlistUi.serial}
+      <!-- svelte-ignore a11y_no_static_element_interactions (Pointer and focus only pause the auto-hide timer.) -->
+      <div class="toast" class:error={notice.tone === 'error'} onmouseenter={() => shortlistUi.hold()} onfocusin={() => shortlistUi.hold()}>
+        <span class="toast-text">{notice.text}</span>
+        {#if notice.link}<a href={notice.link.href} onclick={() => shortlistUi.dismiss()}>{notice.link.label} <span aria-hidden="true">→</span></a>{/if}
+        {#if notice.undo}<button type="button" onclick={notice.undo.run}>{notice.undo.label}</button>{/if}
+        <button type="button" class="toast-close" aria-label="關閉通知" onclick={() => shortlistUi.dismiss()}><span aria-hidden="true">×</span></button>
+      </div>
+    {/key}
+  {/if}
+</div>
 
 <footer class="site-footer">
   <div class="footer-inner">
@@ -124,12 +146,22 @@
   .tools { min-width: 0; gap: var(--space-1); margin-inline-start: auto; }
   .icon-action, .account summary { display: inline-grid; place-items: center; min-width: var(--target-min); min-height: var(--target-min); padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink-2); cursor: pointer; }
   .set-light { display: none; }
-  .nav-search[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
+  .nav-search[aria-current], .nav-shortlist[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
+  .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
+  .nav-shortlist .label { display: none; }
+  .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
+  .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
+  .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); max-inline-size: min(36rem, 100%); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--ink); color: var(--bg); box-shadow: 0 10px 24px rgb(0 0 0 / 0.2); font-size: var(--t-base); pointer-events: auto; }
+  .toast.error { background: var(--down); color: #fff; }
+  .toast-text { padding-block: var(--space-2); font-weight: 600; }
+  .toast a, .toast button { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+  .toast .toast-close { min-inline-size: var(--target-min); justify-content: center; margin-inline-start: auto; text-decoration: none; font-size: var(--t-lg); }
+  .toast :is(a, button):focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
   .nav-search { text-decoration: none; }
   .nav-search span { display: none; }
   @media (min-width: 56rem) {
     .nav-search { display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); font-size: var(--t-base); font-weight: 650; }
-    .nav-search span { display: inline; }
+    .nav-search span, .nav-shortlist .label { display: inline; }
   }
   [data-shell-theme='dark'] .set-light { display: inline-grid; }
   @media (prefers-color-scheme: dark) {
@@ -154,7 +186,7 @@
   .page { flex: 1; padding-block: clamp(1.5rem, 4vw, 3rem) var(--space-12); }
   .page.course-search-page { padding-block-start: clamp(1rem, 3vw, 2rem); }
   .page.empty-search { flex: 0; padding-block-end: var(--space-6); }
-  .page.empty-search + .site-footer { flex: 1; }
+  .page.empty-search ~ .site-footer { flex: 1; }
   .site-footer { border-block-start: 1px solid var(--line); color: var(--muted); background: var(--panel); font-size: var(--t-base); }
   .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: start; gap: var(--space-4) var(--space-6); padding-block: var(--space-5); }
   .footer-inner p { margin: 0; }

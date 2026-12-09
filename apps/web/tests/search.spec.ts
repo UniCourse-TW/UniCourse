@@ -47,11 +47,12 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(term).toHaveValue('115-1');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
   const card = page.getByRole('article');
-  await card.getByText('班次資訊', { exact: true }).click();
-  for (const detail of ['示範數學系', '3 學分 必修', '王示範', '國立清華大學', '115-1']) {
+  // Teacher, time, credits, 必選修 and unit are on the card itself (no disclosure to open).
+  for (const detail of ['示範數學系', '3 學分', '必修', '王示範', '國立清華大學', '115-1']) {
     await expect(card.getByText(detail, { exact: true })).toBeVisible();
   }
   await expect(card.getByText(/週二 第 3、4 節\s+· 示範館 101/)).toBeVisible();
+  await expect(card.getByText('（共 2 時段）')).toBeVisible();
   await expect(card.getByText(/班次 01/)).toBeVisible();
   await expect(card.getByText('修課 58', { exact: true })).toBeVisible();
   await expect(card.getByText('名額 60', { exact: true })).toBeVisible();

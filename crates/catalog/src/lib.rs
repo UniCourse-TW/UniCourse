@@ -8,6 +8,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 mod browse;
+mod compare;
 mod coverage;
 mod external_reviews;
 mod history;
@@ -16,6 +17,7 @@ mod ratings;
 mod search;
 
 pub use browse::*;
+pub use compare::*;
 pub use coverage::*;
 pub use external_reviews::*;
 pub use history::*;
