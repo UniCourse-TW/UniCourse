@@ -205,10 +205,10 @@
 
 {#snippet activeFilters()}
   {#if hasFilters}
-    <div class="active-filters" role="group" aria-label="已套用的篩選">
+    <div class="active-filters" class:menu-only={!filters.department && !isEmpty} role="group" aria-label="已套用的篩選">
       <span>已套用</span>
-      {#if filters.school}<a class="active-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
-      {#if filters.term !== 'all'}<a class="active-chip" href={allTerms} aria-label={`移除篩選：${filters.term} 學期`}>{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.school}<a class="active-chip menu-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.term !== 'all'}<a class="active-chip menu-chip" href={allTerms} aria-label={`移除篩選：${filters.term} 學期`}>{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
       {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
       {#if !isEmpty}<a class="clear" href={relaxed}>清除篩選</a>{/if}
     </div>
@@ -479,8 +479,9 @@
           <span class="card-save"><ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" /></span>
         </div>
         <p class="card-meta">
-          <strong>{course.schoolName}</strong>
-          <span class="term">{course.term}</span>
+          <!-- A chosen school or term is already in the heading and the menus; cards name only what differs. -->
+          {#if !filters.school}<strong>{course.schoolName}</strong>{/if}
+          {#if filters.term === 'all'}<span class="term">{course.term}</span>{/if}
           {#if !grouped}<span class="card-code">{@render code(course, false)}</span>{/if}
           {#if grouped && course.isDemo}<Badge label="示範" tone="demo" />{/if}
         </p>
@@ -656,6 +657,10 @@
     .result-top { gap: 0 var(--space-1); }
     .result-top summary { padding-inline: 0; }
     .active-filters > span:first-child { display: none; }
+    /* On phones the school and term menus sit right above and show the same values (and「所有學校」
+       clears them), so only the chips the menus do not show stay. */
+    .active-filters .menu-chip { display: none; }
+    .active-filters.menu-only { display: none; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
     .empty-browse .quick-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-content: center; gap: 0 var(--space-1); line-height: var(--leading-tight); }
     .empty-browse .quick-chip :is(.browse-name, .ui-tabular) { grid-column: 1; text-align: start; }

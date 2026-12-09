@@ -32,8 +32,11 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
   await expect(page).toHaveURL(/[?&]school=ntnu(&|$)/);
   await expect(page.getByRole('link', { name: '資料結構' })).toHaveCount(1);
   const course = page.getByRole('article');
-  await expect(course.getByText('國立臺灣師範大學')).toBeVisible();
-  await expect(course.getByText('115-1')).toBeVisible();
+  // The chosen school and term are named once in the heading line; cards leave them to their link name.
+  await expect(page.locator('.search-header').getByText('國立臺灣師範大學', { exact: true })).toBeVisible();
+  await expect(course.getByText('國立臺灣師範大學')).toHaveCount(0);
+  await expect(course.getByRole('link', { name: /國立臺灣師範大學 115-1/ })).toBeVisible();
+  await expect(page.locator('.search-header')).toContainText(/115-1 學期/);
   await expect(course.getByText(/DEMO101/)).toBeVisible();
 
   await page.getByRole('link', { name: '資料結構' }).click();
@@ -49,9 +52,12 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
   const card = page.getByRole('article');
   // Teacher, time, credits, 必選修 and unit are on the card itself (no disclosure to open).
-  for (const detail of ['示範數學系', '3 學分', '必修', '王示範', '國立清華大學', '115-1']) {
+  for (const detail of ['示範數學系', '3 學分', '必修', '王示範']) {
     await expect(card.getByText(detail, { exact: true })).toBeVisible();
   }
+  // School and term are chosen above, so the card leaves them to the heading line and its link name.
+  await expect(page.locator('.search-header')).toContainText(/國立清華大學\s*115-1 學期/);
+  await expect(card.getByRole('link', { name: /國立清華大學 115-1/ })).toBeVisible();
   await expect(card.getByText(/週二 第 3、4 節\s+· 示範館 101/)).toBeVisible();
   await expect(card.getByText('（共 2 時段）')).toBeVisible();
   await expect(card.getByText(/班次 01/)).toBeVisible();
@@ -75,7 +81,7 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(page).toHaveURL(/[?&]term=114-2(&|$)/);
   await expect(term).toHaveValue('114-2');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
-  await expect(card.getByText('114-2')).toBeVisible();
+  await expect(card.getByRole('link', { name: /國立清華大學 114-2/ })).toBeVisible();
   await expect(card.getByText('115-1')).toHaveCount(0);
 
   await term.selectOption('115-1');
