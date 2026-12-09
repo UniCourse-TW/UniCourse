@@ -312,8 +312,8 @@
        neither narrows long names nor sits between a title and its details. */
     .item { display: grid; grid-template-columns: auto minmax(0, 1fr); }
     .item-head { display: contents; }
-    .item-actions { grid-column: 1 / -1; justify-self: end; padding-block-start: var(--space-1); }
-    .facts { grid-column: 1 / -1; }
+    .item-actions { order: 2; grid-column: 1 / -1; justify-self: end; padding-block-start: var(--space-1); }
+    .facts { order: 1; grid-column: 1 / -1; }
     .facts { margin-inline-start: var(--space-3); }
     .facts { grid-template-columns: 1fr; gap: var(--space-1); }
     .facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); }
