@@ -140,4 +140,25 @@ test.describe('without JavaScript', () => {
     await page.goto('/shortlist');
     await expect(page.getByRole('listitem').filter({ has: page.getByRole('checkbox') })).toHaveCount(1);
   });
+
+  test('any saved section can be picked for comparison, not only the pre-ticked four', async ({ page }) => {
+    const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '5' } });
+    const ids = ((await response.json()) as { courses: { id: string }[] }).courses.map((course) => course.id).slice(0, 5);
+    expect(ids).toHaveLength(5);
+    await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+    await page.goto('/shortlist');
+    const boxes = page.getByRole('checkbox');
+    await expect(boxes).toHaveCount(5);
+    // Five sections of one term: four are pre-ticked, and the 4-班 cap needs JavaScript, so a plain form
+    // keeps the fifth box usable.
+    await expect(page.locator('input[type=checkbox]:checked')).toHaveCount(4);
+    for (const box of await boxes.all()) await expect(box).toBeEnabled();
+    // Tick every box: five go out, and the compare page keeps four and says so.
+    for (const id of ids) await page.locator(`input[type=checkbox][value="${id}"]`).check();
+    await expect(page.locator('input[type=checkbox]:checked')).toHaveCount(5);
+    await page.getByRole('button', { name: /^比較所選/ }).click();
+    await expect(page).toHaveURL(/\/shortlist\/compare\?(id=\d+&){4}id=\d+$/);
+    await expect(page.getByRole('heading', { name: '並排比較 4 個班次' })).toBeVisible();
+    await expect(page.getByText('一次最多比較 4 班，只顯示前 4 班。')).toBeVisible();
+  });
 });

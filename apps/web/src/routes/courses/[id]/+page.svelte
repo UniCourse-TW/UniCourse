@@ -213,7 +213,7 @@
       {#if syllabus}
         <a class="button" href={syllabus} target="_blank" rel="noopener noreferrer">課綱<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
       {/if}
-      <p class="actions-note stored">{data.shortlist.source === 'account' ? '候選清單存在帳號，換裝置登入也看得到' : '候選清單存在這個瀏覽器（未登入）'}</p>
+      <p class="actions-note stored">{data.shortlist.source === 'account' ? '候選清單存在帳號，換裝置登入也看得到' : '候選清單存在這個瀏覽器（未登入）'}{#if data.shortlist.ids.length}<a class="to-list" href="/shortlist">看候選、比較（<span class="ui-tabular">{data.shortlist.ids.length}</span> 班）<span aria-hidden="true">→</span></a>{/if}</p>
       <p class="actions-note">更新於 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>・臺北時間{#if isHttpUrl(course.sourceUrl)}；即時名額以校方為準{/if}</p>
     </div>
   </header>
@@ -465,6 +465,8 @@
   .notes-jump { display: none; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-content: start; }
   .actions-note { flex-basis: 100%; color: var(--ink-2); font-size: 0.8125rem; text-align: start; }
+  .stored { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .to-list { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
   .nowrap { white-space: nowrap; }
   .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
   .button:hover { background: var(--hover-row); }

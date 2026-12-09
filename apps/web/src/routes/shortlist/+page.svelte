@@ -1,6 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { goto, invalidate } from '$app/navigation';
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import type { CompareItem } from '@unicourse/api-client';
   import { loginHref } from '$lib/community-paths';
@@ -38,6 +39,10 @@
   let full = $derived(chosen.length >= COMPARE_LIMIT);
   let here = $derived(page.url.pathname + page.url.search);
   let importing = $state(false);
+  /** The 4-班 cap and the 2-班 minimum are only enforced once JavaScript runs: a plain form post can
+   *  tick any boxes, and the compare page keeps the first four (and explains a short pick). */
+  let enhanced = $state(false);
+  onMount(() => (enhanced = true));
 
   function toggle(id: string, checked: boolean) {
     const current = chosen.filter((value) => value !== id);
@@ -98,7 +103,8 @@
     <ErrorState level={2} title="暫時無法讀取候選清單" description={shortlist.unavailable ? '帳號裡的清單沒有遺失，請稍後再試。' : '清單沒有遺失，但目前無法取得班次資料，請稍後再試。'} retryHref={here} />
   {/if}
 
-  {#if shortlist.source === 'local' && shortlist.ids.length}
+  <!-- After a load error the recovery links come first; the heading line already says where the list is. -->
+  {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}
     <section class="storage" aria-label="清單存放位置">
       <p><strong>只存在這個瀏覽器。</strong>清除瀏覽資料或換裝置就看不到；登入後可以存到帳號。</p>
       <a class="button" href={loginHref('/shortlist')}>登入並存到帳號</a>
@@ -151,8 +157,8 @@
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
-        <p class="hint" id="compare-hint">勾選 2–{COMPARE_LIMIT} 班並排比較{#if full}<span class="full">（已選滿 {COMPARE_LIMIT} 班，取消勾選一班才能換）</span>{/if}</p>
-        <button class="button primary" disabled={chosen.length < 2} aria-describedby="compare-hint">
+        <p class="hint" id="compare-hint">勾選 2–{COMPARE_LIMIT} 班並排比較{#if enhanced && full}<span class="full" id="compare-full">（已選滿 {COMPARE_LIMIT} 班，取消勾選一班才能換）</span>{/if}</p>
+        <button class="button primary" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
           比較所選 <span class="ui-tabular">{chosen.length}</span> 班
         </button>
       </form>
@@ -169,7 +175,8 @@
               <li class="item" class:picked={checked} id={`item-${offering.id}`}>
                 <div class="item-head">
                   <label class="pick">
-                    <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked} disabled={!checked && full}
+                    <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked} disabled={enhanced && !checked && full}
+                      aria-describedby={enhanced && !checked && full ? 'compare-full' : undefined}
                       onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
                     <span class="sr-only">比較 {offeringLabel(offering)}</span>
                   </label>
@@ -274,6 +281,9 @@
   @media (max-width: 40rem) {
     .head h1 { font-size: var(--t-2xl); }
     .item { padding-inline-end: var(--space-1); }
+    /* The title takes the full width; 移出 sits under the school line instead of narrowing long names. */
+    .item-head { grid-template-columns: auto minmax(0, 1fr); }
+    .item-actions { grid-column: 2; padding-block-start: var(--space-1); }
     .facts { margin-inline-start: var(--space-3); }
     .facts { grid-template-columns: 1fr; gap: var(--space-1); }
     .facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); }

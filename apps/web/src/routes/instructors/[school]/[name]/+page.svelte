@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { importedAt, shortImportedAt } from '$lib/format';
@@ -42,6 +43,29 @@
   let enhancedFilters = $state(false);
   onMount(() => { enhancedFilters = true; });
 
+  /** The course page this one was opened from, so 「回到剛才的班次」 can go straight back to it. */
+  let fromCourse = $state<string | null>(null);
+  afterNavigate(({ from }) => {
+    const coursePath = /^\/courses\/\d+$/;
+    if (from) {
+      fromCourse = coursePath.test(from.url.pathname) ? from.url.pathname : null;
+      return;
+    }
+    try {
+      const referrer = document.referrer ? new URL(document.referrer) : null;
+      fromCourse = referrer && referrer.origin === location.origin && coursePath.test(referrer.pathname) ? referrer.pathname : null;
+    } catch {
+      fromCourse = null;
+    }
+  });
+
+  /** History back keeps the course page's scroll position; the link still works as a plain link. */
+  function backToCourse(event: MouseEvent) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || history.length < 2) return;
+    event.preventDefault();
+    history.back();
+  }
+
   function submitFilter(event: Event & { currentTarget: HTMLSelectElement }) {
     const select = event.currentTarget;
     if (select.name === 'course' || window.matchMedia('(min-width: 40.0625rem)').matches) {
@@ -60,7 +84,10 @@
   <nav class="browse-crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href="/schools">學校</a><span aria-hidden="true">/</span><a href={schoolHref(instructor.school)}>{instructor.schoolName}</a><span aria-hidden="true">/</span><span aria-current="page">{instructor.name}</span>
   </nav>
-    <SearchReturnLink fallback={{ href: overviewSearchHref({ query: instructor.name, school: instructor.school, term: 'all' }), label: `搜尋${instructor.name}的課` }} />
+    <span class="return-links">
+      {#if fromCourse}<a class="back-course" href={fromCourse} onclick={backToCourse}><span aria-hidden="true">←</span> 回到剛才的班次</a>{/if}
+      <SearchReturnLink fallback={{ href: overviewSearchHref({ query: instructor.name, school: instructor.school, term: 'all' }), label: `搜尋${instructor.name}的課` }} />
+    </span>
   </div>
   <header class="browse-head" id="instructor-top" tabindex="-1">
     <div class="browse-stack">
@@ -171,6 +198,8 @@
   .rating-courses a { display: inline-block; }
   .rating-tail { white-space: nowrap; }
   .rating-courses ul { margin: 0; padding-inline-start: var(--space-5); }
+  .return-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .back-course { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
   .crumbs-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); min-width: 0; }
   .instructor-page .crumbs-row + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
   .instructor-page :global(:is(#instructor-top, #history, #offerings, #discussions, #rated-courses)) { scroll-margin-block-start: 4.5rem; }

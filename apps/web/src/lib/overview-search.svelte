@@ -379,7 +379,7 @@
   {:else}
     <div class="result-top">
       <div class="result-summary">
-        <p class="ui-tabular range" role="status">{pending ? '正在搜尋班次…' : `${range}共 ${displayValue(result.total)} 班次`}</p>
+        <p class="ui-tabular range" role="status">{pending ? '正在搜尋班次…下方淡色的是上一批結果，暫時不能操作' : `${range}共 ${displayValue(result.total)} 班次`}</p>
         {#if totalPages > 1}
           <Pagination {url} page={search.page} {totalPages} label="班次分頁（結果前）" compact showPageWords />
         {/if}

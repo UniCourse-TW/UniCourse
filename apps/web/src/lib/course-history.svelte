@@ -244,7 +244,7 @@
             {/each}
           </div>
           <!-- Semester digits under each slot; the offering's own term is a filled marker, not an outline. -->
-          <div class="sem ui-tabular" style:--slots={slots.length} aria-hidden="true">
+          <div class="sem ui-tabular" class:crowded style:--slots={slots.length} aria-hidden="true">
             {#each slots as slot (slot.term)}
               <span class:current={slot.row?.current} class:gap={!slot.row}>{semester(slot.term)}</span>
             {/each}
@@ -531,9 +531,11 @@
 
   @media (max-width: 40rem) {
     .chart { padding-inline: var(--space-3); }
-    /* Up to ~24 terms fit at 390 px without sideways scrolling; the axis names only academic years (every
-       other one when crowded, the latest always), and 「本班 108-2」 above its bar names the term. */
-    .sem { display: none; }
+    /* Up to ~24 terms fit at 390 px without sideways scrolling. Up to 14 terms keep the 上／下 row under
+       each bar; longer histories name only academic years (every other one, the latest always), and
+       「本班 108-2」 above its bar names the term. */
+    .sem { font-size: 0.75rem; margin-block-start: 4px; }
+    .sem.crowded { display: none; }
     .x { margin-block-start: 6px; }
     .x.crowded .year.alt { visibility: hidden; }
     .readout { display: none; }

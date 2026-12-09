@@ -62,8 +62,9 @@
           placeholder={departments?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" aria-describedby={applyNoteId} />
       {/key}
     </label>
-    <!-- The school and term menus apply at once; this text field waits for 搜尋 / Enter. -->
-    <p class="apply-note" id={applyNoteId}>按「搜尋」或 Enter 套用</p>
+    <!-- The school and term menus apply at once; this text field waits for 搜尋 / Enter (said once for the
+         whole form above results). -->
+    {#if empty}<p class="apply-note" id={applyNoteId}>按「搜尋」或 Enter 套用</p>{/if}
   </div>
   {#if departments?.length}
     <datalist id={departmentOptions}>
@@ -94,6 +95,7 @@
     <div class="term-field"><FilterSelect name="term" label="學期" allLabel={null} options={termOptions} value={selectedTerm} onchange={changeFilter} /></div>
     {#if !empty}{@render searchButton()}{/if}
     {#if keywordHint}<p class="keyword-hint" id={hintId}>{keywordHint}</p>{/if}
+    {#if filters && !empty}<p class="apply-note form-note" id={applyNoteId}>學校、學期選了就更新；關鍵字{#if selectedSchool}與開課單位{/if}按「搜尋」或 Enter</p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
@@ -138,6 +140,7 @@
   .advanced { grid-column: 1 / -1; min-width: 0; }
   .department-field { display: grid; gap: 2px; min-width: 0; }
   .apply-note { margin: 0; color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
+  .form-note { grid-column: 1 / -1; margin-block-start: calc(-1 * var(--space-1)); }
   input[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
   .has-department > .department-field { grid-column: 1 / 3; }
   .has-department > .advanced { grid-column: 3 / -1; }

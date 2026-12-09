@@ -174,6 +174,15 @@
     {#if points.length > 1}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span><span>{points.at(-1)?.term}</span></span>
     {:else if points.length}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span></span>{/if}
   </span>
+  <!-- The exact value of every term, for touch and keyboard readers (the bars' titles need a mouse). -->
+  {#if points.length > 1}
+    <details class="series-data">
+      <summary>逐期數值</summary>
+      <ul class="ui-tabular">
+        {#each points as point (point.term)}{@const value = pick(point)}<li><span class="mono">{point.term}</span> {value == null ? '未公布' : `${displayValue(value)} ${unit}`}</li>{/each}
+      </ul>
+    </details>
+  {/if}
 {/snippet}
 
 {#snippet trendCell(item: CompareItem)}
@@ -386,6 +395,10 @@
   .meter { position: relative; display: block; block-size: 6px; max-inline-size: 12rem; margin-block: var(--space-1); border-radius: var(--radius-pill); background: var(--line); }
   .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--brand); }
   .meter .fill.over { background: var(--warn); }
+  .series-data { margin-block-start: var(--space-1); font-size: var(--t-sm); }
+  .series-data summary { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; cursor: pointer; }
+  .series-data ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--ink-2); }
+  .series-data li { white-space: nowrap; }
   .trend { display: block; inline-size: min(100%, 12rem, calc(var(--n) * 1.25rem + (var(--n) - 1) * 2px)); min-inline-size: 4.5rem; }
   .bars { display: flex; align-items: end; gap: 2px; block-size: 2.5rem; padding-block-end: 1px; border-block-end: 1px solid var(--axis); }
   .bar { flex: 1 1 0; border-radius: 2px 2px 0 0; background: var(--series-1); }
