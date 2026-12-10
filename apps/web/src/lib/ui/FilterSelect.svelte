@@ -10,16 +10,18 @@
     allLabel?: string | null;
     disabled?: boolean;
     onchange?: (event: Event & { currentTarget: HTMLSelectElement }) => void;
+    /** ID of a note on how the menu applies (e.g. 「選了就更新」). */
+    describedby?: string;
   }
 
-  let { name, form, label, options, value, allLabel = '全部', disabled = false, onchange }: Props = $props();
+  let { name, form, label, options, value, allLabel = '全部', disabled = false, onchange, describedby }: Props = $props();
   const id = $props.id();
   let match = $derived(options.some((option) => option.value === value));
 </script>
 
 <div class="field">
   <label for={id}>{label}</label>
-  <select {id} {name} {form} {disabled} {onchange}>
+  <select {id} {name} {form} {disabled} {onchange} aria-describedby={describedby}>
     {#if allLabel !== null}<option value="" selected={!match}>{allLabel}</option>{/if}
     {#each options as option, index (option.value)}
       <option value={option.value} disabled={option.disabled}

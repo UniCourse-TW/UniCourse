@@ -1,0 +1,56 @@
+{
+  "reviewer": "gpt-6.1-sol high",
+  "sha": "cc151406d8a613dc6d19a9cba3f3544111e5c170",
+  "verdict": "REQUEST_CHANGES",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "major",
+      "file": "apps/web/src/routes/shortlist/+page.server.ts:93",
+      "problem": "匯入尚未完整成功就刪除 uc_shortlist，因帳號上限而未匯入的班次會永久遺失。即使 API 回傳 added=0、overLimit>0，也先執行 writeLocal(event, []) 才回傳 409。",
+      "failure_scenario": "帳號已有 50 班，瀏覽器 Cookie 為 51.52（兩班均存在且尚未收藏）。按「把 2 班存到帳號」後，API 回傳 added=0、overLimit=2；action 回傳 409，同時刪除 Cookie。兩班既未進入帳號，也無法從瀏覽器清單找回。已用實際 action 的 Vite SSR 載入與模擬 API 回應重現，cookieChanges 為 delete uc_shortlist。",
+      "fix": "只從瀏覽器清單移除已確認在回傳帳號 items 內的 ID，保留超過上限而未匯入的 ID，讓使用者騰出空間後可重試；加入部分匯入與完全無空間的表單回歸測試。"
+    },
+    {
+      "id": "F2",
+      "severity": "major",
+      "file": "apps/web/src/routes/shortlist/+page.server.ts:59",
+      "problem": "匿名清單使用請求收到的舊 Cookie 全量覆寫，跨分頁併發修改仍會遺失操作。shortlist-ui.svelte.ts:47 的 queue 只存在於單一分頁的 JavaScript 執行環境，無法序列化另一個分頁或無 JavaScript 的表單。",
+      "failure_scenario": "同一瀏覽器兩個分頁起始 Cookie 都是 1.2。分頁 A 加入 3，分頁 B 同時移除 1；兩個請求都帶 1.2。B 回應寫入 2，A 稍後回應寫入 3.1.2，導致剛移除的 1 復活；反過來的回應順序則會讓新增的 3 消失。兩個 action 都回報成功。已透過實際 action 的並行呼叫重現寫入 2 與 3.1.2；正確合併結果應為 3.2。",
+      "fix": "讓匿名清單更新可原子合併，避免把每個請求的舊 Cookie 當成最新狀態直接覆寫；若維持 Cookie 方案，至少對支援 JavaScript 的所有分頁使用共用鎖，並明確處理無 JavaScript 的併發更新。增加同一 BrowserContext 兩分頁同時新增／移除的測試。"
+    },
+    {
+      "id": "F3",
+      "severity": "minor",
+      "file": "apps/web/src/routes/shortlist/compare/+page.svelte:69",
+      "problem": "教師相同比較只使用姓名，忽略教師頁以 school/name 識別的事實。跨校同名教師被標示為「全部相同」，手機版又只渲染第一欄的教師連結，另一所學校的教師頁因此無法從該列開啟。",
+      "failure_scenario": "比較 A=nthu、B=ntnu，兩班 instructors 都是 [「王同名」]。手機教師列顯示「全部相同」，唯一連結為 /instructors/nthu/王同名，沒有 B 的 /instructors/ntnu/王同名。已用實際 Svelte SSR component 與合成資料重現。",
+      "fix": "教師相等鍵應包含學校與姓名；只有教師身分與連結目標都相同時才合併手機欄位，並加入跨校同名教師測試。"
+    }
+  ],
+  "checked": [
+    "審查基準為 origin/main b2597c474290058e4a0ac23ec96404c63442dbc9，HEAD 為指定 cc151406d8a613dc6d19a9cba3f3544111e5c170；未修改程式、提交或推送。",
+    "新增 migration 為獨立檔案；saved_offerings 以 user_id/offering_id 為複合主鍵並設外鍵，課程與學期班次身分維持分離。",
+    "API 收藏讀取、刪除與新增均以 session 對應的 CurrentUser 篩選；save/import 在同一使用者資料列上加鎖後檢查上限；新增與既有收藏的冪等處理正確。",
+    "比較 SQL 以 school/course_code 對應歷年資料，以 offering ID 保留請求順序並去重；名額 0、跨校／跨學期註記與衝堂判定由 Rust 處理。",
+    "safeNext 會驗證同源路徑；搜尋返回網址限制為 /?；新增表單未停用 SvelteKit 的預設同源表單檢查。Cookie 最多 50 個、每個 ID 最多 18 位數，且為 HttpOnly/SameSite=Lax。",
+    "scripts/codegen.sh --check 通過，OpenAPI 與產生的 TypeScript schema 無漂移。",
+    "shortlist.spec.ts 的 5 個端對端測試通過，包含無 JavaScript 的新增返回及比較表單。search.spec.ts 與 community.spec.ts 共 13 個端對端測試通過；均使用指定 127.0.0.1:55452 合成資料庫。",
+    "Rust compare::tests 的 3 個單元測試及 shortlist::tests 的 1 個 ID 驗證單元測試通過。未執行會建立其他資料庫的 sqlx::test，也未執行 seed 或接觸正式站台。",
+    "既有測試未涵蓋匯入超過帳號上限後的 Cookie 保留，以及跨分頁併發 Cookie 更新；兩者均另以實際 server action 搭配模擬事件重現。"
+  ],
+  "commands_run": [
+    "pwd && cat AGENTS.md && git status --short && git rev-parse HEAD && uptime",
+    "git diff --stat origin/main...HEAD -- . ':!docs'; git diff --name-only origin/main...HEAD -- . ':!docs'",
+    "git diff origin/main...HEAD -- <各變更的 Rust、Svelte、測試與輔助腳本檔案>，搭配 cat、sed、rg、nl 逐項檢查",
+    "export PATH=$HOME/.cache/unicourse-dev/bin:$PATH; bash scripts/codegen.sh --check",
+    "cd apps/web && DATABASE_URL=postgres://unicourse:unicourse@127.0.0.1:55452/unicourse corepack pnpm exec playwright test tests/shortlist.spec.ts --workers=1",
+    "cd apps/web && DATABASE_URL=postgres://unicourse:unicourse@127.0.0.1:55452/unicourse corepack pnpm exec playwright test tests/search.spec.ts tests/community.spec.ts --workers=1",
+    "export PATH=$HOME/.cache/unicourse-dev/bin:$PATH; cargo test --locked -p unicourse-catalog --lib compare::tests",
+    "export PATH=$HOME/.cache/unicourse-dev/bin:$PATH; cargo test --locked -p unicourse-api --lib shortlist::tests",
+    "cd apps/web && node --input-type=module：透過 Vite ssrLoadModule 載入 shortlist/+page.server.ts，使用已滿 50 班的模擬 API 回應執行 import，確認回傳 409 仍刪除 Cookie。",
+    "cd apps/web && node --input-type=module：透過 Vite ssrLoadModule 載入 shortlist/+page.server.ts，以相同 1.2 Cookie 並行執行 add(3) 與 remove(1)，確認覆寫為 3.1.2。",
+    "cd apps/web && node --input-type=module：透過 Vite SSR runtime render 比較頁，確認跨校同名教師只保留第一校連結；初次混用 Node/Vite Svelte runtime 的測試工具呼叫失敗，改用同一 Vite runtime 後重現成功。",
+    "git diff --numstat origin/main...HEAD -- crates/catalog/migrations; git rev-parse origin/main; git status --short"
+  ]
+}

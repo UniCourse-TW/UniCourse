@@ -1,19 +1,54 @@
 <script lang="ts">
   import { afterNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
+  import { onMount } from 'svelte';
   import { initial } from '$lib/community-format';
   import { loginHref, profileHref } from '$lib/community-paths';
+  import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import '$lib/ui/tokens.css';
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
   let pathname = $derived(page.url.pathname);
   let here = $derived(pathname + page.url.search);
-  let onSearch = $derived(page.status < 400 && pathname === '/' && page.data.content?.kind === 'search' && (page.data.content.result?.total ?? 0) > 0);
+  let onSearch = $derived(page.status < 400 && pathname === '/' && page.data.content?.kind === 'search');
   let searchTarget = $derived(pathname === '/' && page.status < 400 ? '#course-keyword' : '/#course-keyword');
   let accountOpen = $state(false);
+  let shortlistCount = $derived(data.shortlist.ids.length);
+  let notice = $derived(shortlistUi.notice);
 
-  afterNavigate(() => { accountOpen = false; });
+  /**
+   * One chrome rule for every page. Tablets and desktops keep a sticky header, and page-level sticky bars
+   * (search key, compare legend, shortlist bar) start at its real height. Phones let the header scroll away
+   * with the page (`--shell-height: 0`), so at most one bar — the page's own — is ever pinned. When the
+   * header is taller than a fifth of the screen (large text), `data-large-text` tells pages to unpin their
+   * own bars too, so nothing but content stays on screen.
+   */
+  let header = $state<HTMLElement>();
+  onMount(() => {
+    if (!header || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const phone = window.matchMedia('(max-width: 39rem)');
+    const fit = () => {
+      const height = header!.offsetHeight;
+      const tall = height > window.innerHeight * 0.2;
+      const scrolls = tall || phone.matches;
+      root.toggleAttribute('data-large-text', tall);
+      root.toggleAttribute('data-shell-static', scrolls);
+      root.style.setProperty('--shell-height', scrolls ? '0px' : `${height}px`);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(header);
+    window.addEventListener('resize', fit);
+    phone.addEventListener('change', fit);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fit); phone.removeEventListener('change', fit); };
+  });
+
+  afterNavigate(({ from, to }) => {
+    accountOpen = false;
+    // An undo offer belongs to the page it was made on.
+    if (shortlistUi.notice?.undo && from && to && from.url.pathname !== to.url.pathname) shortlistUi.dismiss();
+  });
 
   const tabs = [
     { href: '/', label: '查課' },
@@ -26,6 +61,12 @@
     if (page.status >= 400) return undefined;
     if (pathname === href) return 'page';
     if (pathname.startsWith(href === '/' ? '/courses/' : `${href}/`)) return 'location';
+    // Instructor pages sit under a school (their breadcrumb starts 學校 / …).
+    // Reached from a course page (?from=), it is still part of the search flow, so 查課 stays lit.
+    if (pathname.startsWith('/instructors/')) {
+      const fromCourse = page.url.searchParams.has('from');
+      if (href === (fromCourse ? '/' : '/schools')) return 'location';
+    }
     return undefined;
   }
 </script>
@@ -37,7 +78,7 @@
 {/snippet}
 
 <a class="skip" href="#main-content">跳至主要內容</a>
-<header class="site-header" data-shell-theme={data.theme}>
+<header class="site-header" data-shell-theme={data.theme} bind:this={header}>
   <nav class="bar" aria-label="主要導覽">
     <a href="/" class="wordmark" aria-label="UniCourse 首頁">
       <img src="/unicourse.png" alt="" width="28" height="28" />
@@ -51,6 +92,11 @@
     </div>
 
     <div class="tools">
+      <a href="/shortlist" class="nav-shortlist icon-action" aria-current={pathname.startsWith('/shortlist') && page.status < 400 ? 'page' : undefined}
+        aria-label={`候選清單：${shortlistCount} 班${data.shortlist.source === 'local' ? '（存在這個瀏覽器）' : ''}`} title="候選清單">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
+        <span class="label">候選</span><span class="count ui-tabular" class:zero={!shortlistCount} aria-hidden="true">{shortlistCount}</span>
+      </a>
       <a href={searchTarget} class="nav-search icon-action" aria-label="前往查課" title="前往查課" aria-current={onSearch ? 'location' : undefined}>{@render searchIcon()}<span>前往查課</span></a>
       <form method="POST" action="/?/theme" class="theme-form">
         <input type="hidden" name="returnTo" value={here} />
@@ -67,7 +113,7 @@
       </form>
       {#if data.user}
         <details class="account" bind:open={accountOpen}>
-          <summary aria-label="帳號選單"><span class="initial" aria-hidden="true">{initial(data.user.displayName || data.user.username)}</span><span class="handle">@{data.user.username}</span><span aria-hidden="true">▾</span></summary>
+          <summary aria-label="帳號選單"><span class="initial" aria-hidden="true">{initial(data.user.displayName || data.user.username)}</span><span class="handle">@{data.user.username}</span><span class="caret" aria-hidden="true">▾</span></summary>
           <div class="account-links">
             <p class="menu-who">@{data.user.username}</p>
             <a href={profileHref(data.user.username)}>個人頁面</a>
@@ -86,6 +132,20 @@
 <main class="page" class:course-search-page={pathname === '/' && page.data.content?.kind === 'search'} class:empty-search={pathname === '/' && page.data.content?.kind === 'search' && page.data.content.result?.total === 0} id="main-content" tabindex="-1">
   {@render children()}
 </main>
+
+<div class="toast-region" aria-live="polite" aria-atomic="true">
+  {#if notice}
+    {#key shortlistUi.serial}
+      <!-- svelte-ignore a11y_no_static_element_interactions (Pointer and focus only pause the auto-hide timer.) -->
+      <div class="toast" class:error={notice.tone === 'error'} onmouseenter={() => shortlistUi.hold()} onfocusin={() => shortlistUi.hold()}>
+        <span class="toast-text">{notice.text}</span>
+        {#if notice.link}<a href={notice.link.href} onclick={() => shortlistUi.dismiss()}>{notice.link.label} <span aria-hidden="true">→</span></a>{/if}
+        {#if notice.undo}<button type="button" onclick={notice.undo.run}>{notice.undo.label}</button>{/if}
+        <button type="button" class="toast-close" aria-label="關閉通知" onclick={() => shortlistUi.dismiss()}><span aria-hidden="true">×</span></button>
+      </div>
+    {/key}
+  {/if}
+</div>
 
 <footer class="site-footer">
   <div class="footer-inner">
@@ -113,6 +173,7 @@
   .skip { position: fixed; z-index: 12; top: var(--space-2); left: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--bg); transform: translateY(-150%); }
   .skip:focus { transform: none; }
   .site-header { position: sticky; inset-block-start: 0; z-index: 10; border-block-end: 1px solid var(--line); background: var(--bg); }
+  :global(html[data-shell-static]) .site-header { position: static; }
   .bar, .page, .footer-inner { width: min(100% - 2 * clamp(1rem, 3vw, 2.5rem), 73rem); margin-inline: auto; }
   .bar, .tools, .tabs, .wordmark { display: flex; align-items: center; }
   .bar { gap: clamp(0.75rem, 2vw, 2rem); min-block-size: 3.75rem; }
@@ -124,7 +185,33 @@
   .tools { min-width: 0; gap: var(--space-1); margin-inline-start: auto; }
   .icon-action, .account summary { display: inline-grid; place-items: center; min-width: var(--target-min); min-height: var(--target-min); padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink-2); cursor: pointer; }
   .set-light { display: none; }
-  .nav-search[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
+  /* Icons grow with the root text size (150 % text), like the labels next to them. */
+  .icon-action svg { inline-size: 1.2rem; block-size: 1.2rem; }
+  /* One current-page style across the header: the same underline as the tabs. */
+  .nav-shortlist[aria-current] { color: var(--brand-ink); box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
+  /* On the search page itself the shortcut only marks the place; it must not compete with 「搜尋」. */
+  /* The 查課 tab already marks the page; the search shortcut only takes the brand colour. */
+  .nav-search[aria-current] { color: var(--brand-ink); }
+  .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
+  /* The word stays on phones too: a bare bookmark icon is not obviously「候選清單」. */
+  .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
+  .nav-shortlist { white-space: nowrap; }
+  .nav-shortlist .count.zero { background: var(--chip); color: var(--ink-2); }
+  /* Phones: the bookmark and its count (0 included) stay; the word goes, so the header keeps one row
+     beside the wordmark even when signed in. Wider screens show「候選」 as well. */
+  /* Phones keep the word 「候選」 (the destination after 加入); only very narrow screens drop it. */
+  @media (max-width: 20rem) { .nav-shortlist .label { display: none; } }
+  .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
+  /* Phones: the shortlist's compare bar is pinned to the bottom, so notices (with 復原) sit above it. */
+  @media (max-width: 40rem) {
+    :global(body:has(.compare-bar)) .toast-region { inset-block-end: calc(max(var(--space-4), env(safe-area-inset-bottom)) + 4.5rem); }
+  }
+  .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); max-inline-size: min(36rem, 100%); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--ink); color: var(--bg); box-shadow: 0 10px 24px rgb(0 0 0 / 0.2); font-size: var(--t-base); pointer-events: auto; }
+  .toast.error { background: var(--down); color: #fff; }
+  .toast-text { padding-block: var(--space-2); font-weight: 600; }
+  .toast a, .toast button { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+  .toast .toast-close { min-inline-size: var(--target-min); justify-content: center; margin-inline-start: auto; text-decoration: none; font-size: var(--t-lg); }
+  .toast :is(a, button):focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
   .nav-search { text-decoration: none; }
   .nav-search span { display: none; }
   @media (min-width: 56rem) {
@@ -141,7 +228,7 @@
   .account { position: relative; }
   .account summary { display: flex; gap: var(--space-1); padding-inline: var(--space-2); list-style: none; font-weight: 650; }
   .account summary::-webkit-details-marker { display: none; }
-  .account summary .handle { max-width: clamp(5rem, 12vw, 9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account summary .handle { max-width: clamp(5rem, 14vw, 12rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Phones show an initial instead of a clipped @handle; the menu still names the account. */
   .account summary .initial { display: none; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); }
   .account-links { position: absolute; inset-inline-end: 0; margin-top: var(--space-1); min-width: 9rem; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); box-shadow: 0 5px 16px rgb(0 0 0 / 0.12); }
@@ -154,7 +241,7 @@
   .page { flex: 1; padding-block: clamp(1.5rem, 4vw, 3rem) var(--space-12); }
   .page.course-search-page { padding-block-start: clamp(1rem, 3vw, 2rem); }
   .page.empty-search { flex: 0; padding-block-end: var(--space-6); }
-  .page.empty-search + .site-footer { flex: 1; }
+  .page.empty-search ~ .site-footer { flex: 1; }
   .site-footer { border-block-start: 1px solid var(--line); color: var(--muted); background: var(--panel); font-size: var(--t-base); }
   .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: start; gap: var(--space-4) var(--space-6); padding-block: var(--space-5); }
   .footer-inner p { margin: 0; }
@@ -167,9 +254,14 @@
   .footer-group > span { grid-column: 1 / -1; color: var(--ink); font-weight: 650; }
   .footer-inner nav a { display: grid; align-items: center; min-height: var(--target-min); color: var(--ink-2); }
   @media (max-width: 39rem) {
-    :global(html) { --shell-height: calc(var(--space-1) + 2 * var(--target-min) + 1px); }
+    /* Phones: the header scrolls away (also before hydration), so page bars pin at the very top. */
+    :global(html) { --shell-height: 0px; }
+    .site-header { position: static; }
     .account summary .handle { display: none; }
     .account summary .initial { display: grid; }
+    /* Signed in, the avatar fits the same row as the signed-out 登入: no caret, no side padding. */
+    .account summary { padding-inline: 0; }
+    .account summary .caret { display: none; }
     .bar { flex-wrap: wrap; gap: 0; padding-block-start: var(--space-1); }
     .tabs { order: 1; flex: 1 0 100%; }
     .tabs a { padding-inline: var(--space-2); }

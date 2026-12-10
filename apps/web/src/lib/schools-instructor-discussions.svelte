@@ -40,7 +40,7 @@
 {/snippet}
 
 <section class="browse-stack" aria-labelledby="discussions">
-  <SectionHeader title="網路上的討論" id="discussions" description={posts.length ? "索引顯示公開文章的標題、日期與短摘錄。同名教師可能是不同人，可到原站核對。" : undefined} />
+  <SectionHeader title="外站討論" id="discussions" description={posts.length ? "索引顯示公開文章的標題、日期與短摘錄。同名教師可能是不同人，可到原站核對。" : undefined} />
   {#if !reviews}
     <ErrorState title="暫時無法取得討論索引" {retryHref} />
   {:else}

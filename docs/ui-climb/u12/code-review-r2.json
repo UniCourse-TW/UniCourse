@@ -1,0 +1,71 @@
+{
+  "reviewer": "claude-opus-5-5 (Claude Code, effort low)",
+  "sha": "627f82d3f4ab1d9f8ad9158927a7c1c18f173bdc",
+  "verdict": "REQUEST_CHANGES",
+  "ledger": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "evidence": "已追蹤完整路徑：shortlist/+page.server.ts import action 以 [...local].reverse()（舊到新）POST /api/me/saved；crates/api/src/shortlist.rs import 在 users 列 FOR UPDATE 後計算 room = 50 - count，只插入前 room 個尚未收藏且存在的 ID（ON CONFLICT DO NOTHING，PK (user_id, offering_id) 防重複），回傳 added/overLimit 與完整帳號清單。action 改為 writeLocal(leftAfterImport(local, 帳號 items, overLimit))：overLimit=0 時清空 Cookie；overLimit>0 時只移除已在帳號裡的 ID，未匯入者留在 uc_shortlist，回傳 409 與說明。部分（48+4→加 2、留 2）、完全無空間（50 + 2→加 0、留 2）、騰出空間後重試（成功並清空 Cookie、無重複）皆由 docs/ui-climb/u12/import-proof-after.txt 的 13 項斷言涵蓋，與程式碼行為一致。另見 G2：部分匯入 409 後畫面資料不會自動重新載入（不影響資料保留）。"
+    },
+    {
+      "id": "F2",
+      "status": "fixed",
+      "evidence": "shortlist-ui.svelte.ts：postShortlist 先走分頁內 queue，再以 navigator.locks.request('uc-shortlist') 取得同源所有分頁共用的獨占鎖；鎖內 fetch 完成並讀完回應（Set-Cookie 已套用）且 invalidate('app:shortlist') 後才釋放，因此下一個請求（含其他分頁）帶的是上一個請求寫入後的 Cookie，r1 的 1.2 → add 3 / remove 1 交錯不再發生。所有加入／移出入口（ShortlistToggle，含離線清單與復原）都經 postShortlist；import／discard 只在登入時出現，登入時 add/remove 寫帳號而非 Cookie，不與 Cookie 寫入競爭。剩餘視窗：(a) 無 JavaScript 時兩個分頁同時送出表單；(b) 不支援 Web Locks 的瀏覽器跨分頁同時點擊；(c) 頁面尚未 hydrate 時的原生表單送出。三者都需要學生在數百毫秒內於兩個分頁分別操作，現實中幾乎不會發生，且結果只是單筆加入／移出未生效（使用者可見並可重做），不是靜默大量遺失；程式註解已說明 fallback 行為。判定為可接受的剩餘行為，不列為缺陷。"
+    },
+    {
+      "id": "F3",
+      "status": "partially_fixed",
+      "evidence": "r1 指出的教師問題已修正：compare/+page.svelte 教師列 value 為 `${school}|${instructors.join('、')}`，時間地點列為 `${school}|${text}`，跨校同名教師／同節次不再「相同」；未公布教師與時間回傳 '—'，same()、matches()、cells()（手機合併欄）都排除 '—'，桌機與手機共用同一組 Row 定義，split() 的「全部相同」摺疊也走 same()。但同頁的「修課人數／名額」列的 seatsValue 在兩者皆未公布時回傳 '—/—' 而非 '—'，繞過了「未公布不算相同」的規則，見 G1（minor）。教師／學校部分已修，但本輪 F3 的驗收條件明列「未公布值永不算全部相同（含摺疊列）」，故列 partially_fixed；依審查規則 F1–F3 未全部修正不得 APPROVE。修正 G1 只需一行，修後即可核准。"
+    }
+  ],
+  "findings": [
+    {
+      "id": "G1",
+      "severity": "minor",
+      "file": "apps/web/src/routes/shortlist/compare/+page.svelte:48",
+      "problem": "seatsValue 回傳 `${enrolled ?? '—'}/${capacity ?? '—'}`，兩者都未公布時是 '—/—'，不等於 same()／matches()／cells() 用來排除未公布值的 '—'。於是「修課人數與名額都未公布」被當成相同值：桌機與手機都把該列摺進「全部相同」行，三欄以上時標「A、C 相同」，手機 cells() 也把這些欄合併成一格。這違反檔內 matches() 註解與 F3 要求的「未公布值永不算相同」。",
+      "failure_scenario": "比較同一所不公布人數與名額（或名額填 0，Seats.of 轉成 null）學校的兩個班次：A、B 的 seats 皆為 {enrolled:null, capacity:null}。seatsValue(A) = seatsValue(B) = '—/—'，same(row) 為 true，split() 把「修課人數／名額」放進「全部相同 · N 項，各班一樣」並以 items[0] 的 SeatFigure 顯示「未公布」；學生讀到的是「各班一樣」，實際上是兩班都沒有資料。三班（A、C 未公布、B 有數字）時則顯示「A、C 相同」。後端此情境另有 enrollment_unpublished / capacity_unpublished 註記，前端說法互相矛盾。",
+      "fix": "seatsValue 在 enrolled 與 capacity 皆為 null 時回傳 '—'（只有一邊公布時可保留現狀或也視為不可比）；加一個兩班皆未公布的比較頁測試，斷言不出現「全部相同」或「相同」標籤，且手機不合併欄位。"
+    },
+    {
+      "id": "G2",
+      "severity": "minor",
+      "file": "apps/web/src/routes/shortlist/+page.svelte:161",
+      "problem": "部分匯入時 action 回 fail(409)，enhance 回呼在 failure 分支只顯示通知並呼叫 update({reset:false})；SvelteKit 的 update() 對 failure 只套用 form、不做 invalidateAll，也沒有 invalidate('app:shortlist')。但帳號此時已實際新增了班次、Cookie 也已縮減，layout 的 shortlist（ids、pendingLocal）與頁面 items 仍是匯入前的舊值。",
+      "failure_scenario": "帳號 48 班、瀏覽器另有 4 班尚未存入。按「把 4 班存到帳號」→ API 加 2、overLimit 2，Cookie 正確改為剩 2 班，通知說「加入了 2 班，另外 2 班沒有加入」。但頁面仍顯示「48 / 50 班」、清單沒有新增的 2 班、橫幅仍寫「這個瀏覽器還有 4 班……把 4 班存到帳號」，與通知矛盾；直到下一次加入／移出或重新整理才更正。資料本身不會遺失。",
+      "fix": "在 failure 分支（或至少 status 409）也 await invalidate('app:shortlist')（頁面 load 依賴 parent()，會一併重跑）；在既有 import proof 或 e2e 中加一個部分匯入後畫面計數的斷言。"
+    },
+    {
+      "id": "G3",
+      "severity": "minor",
+      "file": "apps/web/src/lib/overview-search.svelte:68",
+      "problem": "每個不同的搜尋網址（關鍵字、篩選、頁碼）都以 `uc:offline:search:${page.url.search}` 新建一個 localStorage 項目（最多 60 筆摘要），offline-cache.ts 沒有任何淘汰或上限，項目永不刪除。累積到同源配額後，remember() 的 setItem 一律丟例外並被靜默吞掉，連帶 'search:last'、'known' 與候選清單的離線副本 'shortlist' 都不再更新。",
+      "failure_scenario": "學生在選課期間查了數百個不同的搜尋（每頁約 60 × 數百字元 ≈ 數十 KB，一般瀏覽器約 5 MB 配額，約 150–250 個不同網址即滿）。之後再加入新的候選班次，shortlist/+page.svelte 的 remember('shortlist', …) 因配額失敗而保留舊副本；資料庫中斷時，離線清單只剩舊班次（新加入的顯示為「N 班有摘要」以外的缺漏），search 的 outage 副本也停在很久以前。全程沒有任何錯誤提示。",
+      "fix": "限制 search:* 項目數量（例如只保留最近 N 個 key，或只保留 'search:last' 與 'known'，以 known 的查詢取代逐網址副本），或在寫入失敗時先刪除最舊的 search:* 再重試；確保 'shortlist' 副本優先寫入。"
+    }
+  ],
+  "checked": [
+    "審查範圍 git diff b2597c4...627f82d（docs/ 僅作背景），HEAD 627f82d3f4ab1d9f8ad9158927a7c1c18f173bdc；未修改程式、未提交、未推送、未在 GitHub 留言。",
+    "F1：import action → Rust import（FOR UPDATE、room 計算、ON CONFLICT、unknown/already 計數）→ leftAfterImport 保留 Cookie 的路徑逐行追蹤；import-proof-after.txt 的部分、零空間、重試、無重複斷言與程式一致。",
+    "F2：Web Lock + 分頁 queue 的序列化範圍、所有 Cookie 寫入入口（ShortlistToggle/postShortlist、離線清單、復原）、登入狀態下 import/discard 不與 add/remove 競爭 Cookie；無 JS／無 Web Locks／未 hydrate 的剩餘視窗評估為可接受。",
+    "F3：教師、時間地點的相等鍵含學校；'—' 在 same()/matches()/cells() 被排除；桌機表格、手機 p-group、split() 摺疊共用同一組 Row；發現 seats 列的 '—/—' 例外（G1）。",
+    "比較頁資料：/shortlist/compare 的 load 每次請求直接呼叫 /api/compare，沒有伺服器端快取，因此沒有快取鍵、過期或跨使用者外洩問題；compare 為公開端點不含個人資料，候選來源標示取自 layout 的 per-request shortlist。",
+    "?from= 處理：教師頁以 /^\\d{1,18}$/ 驗證並只接受該教師自己的班次，連結由 ID 組成 /courses/{id}；backToCourse 只在 referrer 同源且路徑相符時 history.back()；returnTo 經 safeNext（拒絕 //、/\\、跨源）；SearchReturnLink 只接受以 '/?' 開頭的 sessionStorage 值。未發現開放重導。",
+    "離線副本：localStorage 只存公開目錄欄位（課名、課號、學校、學期、班次、教師、已格式化時間地點、http(s) 校方網址、school、isDemo），不含使用者資料；渲染全部經 Svelte 文字插值，sourceUrl 寫入時已限 http(s)，target=_blank 帶 noopener noreferrer；recall 對 JSON 解析失敗與型別不符回傳 null。627f82d 改為存 readableScheduleLines 並以 lines 直接顯示、不再二次 decodeLine，R312 類教室代碼不會被誤解為節次；舊版副本的字串同樣原樣顯示。容量問題見 G3。",
+    "共用元件：section-summary.svelte、seat-figure.svelte（0 名額視為未公布、比例／狀態字）、schedule.ts（decodeLine、NYCU 字母節次轉時鐘、未知代碼標「節次未辨識」）讀過，未發現正確性問題。",
+    "+page.server.ts actions：登入狀態以 event.locals.user 決定、API 以 session 的 CurrentUser 篩選；表單未關閉 SvelteKit 預設 csrf.checkOrigin（svelte.config.js 無 csrf 設定、hooks 無變更）；uc_shortlist 為 HttpOnly、SameSite=Lax、https 時 Secure、一年、最多 50 個、ID ≤ 18 位數；未登入 add 會檢查班次存在（目錄無法連線時保留未驗證 ID，畫面以「找不到」呈現）。",
+    "Rust：saved_offerings migration 為新增檔案（未改舊 migration），PK (user_id, offering_id)、兩個 FK ON DELETE CASCADE；save/import 以 users 列鎖序列化上限檢查；compare SQL 以 (school, course_code) 彙整歷年、offering 與 course 身分分開；錯誤皆為 {code, message}，新增 ShortlistFull 錯誤碼。compare 對每個有教師的班次各發一次 teacher_posts 查詢（最多 50 次），屬效能觀察，非缺陷。",
+    "codegen --check 通過（openapi.json 與 schema.ts 無漂移）；cargo catalog/api lib 測試、svelte-check、完整 Playwright e2e 全數通過。"
+  ],
+  "commands_run": [
+    "uptime; git rev-parse HEAD; git diff --stat b2597c4...627f82d -- . ':!docs'",
+    "cat docs/ui-climb/u12/code-review-r1.json docs/ui-climb/u12/import-proof-after.txt",
+    "export PATH=$HOME/.cache/unicourse-dev/bin:$PATH; bash scripts/codegen.sh --check  → exit 0",
+    "cargo test --locked -p unicourse-catalog --lib  → 8 passed",
+    "cargo test --locked -p unicourse-api --lib  → 9 passed",
+    "cd apps/web && corepack pnpm exec svelte-check  → 0 errors, 0 warnings",
+    "cd apps/web && DATABASE_URL=postgres://unicourse:unicourse@127.0.0.1:55452/unicourse corepack pnpm exec playwright test --workers=1  → 46 passed",
+    "cat / sed / grep 檢視 crates/api/src/shortlist.rs、crates/catalog/src/compare.rs、migration、apps/web/src/routes/shortlist/**、lib/server/shortlist.ts、shortlist-ui.svelte.ts、shortlist-toggle.svelte、shortlist-import.ts、offline-cache.ts、offline-list.svelte、schedule.ts、seat-figure.svelte、section-summary.svelte、search-return.ts、search-return-link.svelte、community-paths.ts、instructors/[school]/[name]/+page.*、overview-search.svelte、git show 627f82d"
+  ]
+}

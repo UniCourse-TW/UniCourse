@@ -2,7 +2,7 @@
   import { PRIVATE_REPORT_URL, PUBLIC_REPORT_URL } from '$lib/legal-contact';
   import LegalDoc, { type GistPoint } from '$lib/legal-doc.svelte';
 
-  const UPDATED = '2026-11-27';
+  const UPDATED = '2026-12-10';
   const sections = [
     { id: 'browse', title: '查課與登入' },
     { id: 'account', title: '帳號資料' },
@@ -16,7 +16,7 @@
     { lead: '查課與註冊', href: '#browse', text: '查課不用帳號；註冊只要帳號名稱與密碼，密碼以無法還原的形式保存，連維護者也看不到。' },
     { lead: '公開什麼', href: '#account', text: '帳號名稱、評分與文章公開；顯示名稱、學校、自我介紹選填，填了才公開。' },
     { lead: '外部評價', href: '#reviews', text: '只索引 PTT 課程板的標題與短摘要，不存全文。' },
-    { lead: '保存期限', href: '#cookies', text: 'Cookie：登入 30 天、主題偏好一年；伺服器記錄只留到排除故障為止。' },
+    { lead: '保存期限', href: '#cookies', text: 'Cookie：登入 30 天、主題偏好與未登入的候選清單一年；伺服器記錄只留到排除故障為止。' },
     { lead: '刪除帳號', href: '#contact', text: '要刪除帳號、移除與你有關的索引或個資，私密聯絡維護者：', link: { href: PRIVATE_REPORT_URL, label: '私密申請刪除（GitHub）', external: true } }
   ];
 </script>
@@ -45,6 +45,7 @@
         <tr role="row"><td role="cell">學校、自我介紹<span class="opt">選填</span></td><td role="cell" data-label="公開範圍"><span class="scope public">公開</span></td><td role="cell" data-label="用途">個人頁面</td></tr>
         <tr role="row"><td role="cell">評分、心得、文章與回覆</td><td role="cell" data-label="公開範圍"><span class="scope public">公開</span></td><td role="cell" data-label="用途">社群內容</td></tr>
         <tr role="row"><td role="cell">個人投票</td><td role="cell" data-label="公開範圍"><span class="scope private">公開總分</span></td><td role="cell" data-label="用途">計算分數</td></tr>
+        <tr role="row"><td role="cell">候選清單（收藏的班次）</td><td role="cell" data-label="公開範圍"><span class="scope private">不公開</span></td><td role="cell" data-label="用途">只有你看得到，用來並排比較</td></tr>
       </tbody>
     </table>
   </section>
@@ -84,6 +85,7 @@
     <ul class="cookie-facts">
       <li><strong>登入：</strong>Cookie 維持 30 天，登出時結束。</li>
       <li><strong>主題偏好：</strong>Cookie 保存一年。</li>
+      <li><strong>未登入的候選清單：</strong>Cookie 保存一年，只含班次編號，存在你的瀏覽器。</li>
       <li><strong>伺服器記錄：</strong>保留到排除故障與防止濫用所需為止。</li>
     </ul>
     <details class="doc-fold">
@@ -91,7 +93,8 @@
       <p>本站沒有第三方追蹤或廣告程式碼。</p>
       <ul>
         <li>登入 Cookie（<code>uc_session</code>）：維持登入 30 天，登出時結束目前的登入。</li>
-        <li>主題 Cookie（<code>uc_theme</code>）：只在你按下深淺色切換時設定，內容只有 light 或 dark，保存一年，讓頁面一開始就用你選的主題。沒有登入也沒有切換主題時，本站不設定任何 Cookie。</li>
+        <li>主題 Cookie（<code>uc_theme</code>）：只在你按下深淺色切換時設定，內容只有 light 或 dark，保存一年，讓頁面一開始就用你選的主題。</li>
+        <li>候選清單 Cookie（<code>uc_shortlist</code>）：只在未登入時按「加入候選」才設定，內容只有班次編號（最多 50 個），保存一年；伺服器不另外保存。登入後可選擇把它存到帳號，或清除。沒有登入、沒有切換主題也沒有加入候選時，本站不設定任何 Cookie。</li>
         <li>伺服器記錄：請求時間、路徑與來源 IP，不用於廣告，也不與第三方分享。</li>
       </ul>
     </details>

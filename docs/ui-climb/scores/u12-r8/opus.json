@@ -1,0 +1,403 @@
+{
+  "judge": "opus",
+  "sha": "627f82d3f4ab1d9f8ad9158927a7c1c18f173bdc",
+  "states": [
+    {
+      "id": "search",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 8
+      },
+      "issues": [
+        "Phone cards and desktop rows show only the first meeting slot plus a non-interactive 「（共 2 時段）」 (overview-search passes scheduleLimit={1}); the second slot (e.g. 週五 第 3 節) is hidden, while the course page, shortlist, instructor page and outage copy list every slot. A student cannot check a clash from the results; show all slots (they are short) or make the count expand.",
+        "Bar legend 「長條依本頁最多人數縮放（0–70 人），換頁不能比長短 ｜刻線＝名額」 wraps on phone (both themes) so the tick glyph starts an orphan second line; it is technical copy sitting above every list. Shorten to one line (e.g. 「長條＝本頁相對人數，刻線＝名額」) or move it into a tooltip/disclosure.",
+        "Desktop: rows for 國立臺灣師範大學 push 示範數學系 to a third line while NTHU rows keep it on line two, so row heights alternate (light and dark); give the department its own line on every row or drop it when the query already implies it.",
+        "Desktop has two sort controls: sortable column headers (課程 ↕, 修課／名額 ↕) and the 排序 select in the toolbar. Keep one, or make the select visibly mirror the header state.",
+        "Default chip reads 「預設：最新學期115-1 學期」 (missing space, 學期 twice) and repeats what the 學期 select already shows.",
+        "Desktop header shows the 「前往查課」 link on the search page itself; it adds nothing here and competes with the 候選 badge."
+      ],
+      "keep": [
+        "加入 in the same place on every card/row, turning into 已加入 with a toast",
+        "seat figure: bold enrolled / quota 人, %, word tag 接近額滿, bar with quota tick",
+        "示範 badge on synthetic rows",
+        "no horizontal overflow at 390 px; dark theme parity"
+      ]
+    },
+    {
+      "id": "search-filtered",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 8,
+        "a11y": 8
+      },
+      "issues": [
+        "Under 關聯性 the six same-title 微積分（一） sections come out as 班次 06, 03, 04, 01, 05, 02 (phone and desktop): when relevance ties, fall back to 班次 or time so the list is scannable.",
+        "Phone: the school select truncates to 「國立清華…」, and the applied chips (國立清華大學 ×, 115-1 學期 ×) repeat both selects right below them; one of the two can go on narrow screens.",
+        "Phone: the 開課單位 field is open and 「清除篩選」 sits alone on an indented line, so the first result starts ~620 CSS px down; collapse 開課單位 under 更多篩選 unless it is in use.",
+        "Same single-slot 「（共 2 時段）」 truncation as the unfiltered search."
+      ],
+      "keep": [
+        "school dropped from cards once a school is chosen",
+        "applied-filter chips with × and 清除篩選",
+        "額滿 word at 100 % (not colour alone)"
+      ]
+    },
+    {
+      "id": "search-paged",
+      "scores": {
+        "task": 8,
+        "hierarchy": 8,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 7
+      },
+      "issues": [
+        "Desktop sticky header replaces the 候選 column label with 「第 2/5 頁 ↓」 and drops the query/range that the phone sticky bar shows (「「微積分」・第 21–40 筆」); show the same key on both viewports and keep the column label.",
+        "Seat figure unit is inconsistent: 「43 / 未公布」 has no 人 while 「未公布 / 65 人」 does (phone and desktop).",
+        "Page 2 under 關聯性 interleaves 微積分（二） 114-2 rows and 微積分（一） 115-1 rows with no term grouping or term-first sort; when 全部學期 is selected the newest term should lead or rows should be grouped.",
+        "Phone sticky bar only jumps down to pagination; there is no way back up to the filters except scrolling the whole page (add a 篩選 ↑ target)."
+      ],
+      "keep": [
+        "sticky key with page x/y and jump-to-pagination",
+        "desktop sticky column header",
+        "reading position restored (per evidence)"
+      ]
+    },
+    {
+      "id": "search-empty",
+      "scores": {
+        "task": 9,
+        "hierarchy": 8,
+        "density": 8,
+        "interaction": 9,
+        "consistency": 8,
+        "a11y": 8
+      },
+      "issues": [
+        "Phone: the 依校瀏覽 links put the → arrow at the far right of each half-width cell, detached from the school name; put the arrow after the name.",
+        "On the empty state the usual hint 「選學校、學期會立即更新」 is replaced by the keyword hint, so the instant-apply behaviour of the selects is no longer explained.",
+        "Subline 「0 班次 所有學校 全部學期」 is light grey on white at small size; the scope is useful context and should read at body contrast."
+      ],
+      "keep": [
+        "「試試較短的關鍵字 量子」 suggestion",
+        "search examples and browse-by-school",
+        "清除關鍵字 link"
+      ]
+    },
+    {
+      "id": "search-invalid",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 8,
+        "interaction": 8,
+        "consistency": 8,
+        "a11y": 8
+      },
+      "issues": [
+        "The same error is stated three times: page title 「無法使用這個搜尋條件」, inline 「目前 102 字；最多 100 字、不可換行」, and a separate card 「關鍵字太長或含有換行」. Keep the inline message plus the two buttons; the card can lose its heading.",
+        "Card copy 「請依搜尋框下的說明修改」 points elsewhere instead of saying what to do; 「刪到 100 字以內」 is clearer.",
+        "Only an over-long keyword is captured; an invalid school/term value in the URL (the state as briefed) is not shown, so its message and recovery cannot be judged."
+      ],
+      "keep": [
+        "school and term kept",
+        "one-tap 改用前 100 字搜尋",
+        "inline character count with icon, not colour alone"
+      ]
+    },
+    {
+      "id": "search-loading",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 7
+      },
+      "issues": [
+        "Stale results stay at full contrast and their 加入 buttons stay live while the new query is in flight (phone and desktop); dim the old list or mark it inert so a student does not add from the wrong result set.",
+        "Phone shows the page position three times in one screen: 「第 1 頁，共 5 頁 下一頁 →」, the inline key 「第 1/5 頁 ↓」, and the bottom pager; drop the top pager on phone.",
+        "Desktop loading cue is a thin bar under only the right half of the header plus a small pill; the pill is good, but the bar reads as a stray border."
+      ],
+      "keep": [
+        "「正在搜尋…下方仍是上一批結果」 pill",
+        "搜尋中… button state",
+        "no layout jump while loading"
+      ]
+    },
+    {
+      "id": "search-large-text",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 6,
+        "interaction": 8,
+        "consistency": 8,
+        "a11y": 8
+      },
+      "issues": [
+        "At 150 % the first result starts about 1.5 screens down (three-row header, form, default chip, sort select, two disclosures, three-line legend), and each card is roughly one screen tall, so about one section is visible per viewport. Collapse the legend and default chip, and put label and value on one line where they fit.",
+        "「本頁學校 2 校」 wraps onto its own line under the sort row, and the bar legend ends with an orphan 「｜刻線＝名額」 line."
+      ],
+      "keep": [
+        "no horizontal overflow and no pinned bars at 150 %",
+        "labels stack above values cleanly",
+        "44 px+ targets"
+      ]
+    },
+    {
+      "id": "search-error",
+      "scores": {
+        "task": 8,
+        "hierarchy": 8,
+        "density": 7,
+        "interaction": 9,
+        "consistency": 7,
+        "a11y": 8
+      },
+      "issues": [
+        "The outage copy lists every time slot, while the healthy results show one slot plus 「（共 2 時段）」, so the same section reads differently in the two states.",
+        "Outage rows use a different layout from the live list: desktop puts labels above values, with the teacher centred against two time lines, and phone puts 加入 and 校方課程頁 below the facts instead of top-right. Reuse the live row layout.",
+        "The heading subline says 「所有學校 全部學期」 although the healthy search had defaulted to 115-1, so the filter context shifts when the API fails.",
+        "Phone page is ~2000 CSS px; the five kept rows each repeat 教師/時間地點 labels."
+      ],
+      "keep": [
+        "retry with the query kept",
+        "browser-saved copy with its timestamp and a find field that works offline",
+        "加入 still works during the outage; 校方課程頁 as the escape hatch",
+        "示範 badge kept on the copies"
+      ]
+    },
+    {
+      "id": "course",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 8
+      },
+      "issues": [
+        "Four equal-weight stat tiles (本班修課／名額, 同學期 3 班合計, 9 期累計修課人次, 外站討論) sit between the actions and the history; 「9 期累計修課人次 1,366」 has little decision value and competes with this section's seats. Make 本班 the lead figure and move the cumulative number into the history section.",
+        "The history table turns the 115-1 bar orange at 92 % with no legend, while search shows the same meaning as a purple bar plus a yellow 接近額滿 tag; use one encoding everywhere.",
+        "Phone and desktop differ: section tabs are filled pills on phone but underlined links on desktop. The desktop PTT block has a year histogram, a teacher filter and a specific 「在 Dcard 搜尋「清大 線性代數 劉示範」」 link, while phone has a collapsed 「教師、學期與排序 ▾」 and a generic 「Dcard 搜尋」.",
+        "With no saved search, the only way back is a small grey 「在本校搜尋「線性代數」」 line above the title (and top-right on desktop); it is easy to miss.",
+        "The 「依發文年份 2025–2026・最多 1 篇」 histogram of two 1-post bars is noise at this volume."
+      ],
+      "keep": [
+        "加入候選 full-width primary on phone, with the storage note directly under it",
+        "both time slots listed with rooms",
+        "chart with 本班 115-1 marker and 看各期數值",
+        "breadcrumb to school/department"
+      ]
+    },
+    {
+      "id": "course-long",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 8
+      },
+      "issues": [
+        "Phone: the English title is cut with an ellipsis and the breadcrumb department is truncated, with no way to read either in full; let them wrap (desktop shows both).",
+        "The tile set changes between courses: here an empty 「同學評價 尚無評價」 tile takes a full row on phone, while the linear-algebra page shows 同學期合計 and 外站討論 instead. Hide empty tiles.",
+        "Desktop history: the 115-1 row leaves the 班次 cell blank while other rows say 「看這班 →」; the 外站討論 tab here has no count, but on the other course page it shows one."
+      ],
+      "keep": [
+        "five teacher links wrap without overflow",
+        "three-line title wraps cleanly",
+        "teacher list in history truncated to 3 + 「另 2 位 →」"
+      ]
+    },
+    {
+      "id": "course-signed-in",
+      "scores": {
+        "task": 9,
+        "hierarchy": 8,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 8
+      },
+      "issues": [
+        "The desktop action row puts status text, an outline 移出候選 button, an underlined 「看候選、比較（6班）→」 link and two outline external buttons on one line, so the compare link reads like a peer of 校方網站/課綱. Group the shortlist status, remove and compare together and set the external links apart.",
+        "Order differs by viewport: phone puts 校方網站/課綱 below the compare link, desktop beside it.",
+        "On both viewports the 示範 notice and 「最近匯入」 line sit between the actions and the seat figures."
+      ],
+      "keep": [
+        "「已在候選清單」 with a check icon, not colour alone",
+        "「候選清單存在帳號，換裝置登入也看得到」",
+        "header badge 6 and the compare link count agree"
+      ]
+    },
+    {
+      "id": "instructor",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 8
+      },
+      "issues": [
+        "Desktop offering rows use a label-above-value layout with columns at very different x positions (時間地點 / 學分 / 修課／名額) and large gaps, unlike the aligned search table; each row also repeats 「MATH201・示範數學系」, which the group header already states.",
+        "The 「查看各學期授課總數 最新 115-1：1 班」 disclosure label is hard to parse, and stat tiles 授課學期 9 期 / 累計修課 668 人次 push the offering list down.",
+        "Older-term rows (e.g. 114-2 微積分（二） 04 班) have no 加入 and give no reason; a short note (「只有最新學期可加入」) would prevent guessing.",
+        "Phone: the 歷年授課 matrix shows only 115 and 114 and needs sideways scrolling (hinted in text, but there is no visual edge cue beyond a clipped column)."
+      ],
+      "keep": [
+        "server-rendered 「← 回到 線性代數（115-1 班次 01）」 back link",
+        "「搜尋劉示範的課」",
+        "filters apply on change",
+        "same compact 加入 toggle as search"
+      ]
+    },
+    {
+      "id": "shortlist-empty",
+      "scores": {
+        "task": 9,
+        "hierarchy": 9,
+        "density": 8,
+        "interaction": 9,
+        "consistency": 9,
+        "a11y": 8
+      },
+      "issues": [
+        "Only a generic 去查課; offering 「回到上次搜尋「線性代數」」 when a saved search exists would shorten step 6/7.",
+        "Desktop: the empty card is a wide panel of centred small text; the sign-in note in grey on the panel is low emphasis for an important storage fact."
+      ],
+      "keep": [
+        "clear 2–4 班 explanation",
+        "去查課 primary",
+        "storage label 「存在這個瀏覽器（未登入）」 with 登入 link"
+      ]
+    },
+    {
+      "id": "shortlist",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 6,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 7
+      },
+      "issues": [
+        "Desktop cards repeat the four fact labels (教師/時間地點/學分/修課／名額) inside every card instead of using one header row as search does, and values are vertically misaligned (teacher centred against two time lines). This contradicts the claimed one-aligned-row layout for wide containers.",
+        "Phone: the checkbox column plus the label column squeeze time lines into four rows (「週三 第 3、4 節 ・」 / 「綜合教學大樓 R312」 / …); put labels above values or drop the label column on phone.",
+        "The compare action is a sticky bottom bar on phone but a static row above the list on desktop, so with many items a desktop user scrolls back up to 比較所選.",
+        "At the 4/4 cap, unchecked boxes are disabled and drawn very pale (light), or as a filled grey square (dark) that can read as checked. Keep them clearly unchecked and explain why on focus.",
+        "移出 sits top-right next to the title here but below the facts in the outage list."
+      ],
+      "keep": [
+        "storage label plus 「登入並存到帳號」",
+        "grouping by term with counts; 6 / 50 班",
+        "「已選 4／4・已達上限，先取消一班」 status",
+        "「這門課在 115-1 也有開課：看最新學期的班次 →」 nudge",
+        "selection shown by checkbox plus border, not colour alone"
+      ]
+    },
+    {
+      "id": "shortlist-error",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 7,
+        "interaction": 9,
+        "consistency": 7,
+        "a11y": 7
+      },
+      "issues": [
+        "The side-by-side table for the ticked sections is added below all six cards with no button or jump link; on phone it starts about three screens down. Add 「並排看勾選的 4 班 ↓」 next to the 已勾 4／4 status.",
+        "Dark theme: the disabled unchecked checkbox (113-1 row) renders as a filled grey square that reads like a checked or indeterminate box.",
+        "Row layout differs from the healthy shortlist (actions below the facts, labels above values on desktop, teacher centred against two time lines)."
+      ],
+      "keep": [
+        "「清單沒有遺失」 reassurance and 再試一次",
+        "kept summaries with saved timestamp; 移出 still works",
+        "A–D side-by-side of teachers and times without the API"
+      ]
+    },
+    {
+      "id": "compare",
+      "scores": {
+        "task": 8,
+        "hierarchy": 8,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 7
+      },
+      "issues": [
+        "Phone at normal size identifies candidates only by A–D badges in one purple, while the 150 % view adds 「線性代數・清華 01」 next to each letter. The short name helps at every size, especially since A/B/C are all 線性代數.",
+        "History sparklines have no axis or values, so magnitudes can't be compared across columns without opening each 「逐期數值」. That disclosure summary has no ▶ marker and reads as a heading, not a control.",
+        "學分, a primary decision fact, is folded into 「全部相同 2 項」 at the end of the group. Fine when equal, but show it in its usual position too.",
+        "Desktop opens 「比較前先看」 by default (~160 px of notes above the table). Two of its four items (示範, 跨校) repeat information shown elsewhere.",
+        "The page offers 「← 候選清單」 and a generic 去查課; this capture has no 「回到搜尋結果」 link, so the step 6 path from the comparison is not visible."
+      ],
+      "keep": [
+        "「全部相同」 folding",
+        "「不比這班」 with undo",
+        "notes naming why C and D lack seats/rates",
+        "cross-school time caveat instead of false clash tags",
+        "sticky header and row labels on desktop"
+      ]
+    },
+    {
+      "id": "compare-signed-in",
+      "scores": {
+        "task": 8,
+        "hierarchy": 8,
+        "density": 7,
+        "interaction": 8,
+        "consistency": 8,
+        "a11y": 7
+      },
+      "issues": [
+        "Same as compare: letter-only candidate keys on phone, sparklines without values, 學分 folded into 全部相同.",
+        "The account-storage line 「候選清單存在帳號 @ui_shortlist_demo」 is small grey text under the heading. It is correct but easy to miss, and nothing else on the page shows the signed-in state except the header."
+      ],
+      "keep": [
+        "storage label changes correctly to the account",
+        "identical structure to the signed-out comparison"
+      ]
+    },
+    {
+      "id": "compare-large-text",
+      "scores": {
+        "task": 8,
+        "hierarchy": 7,
+        "density": 6,
+        "interaction": 8,
+        "consistency": 7,
+        "a11y": 8
+      },
+      "issues": [
+        "Shared rows such as 開課紀錄 and 最新學期 run 「A 線性代數・清華 01 B」 onto one line and 「線性代數・清華 02」 onto the next, leaving the B badge at the end of a line away from its name. Put each candidate on its own line.",
+        "Time lines break the room number from its building (「綜合教學大樓」 / 「R312」), although the summary component tries to keep parts together.",
+        "Each candidate header row spends a full line on 「不比這班」, and the page is ~5,200 CSS px. Put 不比這班 beside the name or in a menu at large text."
+      ],
+      "keep": [
+        "short names next to the letters at large text",
+        "no horizontal overflow",
+        "no pinned bars at 150 %"
+      ]
+    }
+  ],
+  "blocking": [],
+  "overall_comment": "The fixed task can be completed end to end on both viewports and themes: search, filter, read, add, compare, return, and the outage states keep working from the browser's copy. The biggest remaining gap is informational. Search results hide every meeting slot after the first behind a non-interactive 「（共 N 時段）」, while every other screen lists them all, which weakens clash checking at the moment of choosing. The rest is polish: duplicated controls and page indicators, the shortlist repeating labels in every card where search uses one header row, mismatched outage-row layouts, and letter-only keys on the phone comparison."
+}

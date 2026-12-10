@@ -11,9 +11,12 @@
   import { englishTitle } from '$lib/course-title';
   import { shortDateTime } from '$lib/community-format';
   import { importedAt, isHttpUrl, meeting, requirement } from '$lib/format';
-  import { departmentHref, instructorHref, schoolHref } from '$lib/overview-paths';
+  import { departmentHref, instructorHref, overviewSearchHref, schoolHref } from '$lib/overview-paths';
   import Badge from '$lib/ui/Badge.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import SearchReturnLink from '$lib/search-return-link.svelte';
+  import { offeringLabel } from '$lib/shortlist-format';
+  import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { displayValue } from '$lib/ui/format';
   import '$lib/community-ui.css';
   import type { PageProps } from './$types';
@@ -74,7 +77,9 @@
   // Indexed posts move above the site's own sections while those are both still empty, so the page's
   // most useful signal is not below two empty states.
   let communityEmpty = $derived(stats != null && ratingCount === 0 && data.posts?.total === 0);
-  let externalFirst = $derived(externalTotal > 0 && communityEmpty);
+  // Sections keep one order on every course page (歷年開課, 站內評價／討論, 外站討論, 課程說明), so the jump
+  // chips and the page never rearrange with the data.
+  const externalFirst = false;
   let discussionHref = $derived(data.user ? composeHref : loginHref(composeHref));
   // With no site ratings yet, the fourth tile shows the indexed posts instead of a second empty state.
   let externalTile = $derived(externalTotal > 0 && stats != null && ratingCount === 0);
@@ -85,19 +90,17 @@
   );
   let aboutOpen = $state(true);
   let notesOpen = $state(true);
-  /** Sections in page order, for the jump chips (sticky on phones, the one in view highlighted). */
+  /** Sections in page order, for the jump chips (sticky on tablets and desktops, the one in view highlighted).
+   *  The same full labels on every screen; the phone row scrolls sideways instead of abbreviating. */
   let sections = $derived.by(() => {
-    // `short` is the phone label, so the sticky row fits 390 px; the full label stays the accessible name.
-    const list: { id: string; label: string; short: string; count?: number }[] = [{ id: 'history', label: '歷年開課', short: '歷年' }];
-    const external = { id: 'external-reviews', label: '外站討論', short: '外站', count: externalTotal || undefined };
-    if (externalFirst) list.push(external);
-    if (communityEmpty) list.push({ id: 'ratings', label: '站內評價與討論', short: '評價與討論', count: 0 });
+    const list: { id: string; label: string; count?: number }[] = [{ id: 'history', label: '歷年開課' }];
+    if (communityEmpty) list.push({ id: 'ratings', label: '站內評價與討論', count: 0 });
     else {
-      list.push({ id: 'ratings', label: '站內評價', short: '評價', count: stats ? ratingCount : undefined });
-      list.push({ id: 'forum-title', label: '站內討論', short: '討論', count: data.posts?.total });
+      list.push({ id: 'ratings', label: '站內評價', count: stats ? ratingCount : undefined });
+      list.push({ id: 'forum-title', label: '站內討論', count: data.posts?.total });
     }
-    if (!externalFirst) list.push(external);
-    if (hasAbout) list.push({ id: 'about-title', label: '課程說明', short: '說明' });
+    list.push({ id: 'external-reviews', label: '外站討論', count: externalTotal || undefined });
+    if (hasAbout) list.push({ id: 'about-title', label: '課程說明' });
     return list;
   });
   let inView = $state('');
@@ -167,46 +170,55 @@
 </svelte:head>
 
 <div class="course-page">
+  <div class="top-links">
   <nav class="crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href={schoolHref(course.school)}>{course.schoolName}</a>
-    {#if course.department}<span aria-hidden="true">/</span><a href={departmentHref(course.school, course.department)}>{course.department}</a>{/if}
+    {#if course.department}<span aria-hidden="true">/</span><a class="dept" href={departmentHref(course.school, course.department)} title={course.department}>{course.department}</a>{/if}
   </nav>
+    <SearchReturnLink fallback={{ href: overviewSearchHref({ query: course.title, school: course.school, term: 'all' }), label: `在本校搜尋「${Array.from(course.title).length > 12 ? `${Array.from(course.title).slice(0, 11).join('')}…` : course.title}」` }} />
+  </div>
 
   <header class="head">
     <div class="title">
       <h1>{course.title}</h1>
-      {#if titleEn}<p class="en" lang="en">{titleEn}</p>{/if}
+      {#if titleEn}<p class="en" lang="en" title={titleEn}>{titleEn}</p>{/if}
       <p class="meta">
         {#if course.isDemo}<Badge label="示範" tone="demo" />{/if}
         {#if !course.active}<Badge label="已下架" tone="inactive" />{/if}
         <span class="item mono">{course.term}</span>
-        <span class="item mono">{course.courseCode}{#if course.classCode}-{course.classCode}{/if}</span>
-        {#if course.instructors.length}
-          <span class="item people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(course.school, name)}>{name}</a>{/each}</span>
-        {:else}<span class="item muted">教師未公布</span>{/if}
+        <span class="item mono">{course.courseCode}{#if course.classCode}<span class="nowrap">&nbsp;· 班次&nbsp;{course.classCode}</span>{/if}</span>
         {#if course.language}<span class="item">{course.language}授課</span>{/if}
         {#if course.campus}<span class="item">{course.campus}</span>{/if}
         {#if course.grade}<span class="item">{course.grade}</span>{/if}
-        <span class="schedule" role="group" aria-label="上課時間地點、學分與必選修">
-          {#each slots as slot, index (index)}
-            <span class="item slot"><span class="when">{meeting(slot)}</span>{#if slot.location}<span class="room">{slot.location}</span>{/if}</span>
-          {:else}
-            {#if scheduleText}<span class="item slot"><span class="when">{scheduleText}</span></span>{:else}<span class="item slot muted">校方未公布上課時間</span>{/if}
-          {/each}
-          <span class="item slot fact">{#if course.credits != null}<span class="num">{credits(course.credits)}</span> 學分{:else}學分未公布{/if}</span>
-          <span class="item slot fact">{#if requirementLabel}{requirementLabel}{#if requirementDetail}<a class="detail" href="#requirement-detail" title={`校方原文：「${requirementDetail}」`} aria-label="必選修的校方原文">ⓘ</a>{/if}{:else}必選修未公布{/if}</span>
-        </span>
-        {#if course.notes}<a class="item notes-jump" href="#notes" onclick={() => (notesOpen = true)}>查看校方備註&nbsp;↓</a>{/if}
       </p>
+      <!-- The facts students decide on, each on its own labelled line (same order on every screen). -->
+      <dl class="key-facts">
+        <div><dt>教師</dt><dd class="people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={`${instructorHref(course.school, name)}?from=${course.id}`}>{name}</a>{:else}<span class="muted">校方未公布</span>{/each}</dd></div>
+        <div><dt>時間地點</dt><dd>
+          {#each slots as slot, index (index)}
+            <span class="slot"><span class="when">{meeting(slot)}</span>{#if slot.location}<span class="room">{slot.location}</span>{/if}</span>
+          {:else}
+            {#if scheduleText}<span class="slot"><span class="when">{scheduleText}</span></span>{:else}<span class="slot muted">校方未公布上課時間</span>{/if}
+          {/each}
+        </dd></div>
+        <div><dt>學分</dt><dd>{#if course.credits != null}<span><span class="num">{credits(course.credits)}</span> 學分</span>{:else}<span class="muted">未公布</span>{/if}<span class="sep" aria-hidden="true">・</span>{#if requirementLabel}<span>{requirementLabel}</span>{#if requirementDetail}<a class="detail" href="#requirement-detail" title={`校方原文：「${requirementDetail}」`} aria-label="必選修的校方原文">ⓘ</a>{/if}{:else}<span class="muted">必選修未公布</span>{/if}</dd></div>
+      </dl>
+      {#if course.notes}<a class="notes-jump" href="#notes" onclick={() => (notesOpen = true)}>查看校方備註&nbsp;↓</a>{/if}
     </div>
     <div class="actions">
+      <!-- Saved state, its undo and the way to the list read as one group, wrapping together. -->
+      <div class="save-group">
+        <ShortlistToggle id={course.id} label={offeringLabel(course)} primary />
+        {#if data.shortlist.ids.length}<a class="to-list" href="/shortlist">看候選、比較（<span class="ui-tabular">{data.shortlist.ids.length}</span> 班）<span aria-hidden="true">→</span></a>{/if}
+      </div>
       {#if isHttpUrl(course.sourceUrl)}
-        <a class="button primary" href={course.sourceUrl} target="_blank" rel="noopener noreferrer">{sourceLabel}<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
+        <a class="button" href={course.sourceUrl} target="_blank" rel="noopener noreferrer">{sourceLabel}<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
       {/if}
       {#if syllabus}
         <a class="button" href={syllabus} target="_blank" rel="noopener noreferrer">課綱<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
       {/if}
-      <p class="actions-note">更新於 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>・臺北時間{#if isHttpUrl(course.sourceUrl)}；即時名額以校方為準{/if}</p>
+      <p class="actions-note stored">{data.shortlist.source === 'account' ? '候選清單存在帳號，換裝置登入也看得到' : '候選清單存在這個瀏覽器（未登入）'}</p>
+      <p class="actions-note">最近匯入 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>（臺北時間）{#if isHttpUrl(course.sourceUrl)}；即時名額以校方為準{/if}</p>
     </div>
   </header>
 
@@ -223,30 +235,29 @@
 
   <!-- Four numbers, each with the scope in its label (本班 / 該學期全部班次 / 歷年) and a link down. -->
   <div role="group" aria-label="課程重點"><dl class="tiles" class:three={!termTotal}>
-    <div class="tile seats" class:full>
+    <div class="tile seats">
       {#if course.enrolled == null && capacity != null}
         <!-- Only 名額 was published: the tile leads with it instead of a dash. -->
-        <dt>本班名額</dt>
-        <dd><span class="value num">{displayValue(capacity)}</span><small>人</small></dd>
+        <dt>本班修課／名額</dt>
+        <dd><span class="value">未公布</span><small>/ {displayValue(capacity)} 人</small></dd>
         <dd class="note">校方未公布修課人數</dd>
       {:else}
         <!-- A finished class says so in its label, before the number (not as a footnote under the meter). -->
-        <dt>本班修課人數／名額{#if ratio != null && !latestTerm}<span class="tile-badge past"><span class="mono">{course.term}</span> 歷史班次</span>{/if}</dt>
+        <dt>本班修課／名額{#if ratio != null && !latestTerm}<span class="tile-badge past"><span class="mono">{course.term}</span> 歷史班次</span>{/if}</dt>
         {#if course.enrolled != null}
-          <dd><span class="value num">{displayValue(course.enrolled)}</span><small>/ {capacity != null ? `${displayValue(capacity)} 人` : '名額未公布'}</small></dd>
+          <dd><span class="value num">{displayValue(course.enrolled)}</span><small>/ {capacity != null ? `${displayValue(capacity)} 人` : '未公布'}</small></dd>
         {:else}
           <dd><span class="value">—</span></dd>
         {/if}
         {#if ratio != null}
           {@const share = Math.round(ratio * 100)}
-          <dd class="meter" aria-hidden="true"><span style:width={`${Math.min(100, ratio * 100)}%`}></span></dd>
-          {#if latestTerm}
-            <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
-            <dd class="note" title="UniCourse 匯入校方資料當時的快照，即時名額以校方為準">{course.term} {ratio > 1 ? `超額，名額的 ${share}%` : `已選 ${share}%`}{#if full && ratio <= 1}，接近額滿{/if}・<span class="nowrap">{importDay} 匯入</span></dd>
-          {:else}
-            <!-- A finished class: its final result, said as history so it is not read as today's seats. -->
-            <dd class="note">{ratio > 1 ? `最終超額，名額的 ${share}%` : `修課人數占名額 ${share}%`}</dd>
-          {/if}
+          <!-- The same status words as every seat figure on the site (seat-figure.svelte). -->
+          {@const status = ratio > 1 ? '超額' : ratio >= 1 ? '額滿' : full ? '接近額滿' : null}
+          {@const scale = Math.max(ratio, 1)}
+          <!-- Drawn like every list's seat figure: brand fill, a tick at the quota, the status as a chip. -->
+          <dd class="meter" aria-hidden="true"><span class="fill" class:over={ratio > 1} style:inline-size={`${(100 * ratio) / scale}%`}></span><span class="tick" style:inset-inline-start={`${100 / scale}%`}></span></dd>
+          <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
+          <dd class="note" title={latestTerm ? 'UniCourse 匯入校方資料當時的快照，即時名額以校方為準' : undefined}>{latestTerm ? `${course.term} 修課占名額` : '修課人數占名額'} <span class="ui-tabular">{share}%</span>{#if status}{' '}<span class="status" class:over={status === '超額'}>{status}</span>{/if}</dd>
         {:else}
           <dd class="note">{capacity == null && course.enrolled != null ? '校方未公布名額' : '人數與名額未公布'}</dd>
         {/if}
@@ -319,7 +330,7 @@
        header, with the section in view highlighted (the same row on every long page). -->
   <nav class="section-links" aria-label="本頁段落" bind:this={chipRow} class:fade-end={chipsCut.end} class:fade-start={chipsCut.start} onscroll={readChips}>
     {#each sections as section (section.id)}
-      <a href={`#${section.id}`} data-section={section.id} class:here={inView === section.id} aria-current={inView === section.id ? 'location' : undefined} data-short={section.short}><span class="long">{section.label}</span>{#if section.count != null} <span class="num">{displayValue(section.count)}</span>{/if}</a>
+      <a href={`#${section.id}`} data-section={section.id} class:here={inView === section.id} aria-current={inView === section.id ? 'location' : undefined} ><span class="long">{section.label}</span>{#if section.count != null} <span class="num">{displayValue(section.count)}</span>{/if}</a>
     {/each}
   </nav>
 
@@ -412,7 +423,7 @@
   {/if}
 
   <p class="source">
-    資料來源：{course.schoolName}{course.isDemo ? '（示範資料）' : '課程查詢系統'} · 最近匯入 <time datetime={course.importedAt}>{importedAt(course.importedAt)}</time>（臺北時間）
+    資料來源：{course.schoolName}{course.isDemo ? '（示範資料）' : '課程查詢系統'} · 最近匯入 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>（臺北時間）
   </p>
 </div>
 
@@ -428,31 +439,45 @@
   .muted { color: var(--muted); }
   .small { font-size: 0.8125rem; }
 
-  .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-end: calc(-1 * var(--space-5)); color: var(--muted); font-size: var(--t-base); }
+  .top-links { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); margin-block-end: calc(-1 * var(--space-5)); }
+  /* One line: a long department shortens with 「…」 (full name in its tooltip) instead of wrapping under a stray 「/」. */
+  .crumbs { display: flex; flex-wrap: nowrap; gap: 0 var(--space-2); align-items: center; min-inline-size: 0; max-inline-size: 100%; color: var(--muted); font-size: var(--t-base); }
+  .crumbs > * { flex: none; }
+  .crumbs .dept { flex: 0 1 auto; display: block; min-inline-size: 3em; overflow: hidden; line-height: var(--target-min); white-space: nowrap; text-overflow: ellipsis; }
   /* Padding with an equal negative margin: a 44 px wide target for short crumbs (「查課」) without moving the text. */
   .crumbs a { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); color: var(--ink-2); }
 
-  .head { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); align-items: start; justify-content: space-between; }
+  /* Actions sit under the facts they act on, left-aligned on every screen (a long meta line used to push
+     them onto a centred row of their own on desktop). */
+  .head { display: grid; gap: var(--space-3); align-items: start; }
   .title { flex: 1 1 28rem; display: grid; gap: var(--space-1); min-inline-size: 0; }
-  h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; }
-  .en { color: var(--ink-2); font-size: var(--t-md); overflow-wrap: anywhere; }
-  .schedule { display: contents; }
-  .meta .slot { display: inline-flex; flex-wrap: wrap; align-items: baseline; white-space: normal; }
-  .meta .fact { display: block; }
-  .meta .room::before { content: '・'; color: var(--muted); }
-  .meta .detail { display: inline-grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block: -0.875rem; margin-inline: -0.5rem -0.875rem; color: var(--ink-2); font-size: 0.8125rem; text-decoration: none; vertical-align: middle; }
+  /* Long titles use the full line: balancing left a third of each line empty on phones. */
+  h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; text-wrap: pretty !important; }
+  /* The English name is secondary: one smaller line (full text in the tooltip and for screen readers). */
+  .en { overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; text-overflow: ellipsis; }
+  .key-facts { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; font-size: var(--t-md); }
+  .key-facts > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; }
+  .key-facts dt { color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+  .key-facts dd { margin: 0; color: var(--ink); }
+  .key-facts .slot { display: block; }
+  .key-facts .room::before { content: '・'; color: var(--muted); }
+  .key-facts .sep { color: var(--muted); }
+  /* Teacher links: invisible block padding makes a 44 px tall target without changing the line. */
+  .key-facts .people a { padding-block: 0.75rem; white-space: nowrap; }
+  .key-facts .detail { display: inline-grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block: -0.875rem; margin-inline: -0.5rem -0.875rem; color: var(--ink-2); font-size: 0.8125rem; text-decoration: none; vertical-align: middle; }
   /* Everything else about the class on one wrapping line: term, code, teachers, credits, 必選修, language. */
   /* Each item carries its dot in the gap before it; the row clips anything left of its edge, so a wrapped
      line never starts with a stray「・」. */
   .meta { margin-block-start: var(--space-1) !important; display: flex; flex-wrap: wrap; gap: 0.125rem 1.5em; align-items: center; color: var(--ink-2); font-size: var(--t-md); overflow-x: clip; }
   .meta .item { position: relative; white-space: nowrap; }
-  .meta .item.people { white-space: normal; }
-  /* Teacher links: invisible block padding makes a 44 px tall target without changing the line. */
-  .meta .people a { padding-block: 0.75rem; }
   .meta .item::before { content: '·'; position: absolute; inset-inline-start: -1.5em; inline-size: 1.5em; color: var(--muted); text-align: center; }
   .notes-jump { display: none; }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: end; }
-  .actions-note { flex-basis: 100%; color: var(--ink-2); font-size: 0.8125rem; text-align: end; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-content: start; }
+  .actions-note { flex-basis: 100%; color: var(--ink-2); font-size: 0.8125rem; text-align: start; }
+  .stored { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .save-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+  .to-list { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+  .nowrap { white-space: nowrap; }
   .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
   .button:hover { background: var(--hover-row); }
   .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand) !important; }
@@ -496,10 +521,13 @@
   /* Partial coverage is a data note, not a warning: a grey outlined chip (amber stays for thin rating samples). */
   .tile-badge.partial { background: var(--chip); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--control-line); }
   .lead-facts { padding-block: var(--space-2) var(--space-4); }
-  .meter { display: block !important; block-size: 10px; margin-block: var(--space-1) 0 !important; border-radius: var(--radius-pill); background: var(--chip); overflow: hidden; }
-  .meter span { display: block; block-size: 100%; border-radius: inherit; background: var(--brand); }
-  .seats.full .meter span { background: var(--warn); }
-  .seats.full .note { color: var(--warn); font-weight: 600; }
+  /* Same marks as seat-figure.svelte (fill, quota tick, status chip), at tile size. */
+  .meter { position: relative; display: block !important; block-size: 6px; margin-block: var(--space-2) 0 !important; border-radius: 3px; background: color-mix(in srgb, var(--axis, var(--line)) 55%, transparent); }
+  .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 3px; background: var(--brand); }
+  .meter .fill.over { background: var(--warn); }
+  .meter .tick { position: absolute; inset-block: -4px; inline-size: 2px; margin-inline-start: -1px; background: var(--ink-2); }
+  .seats .status { padding-inline: 0.35rem; border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-xs); font-weight: 650; white-space: nowrap; }
+  .seats .status.over { background: color-mix(in srgb, var(--down) 14%, transparent); }
 
 
   .history, .forum { display: grid; gap: var(--space-3); align-content: start; min-inline-size: 0; }
@@ -543,7 +571,11 @@
   }
   @media (max-width: 40rem) {
     .course-page { gap: var(--space-5); }
-    .crumbs { margin-block-end: calc(-1 * var(--space-4)); }
+    .top-links { margin-block-end: calc(-1 * var(--space-4)); }
+    .save-group { flex: 1 1 100%; }
+    .save-group :global(.shortlist-toggle:has(button:not(.on))) { flex: 1 1 100%; }
+    /* Full width only while it adds; once saved, 「移出候選」 is a normal-size secondary button. */
+    .actions :global(.shortlist-toggle button:not(.on)) { inline-size: 100%; }
     .actions .button { flex: 1 1 auto; }
     .actions-note { text-align: start; }
     .notes-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; font-size: var(--t-base); font-weight: 600; }
@@ -552,12 +584,10 @@
     .tile .value { font-size: var(--t-2xl); }
     /* Jump chips: one sticky row under the site header (two rows of 44 px plus its border), scrolling
        sideways; the section in view is filled. Long phone pages share this look. */
-    .section-links { position: sticky; inset-block-start: calc(2 * var(--target-min) + var(--space-1) + 1px); z-index: 5; display: flex; flex-wrap: nowrap; gap: var(--space-2); margin-block: 0 calc(-1 * var(--space-2)); margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); padding: var(--space-1) clamp(1rem, 3vw, 2.5rem); overflow-x: auto; scrollbar-width: none; background: var(--bg); border-block-end: 1px solid var(--line); }
+    .section-links { position: sticky; inset-block-start: var(--shell-height); z-index: 5; display: flex; flex-wrap: nowrap; gap: var(--space-2); margin-block: 0 calc(-1 * var(--space-2)); margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); padding: var(--space-1) clamp(1rem, 3vw, 2.5rem); overflow-x: auto; scrollbar-width: none; background: var(--bg); border-block-end: 1px solid var(--line); }
     .section-links::-webkit-scrollbar { display: none; }
-    /* Short labels on phones (the full one stays the accessible name), and a fade on the side that still scrolls. */
-    .section-links .long { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    /* The short label is generated text with empty alt text, so names and text content keep the full label. */
-    .section-links a::before { content: attr(data-short) / ''; }
+    /* Full labels, as on desktop; a fade marks the side that still scrolls. */
+    :global(html[data-large-text]) .section-links { position: static; }
     .section-links.fade-end { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
     .section-links.fade-start { mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
     .section-links.fade-start.fade-end { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }

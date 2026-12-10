@@ -610,7 +610,7 @@
     display: grid;
     gap: var(--space-3);
     min-inline-size: 0;
-    --section-jump-top: calc(3.75rem + 1px);
+    --section-jump-top: var(--shell-height, calc(3.75rem + 1px));
     --t-sm: .8125rem;
     --t-xs: .8125rem;
     color: var(--ink);
@@ -968,6 +968,6 @@
     .third-name:is(:hover, :focus-visible) { text-decoration: underline; }
   }
   @media (max-width: 39rem) {
-    .landscape { --section-jump-top: calc(2 * var(--target-min) + var(--space-1) + 1px); }
+    .landscape { --section-jump-top: var(--shell-height, 0px); }
   }
 </style>

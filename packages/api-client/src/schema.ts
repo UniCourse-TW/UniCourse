@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareOfferings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/courses": {
         parameters: {
             query?: never;
@@ -287,6 +303,38 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSaved"];
+        put?: never;
+        post: operations["importSaved"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/saved/{offeringId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveOffering"];
+        post?: never;
+        delete: operations["unsaveOffering"];
         options?: never;
         head?: never;
         patch?: never;
@@ -524,6 +572,38 @@ export interface components {
             displayName?: string | null;
             username: string;
         };
+        CompareItem: {
+            course: components["schemas"]["CourseSummary"];
+            external: components["schemas"]["ExternalSummary"];
+            offering: components["schemas"]["Offering"];
+            /** @description Site ratings belong to the cross-term course. */
+            ratings: components["schemas"]["RatingStats"];
+            seats: components["schemas"]["Seats"];
+        };
+        CompareNote: {
+            /**
+             * Format: int32
+             * @description Weekday 1–7 of an overlap.
+             */
+            day: number | null;
+            kind: components["schemas"]["CompareNoteKind"];
+            /** @description Offering IDs the note is about, in comparison order. */
+            offeringIds: string[];
+            /** @description Shared period labels of an overlap. */
+            periods: string[];
+            /** @description Terms involved (`differentTerms`, `newerTerm`). */
+            terms: string[];
+        };
+        /**
+         * @description A difference that changes how the numbers may be read, stated once for the whole comparison.
+         * @enum {string}
+         */
+        CompareNoteKind: "different_terms" | "different_schools" | "enrollment_unpublished" | "capacity_unpublished" | "history_partial" | "schedule_overlap" | "schedule_unknown" | "withdrawn" | "newer_term" | "demo";
+        Comparison: {
+            /** @description Known offerings in request order, deduplicated; unknown IDs are omitted. */
+            items: components["schemas"]["CompareItem"][];
+            notes: components["schemas"]["CompareNote"][];
+        };
         CourseHistory: {
             courseCode: string;
             department?: string | null;
@@ -581,6 +661,53 @@ export interface components {
             courseCode: string;
             school: string;
             stats: components["schemas"]["RatingStats"];
+        };
+        /** @description The cross-term course `(school, courseCode)` over every imported term, withdrawn offerings included. */
+        CourseSummary: {
+            /** Format: int64 */
+            capacityTerms: number;
+            /**
+             * Format: int64
+             * @description Sum of published capacity (0 counts as unpublished); `null` when none was published.
+             */
+            capacityTotal: number | null;
+            courseCode: string;
+            /**
+             * Format: int64
+             * @description Terms whose total includes published enrolment.
+             */
+            enrolledTerms: number;
+            /**
+             * Format: int64
+             * @description Sum of published enrolment; `null` when no term published it.
+             */
+            enrolledTotal: number | null;
+            firstTerm: string;
+            lastTerm: string;
+            /** @description An active offering of `latestActiveTerm` (the requested one when it is in that term). */
+            latestActiveOfferingId: string | null;
+            /**
+             * Format: int64
+             * @description Active offerings in `latestActiveTerm`.
+             */
+            latestActiveSections: number;
+            /** @description Newest term with an active offering, if any. */
+            latestActiveTerm: string | null;
+            /**
+             * Format: int64
+             * @description Offerings over all terms.
+             */
+            offerings: number;
+            school: string;
+            /** @description Per-term sums over the term's offerings, oldest first. */
+            series: components["schemas"]["EnrollmentPoint"][];
+            /**
+             * Format: int64
+             * @description Imported terms with at least one offering.
+             */
+            terms: number;
+            /** @description Title of the newest offering. */
+            title: string;
         };
         CourseTerm: {
             /** Format: int64 */
@@ -665,7 +792,7 @@ export interface components {
             message: string;
         };
         /** @enum {string} */
-        ErrorCode: "invalid_input" | "invalid_query" | "invalid_path" | "invalid_body" | "unauthorized" | "invalid_credentials" | "forbidden" | "not_found" | "method_not_allowed" | "username_taken" | "rate_limited" | "internal_error";
+        ErrorCode: "invalid_input" | "invalid_query" | "invalid_path" | "invalid_body" | "unauthorized" | "invalid_credentials" | "forbidden" | "not_found" | "method_not_allowed" | "username_taken" | "rate_limited" | "shortlist_full" | "internal_error";
         /**
          * @description How a post was matched to a course at import time.
          * @enum {string}
@@ -720,6 +847,21 @@ export interface components {
             count: number;
             source: string;
             sourceLabel: string;
+        };
+        /** @description Indexed review posts for the course (docs/external-reviews.md). */
+        ExternalSummary: {
+            /**
+             * @description Whether any review board is indexed for the school; without one, 0 posts means "not covered",
+             *     not "nobody wrote about it".
+             */
+            indexed: boolean;
+            /** @description Posts matched to the course, by source. */
+            sources: components["schemas"]["ExternalSourceCount"][];
+            /**
+             * Format: int64
+             * @description Of those, posts that name one of this offering's teachers.
+             */
+            teacherPosts: number;
         };
         /** @description A school-specific scalar kept under its original field name. */
         ExtraValue: null | boolean | number | string;
@@ -1060,6 +1202,40 @@ export interface components {
          * @enum {string}
          */
         Requirement: "required" | "elective" | "general" | "other";
+        SavedImport: components["schemas"]["SavedList"] & {
+            /**
+             * Format: int64
+             * @description Offerings newly added by this request.
+             */
+            added: number;
+            /**
+             * Format: int64
+             * @description Requested offerings left out because the list was full.
+             */
+            overLimit: number;
+            /**
+             * Format: int64
+             * @description Requested IDs that name no offering.
+             */
+            unknown: number;
+        };
+        SavedImportInput: {
+            /** @description Up to 50 offering IDs, e.g. a list kept in the browser before signing in; oldest first. */
+            offeringIds: string[];
+        };
+        SavedList: {
+            /** @description Newest first. */
+            items: components["schemas"]["SavedOffering"][];
+            /**
+             * Format: int64
+             * @description Most offerings the account may keep.
+             */
+            limit: number;
+        };
+        SavedOffering: {
+            offeringId: string;
+            savedAt: string;
+        };
         School: {
             name: string;
             nameEn?: string | null;
@@ -1128,6 +1304,24 @@ export interface components {
         };
         /** @enum {string} */
         SearchSort: "relevance" | "enrolled" | "title";
+        /**
+         * @description What the school published for this offering's seats. Capacity 0 is how several schools leave 名額
+         *     blank, so it counts as unpublished.
+         */
+        Seats: {
+            /**
+             * Format: int32
+             * @description Published capacity (名額); `null` when missing or 0.
+             */
+            capacity: number | null;
+            /** Format: int32 */
+            enrolled: number | null;
+            /**
+             * Format: double
+             * @description `enrolled / capacity` when both are published.
+             */
+            fillRatio: number | null;
+        };
         TermTrend: {
             /** Format: int64 */
             capacity: number | null;
@@ -1377,6 +1571,45 @@ export interface operations {
             };
             /** @description Username taken */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    compareOfferings: {
+        parameters: {
+            query: {
+                /** @description 1–50 comma-separated offering IDs, in display order */
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Known offerings in request order (deduplicated; unknown IDs omitted), each with its cross-term course summary, site ratings and indexed posts, plus the notes on what makes the numbers incomparable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2135,6 +2368,193 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listSaved: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in user's saved offerings, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    importSaved: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedImportInput"];
+            };
+        };
+        responses: {
+            /** @description Known offerings merged into the list, oldest first, until it is full; already saved ones are kept as they were */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedImport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    saveOffering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Offering ID */
+                offeringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved (unchanged when it already was) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedOffering"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown offering */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The list already holds 50 offerings (shortlist_full) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    unsaveOffering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Offering ID */
+                offeringId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed (also when it was not saved) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an offering ID */
             404: {
                 headers: {
                     [name: string]: unknown;

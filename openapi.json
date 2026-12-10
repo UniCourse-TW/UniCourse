@@ -276,6 +276,57 @@
         }
       }
     },
+    "/api/compare": {
+      "get": {
+        "tags": [
+          "shortlist"
+        ],
+        "operationId": "compareOfferings",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "1–50 comma-separated offering IDs, in display order",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Known offerings in request order (deduplicated; unknown IDs omitted), each with its cross-term course summary, site ratings and indexed posts, plus the notes on what makes the numbers incomparable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/courses": {
       "get": {
         "tags": [],
@@ -1361,6 +1412,247 @@
             }
           }
         }
+      }
+    },
+    "/api/me/saved": {
+      "get": {
+        "tags": [
+          "shortlist"
+        ],
+        "operationId": "listSaved",
+        "responses": {
+          "200": {
+            "description": "The signed-in user's saved offerings, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "shortlist"
+        ],
+        "operationId": "importSaved",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Known offerings merged into the list, oldest first, until it is full; already saved ones are kept as they were",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/me/saved/{offeringId}": {
+      "put": {
+        "tags": [
+          "shortlist"
+        ],
+        "operationId": "saveOffering",
+        "parameters": [
+          {
+            "name": "offeringId",
+            "in": "path",
+            "description": "Offering ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved (unchanged when it already was)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedOffering"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown offering",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The list already holds 50 offerings (shortlist_full)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "shortlist"
+        ],
+        "operationId": "unsaveOffering",
+        "parameters": [
+          {
+            "name": "offeringId",
+            "in": "path",
+            "description": "Offering ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed (also when it was not saved)"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not an offering ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/posts": {
@@ -2481,6 +2773,117 @@
           }
         }
       },
+      "CompareItem": {
+        "type": "object",
+        "required": [
+          "offering",
+          "seats",
+          "course",
+          "ratings",
+          "external"
+        ],
+        "properties": {
+          "course": {
+            "$ref": "#/components/schemas/CourseSummary"
+          },
+          "external": {
+            "$ref": "#/components/schemas/ExternalSummary"
+          },
+          "offering": {
+            "$ref": "#/components/schemas/Offering"
+          },
+          "ratings": {
+            "$ref": "#/components/schemas/RatingStats",
+            "description": "Site ratings belong to the cross-term course."
+          },
+          "seats": {
+            "$ref": "#/components/schemas/Seats"
+          }
+        }
+      },
+      "CompareNote": {
+        "type": "object",
+        "required": [
+          "kind",
+          "offeringIds",
+          "terms",
+          "day",
+          "periods"
+        ],
+        "properties": {
+          "day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Weekday 1–7 of an overlap.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CompareNoteKind"
+          },
+          "offeringIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Offering IDs the note is about, in comparison order."
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Shared period labels of an overlap."
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Terms involved (`differentTerms`, `newerTerm`)."
+          }
+        }
+      },
+      "CompareNoteKind": {
+        "type": "string",
+        "description": "A difference that changes how the numbers may be read, stated once for the whole comparison.",
+        "enum": [
+          "different_terms",
+          "different_schools",
+          "enrollment_unpublished",
+          "capacity_unpublished",
+          "history_partial",
+          "schedule_overlap",
+          "schedule_unknown",
+          "withdrawn",
+          "newer_term",
+          "demo"
+        ]
+      },
+      "Comparison": {
+        "type": "object",
+        "required": [
+          "items",
+          "notes"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompareItem"
+            },
+            "description": "Known offerings in request order, deduplicated; unknown IDs are omitted."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompareNote"
+            }
+          }
+        }
+      },
       "CourseHistory": {
         "type": "object",
         "required": [
@@ -2648,6 +3051,106 @@
           },
           "stats": {
             "$ref": "#/components/schemas/RatingStats"
+          }
+        }
+      },
+      "CourseSummary": {
+        "type": "object",
+        "description": "The cross-term course `(school, courseCode)` over every imported term, withdrawn offerings included.",
+        "required": [
+          "school",
+          "courseCode",
+          "title",
+          "terms",
+          "firstTerm",
+          "lastTerm",
+          "offerings",
+          "enrolledTotal",
+          "enrolledTerms",
+          "capacityTotal",
+          "capacityTerms",
+          "series",
+          "latestActiveTerm",
+          "latestActiveOfferingId",
+          "latestActiveSections"
+        ],
+        "properties": {
+          "capacityTerms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "capacityTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Sum of published capacity (0 counts as unpublished); `null` when none was published."
+          },
+          "courseCode": {
+            "type": "string"
+          },
+          "enrolledTerms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Terms whose total includes published enrolment."
+          },
+          "enrolledTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Sum of published enrolment; `null` when no term published it."
+          },
+          "firstTerm": {
+            "type": "string"
+          },
+          "lastTerm": {
+            "type": "string"
+          },
+          "latestActiveOfferingId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An active offering of `latestActiveTerm` (the requested one when it is in that term)."
+          },
+          "latestActiveSections": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active offerings in `latestActiveTerm`."
+          },
+          "latestActiveTerm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Newest term with an active offering, if any."
+          },
+          "offerings": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Offerings over all terms."
+          },
+          "school": {
+            "type": "string"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnrollmentPoint"
+            },
+            "description": "Per-term sums over the term's offerings, oldest first."
+          },
+          "terms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Imported terms with at least one offering."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title of the newest offering."
           }
         }
       },
@@ -2903,6 +3406,7 @@
           "method_not_allowed",
           "username_taken",
           "rate_limited",
+          "shortlist_full",
           "internal_error"
         ]
       },
@@ -3090,6 +3594,33 @@
           },
           "sourceLabel": {
             "type": "string"
+          }
+        }
+      },
+      "ExternalSummary": {
+        "type": "object",
+        "description": "Indexed review posts for the course (docs/external-reviews.md).",
+        "required": [
+          "indexed",
+          "sources",
+          "teacherPosts"
+        ],
+        "properties": {
+          "indexed": {
+            "type": "boolean",
+            "description": "Whether any review board is indexed for the school; without one, 0 posts means \"not covered\",\nnot \"nobody wrote about it\"."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExternalSourceCount"
+            },
+            "description": "Posts matched to the course, by source."
+          },
+          "teacherPosts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, posts that name one of this offering's teachers."
           }
         }
       },
@@ -4185,6 +4716,90 @@
           "other"
         ]
       },
+      "SavedImport": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SavedList"
+          },
+          {
+            "type": "object",
+            "required": [
+              "added",
+              "unknown",
+              "overLimit"
+            ],
+            "properties": {
+              "added": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Offerings newly added by this request."
+              },
+              "overLimit": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Requested offerings left out because the list was full."
+              },
+              "unknown": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Requested IDs that name no offering."
+              }
+            }
+          }
+        ]
+      },
+      "SavedImportInput": {
+        "type": "object",
+        "required": [
+          "offeringIds"
+        ],
+        "properties": {
+          "offeringIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 50 offering IDs, e.g. a list kept in the browser before signing in; oldest first."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavedList": {
+        "type": "object",
+        "required": [
+          "items",
+          "limit"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedOffering"
+            },
+            "description": "Newest first."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Most offerings the account may keep."
+          }
+        }
+      },
+      "SavedOffering": {
+        "type": "object",
+        "required": [
+          "offeringId",
+          "savedAt"
+        ],
+        "properties": {
+          "offeringId": {
+            "type": "string"
+          },
+          "savedAt": {
+            "type": "string"
+          }
+        }
+      },
       "School": {
         "type": "object",
         "required": [
@@ -4377,6 +4992,40 @@
           "enrolled",
           "title"
         ]
+      },
+      "Seats": {
+        "type": "object",
+        "description": "What the school published for this offering's seats. Capacity 0 is how several schools leave 名額\nblank, so it counts as unpublished.",
+        "required": [
+          "enrolled",
+          "capacity",
+          "fillRatio"
+        ],
+        "properties": {
+          "capacity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Published capacity (名額); `null` when missing or 0."
+          },
+          "enrolled": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "fillRatio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`enrolled / capacity` when both are published."
+          }
+        }
       },
       "TermTrend": {
         "type": "object",

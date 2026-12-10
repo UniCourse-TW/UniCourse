@@ -18,6 +18,8 @@
     maxHeight?: string;
     scrollHint?: boolean;
     showCaption?: boolean;
+    /** On wide screens the column headings stay under the site header while the page scrolls. */
+    pageStickyHead?: boolean;
     header?: Snippet<[TableColumn<Row>, 'ascending' | 'descending' | undefined]>;
     cell?: Snippet<[Row, TableColumn<Row>]>;
     empty?: Snippet;
@@ -25,7 +27,7 @@
 
   let {
     caption, columns, rows, rowKey, rowHref, groupLabel, rowHeaderColumn, stickyColumn, clientSort = false, order,
-    minWidth = '38rem', maxHeight = '30rem', scrollHint = true, showCaption = true, header, cell, empty
+    minWidth = '38rem', maxHeight = '30rem', scrollHint = true, showCaption = true, pageStickyHead = false, header, cell, empty
   }: Props = $props();
 
   const collator = new Intl.Collator('zh-TW', { numeric: true });
@@ -72,7 +74,7 @@
 
 <div class="frame">
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users must be able to scroll this named region.) -->
-  <div class="scroll" role="region" aria-label={`${caption}（表格）`} aria-describedby={scrollHint ? hintId : undefined}
+  <div class="scroll" class:page-head={pageStickyHead} role="region" aria-label={`${caption}（表格）`} aria-describedby={scrollHint ? hintId : undefined}
     tabindex="0" style:max-block-size={maxHeight}>
     <table style:min-inline-size={minWidth}>
       <caption class:visually-hidden={!showCaption}>{caption}</caption>
@@ -200,6 +202,11 @@
   .empty { padding: var(--space-4); text-align: center; color: var(--muted); }
   .hint { display: none; margin: 0; color: var(--muted); font-size: var(--t-sm); }
 
+  /* Wide enough that the table never scrolls sideways: let the headings stick to the page instead. */
+  @media (min-width: 64rem) {
+    .scroll.page-head { overflow: visible; }
+    .scroll.page-head thead th { inset-block-start: var(--shell-height, 0px); }
+  }
   @media (max-width: 40rem) {
     th, td { padding-inline: var(--space-2); }
     .sticky {

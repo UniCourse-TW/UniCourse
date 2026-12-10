@@ -249,7 +249,9 @@
   .score input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
   .score > span { display: grid; place-items: center; gap: 0; min-block-size: 3rem; padding-block: 0.25rem; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); line-height: 1.2; }
   .score b { font-size: var(--t-base); font-weight: 650; }
-  .score i { color: var(--warn); font-size: 0.8125rem; font-style: normal; letter-spacing: 0.02em; }
+  /* On narrow phones five stars wrap inside the option instead of spilling past its edge. */
+  .score i { max-inline-size: 100%; color: var(--warn); font-size: 0.8125rem; font-style: normal; letter-spacing: 0; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
+  .score > span { min-inline-size: 0; padding-inline: 2px; }
   .score input:hover + span { background: var(--hover-row); }
   .score input:checked + span { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   .score input:checked + span i { color: var(--on-brand); }

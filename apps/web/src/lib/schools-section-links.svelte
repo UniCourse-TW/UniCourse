@@ -5,7 +5,6 @@
   let nav = $state<HTMLElement>();
   let strip = $state<HTMLDivElement>();
   let current = $state<string>();
-  let top = $state<number>();
   let clippedStart = $state(false);
   let clippedEnd = $state(false);
 
@@ -37,7 +36,6 @@
     }
 
     const observer = new ResizeObserver(() => {
-      top = header.getBoundingClientRect().height;
       update();
       updateEdges();
     });
@@ -54,7 +52,8 @@
   });
 </script>
 
-<nav aria-label="本頁段落" bind:this={nav} class:clippedStart class:clippedEnd style:--header-height={top === undefined ? undefined : `${top}px`}>
+<!-- Plain jump links: `aria-current` tells assistive tech where the reader is, but no link looks pressed. -->
+<nav aria-label="本頁段落" bind:this={nav} class:clippedStart class:clippedEnd>
   <div class="strip" bind:this={strip} onscroll={updateEdges}>
     {#each sections as { id, label }, index (id)}
       <a href={`#${id}`} aria-current={(current ? current === id : index === 0) ? 'location' : undefined}>
@@ -65,39 +64,32 @@
 </nav>
 
 <style>
-  .strip { display: flex; align-items: center; gap: var(--space-1); }
+  .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   a {
     display: inline-flex;
     align-items: center;
     gap: .25em;
     min-block-size: var(--target-min);
     min-inline-size: var(--target-min);
-    padding-inline: var(--space-2);
-    border: 1px solid var(--control-line);
-    border-radius: var(--radius-control);
-    background: var(--panel-raised);
     color: var(--brand-ink);
     font-size: var(--t-base);
-    font-weight: 650;
-    text-decoration: none;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: .2em;
     white-space: nowrap;
   }
-  a[aria-current], a:hover { border-color: var(--brand); background: var(--brand-wash); }
-  a[aria-current] { box-shadow: inset 0 -2px var(--brand); }
+  a:hover { text-decoration-thickness: 2px; }
+  a:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   @media (min-width: 40.0625rem) { nav { grid-area: links; align-self: start; justify-self: end; } }
   @media (max-width: 40rem) {
-    nav {
-      position: sticky;
-      inset-block-start: var(--header-height, var(--default-header-height, 6.1rem));
-      z-index: 5;
-      margin: -4px;
-      background: var(--bg);
-    }
-    .strip { overflow-x: auto; scrollbar-width: thin; padding: 4px; }
+    nav { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; margin-inline: -4px; background: var(--bg); }
+    .strip { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-inline: 4px; }
     nav.clippedStart::before, nav.clippedEnd::after { content: ''; position: absolute; inset-block: 0; inline-size: 1rem; pointer-events: none; }
     nav.clippedStart::before { inset-inline-start: 0; background: linear-gradient(to right, var(--bg), transparent); }
     nav.clippedEnd::after { inset-inline-end: 0; background: linear-gradient(to left, var(--bg), transparent); }
     a { flex: none; }
   }
-  @media (39rem < width <= 40rem) { nav { --default-header-height: 3.8rem; } }
+  /* Large text: the jump links scroll away with the page instead of covering it. */
+  :global(html[data-large-text]) nav { position: static; }
 </style>

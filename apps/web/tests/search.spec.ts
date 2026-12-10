@@ -9,9 +9,12 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
   await page.waitForURL(/[?&]q=/);
   await expect(page.getByRole('link', { name: '資料結構' })).toHaveCount(2);
   await expect(page.getByText('共 2 班次', { exact: true })).toBeVisible();
-  await expect(page.getByRole('article').first().getByText('修課 —', { exact: true })).toBeVisible();
-  await expect(page.getByRole('article').first().getByText('名額 —', { exact: true })).toBeVisible();
-  await expect(page.getByText('—＝未公布', { exact: true })).toBeVisible();
+  // Every result is the same SectionSummary row: missing seat numbers read 未公布 (and are spoken in full).
+  const firstSeats = page.getByRole('article').first().locator('.seat-figure');
+  await expect(firstSeats.getByText('未公布', { exact: true })).toBeVisible();
+  await expect(firstSeats.getByText('修課人數與名額都未公布', { exact: true })).toHaveCount(1);
+  // No dash shorthand any more, so no key for it.
+  await expect(page.getByText('—＝人數與名額都未公布', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('article')).toHaveCount(2);
   await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('relevance');
   await page.waitForLoadState('networkidle');
@@ -31,8 +34,12 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
   await expect(page).toHaveURL(/[?&]school=ntnu(&|$)/);
   await expect(page.getByRole('link', { name: '資料結構' })).toHaveCount(1);
   const course = page.getByRole('article');
-  await expect(course.getByText('國立臺灣師範大學')).toBeVisible();
-  await expect(course.getByText('115-1')).toBeVisible();
+  // The chosen school and term are named once, in the applied-filter chips; cards leave them to their link name.
+  const applied = page.getByRole('group', { name: '已套用的篩選' });
+  await expect(applied.getByText(/國立臺灣師範大學/)).toBeVisible();
+  await expect(course.getByText('國立臺灣師範大學')).toHaveCount(0);
+  await expect(course.getByRole('link', { name: /國立臺灣師範大學 115-1/ })).toBeVisible();
+  await expect(applied).toContainText(/115-1 學期/);
   await expect(course.getByText(/DEMO101/)).toBeVisible();
 
   await page.getByRole('link', { name: '資料結構' }).click();
@@ -47,16 +54,21 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(term).toHaveValue('115-1');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
   const card = page.getByRole('article');
-  await card.getByText('班次資訊', { exact: true }).click();
-  for (const detail of ['示範數學系', '3 學分 必修', '王示範', '國立清華大學', '115-1']) {
+  // Teacher, time, credits, 必選修 and unit are on the result itself (no disclosure to open).
+  for (const detail of ['示範數學系', '3 學分', '必修', '王示範']) {
     await expect(card.getByText(detail, { exact: true })).toBeVisible();
   }
+  // School and term are chosen above, so the card leaves them to the heading line and its link name.
+  await expect(page.getByRole('group', { name: '已套用的篩選' })).toContainText(/國立清華大學.*115-1 學期/);
+  await expect(card.getByRole('link', { name: /國立清華大學 115-1/ })).toBeVisible();
   await expect(card.getByText(/週二 第 3、4 節\s+· 示範館 101/)).toBeVisible();
+  await expect(card.getByText('（共 2 時段）')).toBeVisible();
   await expect(card.getByText(/班次 01/)).toBeVisible();
-  await expect(card.getByText('修課 58', { exact: true })).toBeVisible();
-  await expect(card.getByText('名額 60', { exact: true })).toBeVisible();
-  await expect(card.locator('.meter .capacity-marker')).toHaveCount(1);
-  await expect(page.getByText('每頁尺度不同（本頁 0–60 人）', { exact: true })).toBeVisible();
+  // Seats read 「修課 / 名額 人」 with the fill rate; the bar has a tick for the quota.
+  await expect(card.locator('.seat-figure').getByText(/^58 \/ 60 人$/)).toBeVisible();
+  await expect(card.locator('.seat-figure .meter .tick')).toHaveCount(1);
+  // The scale key is not pinned any more, so phones get the full sentence too (bars are per page).
+  await expect(page.getByText('長條依本頁最多人數縮放（0–60 人），換頁不能比長短', { exact: true })).toBeVisible();
   await expect(page.getByText('刻線＝名額', { exact: true }).filter({ visible: true })).toBeVisible();
 
   // fixtures/nthu-114-2.json has a 線性代數 offering too, so each term filter shows a different set.
@@ -73,7 +85,7 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(page).toHaveURL(/[?&]term=114-2(&|$)/);
   await expect(term).toHaveValue('114-2');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
-  await expect(card.getByText('114-2')).toBeVisible();
+  await expect(card.getByRole('link', { name: /國立清華大學 114-2/ })).toBeVisible();
   await expect(card.getByText('115-1')).toHaveCount(0);
 
   await term.selectOption('115-1');
@@ -82,10 +94,12 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await page.getByRole('link', { name: '線性代數' }).click();
   await expect(page.getByRole('heading', { name: '線性代數' })).toBeVisible();
   await expect(page.getByText('Linear Algebra (Demo)')).toBeVisible();
-  await expect(page.getByLabel('上課時間地點')).toContainText('週二 第 3、4 節');
-  await expect(page.getByLabel('上課時間地點')).toContainText('示範館 101');
-  // Credits and 必選修 sit in the header meta line; seat counts in the tiles above the fold; school
-  // fields are a definition list further down.
+  // Teacher, time/room and credits/必選修 are labelled lines under the title; seat counts in the tiles above
+  // the fold; school fields are a definition list further down.
+  const keyFacts = page.locator('.key-facts');
+  await expect(keyFacts.getByText('時間地點', { exact: true })).toBeVisible();
+  await expect(keyFacts).toContainText('週二 第 3、4 節');
+  await expect(keyFacts).toContainText('示範館 101');
   await expect(page.getByText('3 學分', { exact: true })).toBeVisible();
   await expect(page.getByText('必修', { exact: true }).first()).toBeVisible();
   const facts = page.getByRole('group', { name: '課程重點' });
@@ -114,30 +128,43 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(page.getByRole('article')).toHaveCount(1);
 });
 
-test('uses a desktop table and keeps all parts inside the phone viewport', async ({ page }) => {
+test('uses one result list with a sticky column header and keeps all parts inside the phone viewport', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?q=線性&school=nthu&term=all', { waitUntil: 'networkidle' });
   const navSearch = page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: '前往查課' });
   await expect(navSearch).toHaveAttribute('href', '#course-keyword');
-  const table = page.getByRole('table', { name: /開課班次/ });
-  await expect(table.getByRole('columnheader', { name: '修課人數／名額' })).toBeVisible();
-  await expect(table.getByRole('rowheader').first()).toContainText('線性代數');
-  const schedule = table.getByRole('row').nth(1).getByRole('cell').getByText(/第 3、4 節/);
+  // The same SectionSummary rows as on phones, laid out in one line each under a header row with the same tracks.
+  const list = page.locator('.results-list');
+  const header = list.locator('.list-head');
+  await expect(header).toBeVisible();
+  await expect(header).toHaveCSS('position', 'sticky');
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await expect(page.getByRole('article').first().getByRole('heading')).toContainText('線性代數');
+  const schedule = page.getByRole('article').first().getByText(/第 3、4 節/);
   await expect(schedule).toBeVisible();
-  await expect(schedule).toHaveCSS('white-space', 'normal');
   expect(await schedule.evaluate((element) => element.closest('a'))).toBeNull();
-  const enrollmentHeader = table.getByRole('columnheader', { name: '修課人數／名額' });
-  await expect(table.getByText('刻線＝名額')).toHaveCount(0);
+  // Each column heading sits over its fact: the 修課／名額 header starts where the seat figures start.
+  const seatsHeader = header.getByRole('link', { name: /^修課／名額/ });
+  const headerBox = await seatsHeader.boundingBox();
+  const seatBox = await page.getByRole('article').first().locator('.seat-figure').boundingBox();
+  expect(Math.abs((headerBox?.x ?? 0) - (seatBox?.x ?? 999))).toBeLessThan(4);
+  // Per-row labels are spoken, not shown, under the header.
+  await expect(page.getByRole('article').first().getByText('時間地點', { exact: true })).toHaveCSS('clip-path', 'inset(50%)');
   await expect(page.getByText('刻線＝名額')).toBeInViewport();
-  await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
+  // Sorting from the header row: 修課／名額 sorts by enrolment (largest first) and says so.
+  await seatsHeader.click();
   await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
-  await expect(enrollmentHeader).toHaveAttribute('aria-sort', 'descending');
-  await expect(table.getByRole('row').nth(1)).toContainText('58 / 60');
+  await expect(header.getByRole('link', { name: '修課／名額：目前依修課人數由多到少排序' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('enrolled');
+  await expect(page.getByRole('article').first()).toContainText('58 / 60');
   await page.getByText('班次分組', { exact: true }).filter({ visible: true }).click();
   await page.getByRole('combobox', { name: '分組方式' }).selectOption('term');
-  await expect(table.getByText('114-2 學期 · 本頁 1 班')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: /^114-2 學期/ })).toContainText('本頁 1 班');
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(header).toBeHidden();
   await expect(page.getByRole('article')).toHaveCount(2);
+  // Narrow rows show the same facts with visible labels.
+  await expect(page.getByRole('article').first().getByText('時間地點', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/terms');
@@ -160,6 +187,9 @@ test('keeps global filters on pagination redirects and offers applicable empty-s
   await expect(results.getByRole('searchbox', { name: '關鍵字' })).toHaveValue('zzzz-no-such-course');
   await expect(page.getByText(/0 班次.*所有學校.*全部學期/)).toBeVisible();
   await expect(results.getByText(/較短的課名/)).toBeVisible();
+  // The empty state keeps the same form: the visible 關鍵字 label and the same 「搜尋」 button.
+  await expect(results.getByText('關鍵字', { exact: true })).toBeVisible();
+  await expect(results.getByRole('button', { name: '搜尋', exact: true })).toBeVisible();
   await expect(results.getByRole('link', { name: /zzzz/ })).toHaveCount(0);
   await expect(results.getByRole('link', { name: '資料結構', exact: true })).toBeVisible();
   await results.getByText('更多篩選', { exact: true }).click();
@@ -169,7 +199,8 @@ test('keeps global filters on pagination redirects and offers applicable empty-s
   await results.getByRole('button', { name: '清除關鍵字' }).click();
   await expect(results.getByRole('searchbox')).toHaveValue('');
   await expect(results.getByRole('searchbox')).toBeFocused();
-  await expect(page.getByRole('link', { name: '前往查課' })).not.toHaveAttribute('aria-current', 'location');
+  // Still the search page (with no hits), so the header's search shortcut keeps marking the location.
+  await expect(page.getByRole('link', { name: '前往查課' })).toHaveAttribute('aria-current', 'location');
   await page.goto('/?q=zzzz&school=nthu&term=115-1');
   await expect(results.getByRole('link', { name: '保留關鍵字，清除篩選' })).toHaveAttribute('href', '/?q=zzzz&term=all');
   await expect(results.getByRole('combobox', { name: '學校' })).toHaveValue('nthu');
@@ -223,7 +254,7 @@ test('preserves search terms typed before hydration', async ({ page }) => {
     hydration.resolve();
     await page.waitForLoadState('networkidle');
     await expect(keyword).toHaveValue('線性代數');
-    await page.getByRole('button', { name: '重新搜尋' }).click();
+    await page.getByRole('button', { name: '搜尋', exact: true }).click();
     await expect(page.getByRole('heading', { name: '搜尋「線性代數」' })).toBeVisible();
   } finally {
     hydration.resolve();

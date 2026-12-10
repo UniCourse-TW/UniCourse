@@ -2,12 +2,13 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { importedAt, shortImportedAt } from '$lib/format';
-  import { departmentHref, instructorHref, schoolHref } from '$lib/overview-paths';
+  import { departmentHref, instructorHref, overviewSearchHref, schoolHref } from '$lib/overview-paths';
   import { meanRating, publishedEnrollment } from '$lib/schools-offerings';
   import SchoolsOfferingTable from '$lib/schools-offering-table.svelte';
   import SchoolsInstructorDiscussions from '$lib/schools-instructor-discussions.svelte';
   import SchoolsTeachingHistory from '$lib/schools-teaching-history.svelte';
   import SchoolsSectionLinks from '$lib/schools-section-links.svelte';
+  import SearchReturnLink from '$lib/search-return-link.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import FilterBar from '$lib/ui/FilterBar.svelte';
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
@@ -41,11 +42,19 @@
   let enhancedFilters = $state(false);
   onMount(() => { enhancedFilters = true; });
 
+  /** History back keeps the course page's scroll position when it is the previous page; otherwise the
+   *  link opens the section like any link (and works without JavaScript or after a reload). */
+  function backToCourse(event: MouseEvent) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const previous = document.referrer ? new URL(document.referrer, location.href) : null;
+    if (history.length < 2 || !data.from || previous?.pathname !== `/courses/${data.from.id}` || previous.origin !== location.origin) return;
+    event.preventDefault();
+    history.back();
+  }
+
+  /** Every filter applies as soon as it changes, on every viewport; without JavaScript the <noscript> button submits. */
   function submitFilter(event: Event & { currentTarget: HTMLSelectElement }) {
-    const select = event.currentTarget;
-    if (select.name === 'course' || window.matchMedia('(min-width: 40.0625rem)').matches) {
-      select.form?.requestSubmit();
-    }
+    event.currentTarget.form?.requestSubmit();
   }
 
   const ratedCourseHref = (code: string) => `${base}?${new URLSearchParams({ course: code })}#offerings`;
@@ -55,9 +64,15 @@
 <svelte:head><title>{instructor.name} · {instructor.schoolName}｜UniCourse</title></svelte:head>
 
 <div class="browse-page instructor-page">
+  <div class="crumbs-row">
   <nav class="browse-crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href="/schools">學校</a><span aria-hidden="true">/</span><a href={schoolHref(instructor.school)}>{instructor.schoolName}</a><span aria-hidden="true">/</span><span aria-current="page">{instructor.name}</span>
   </nav>
+    <span class="return-links">
+      {#if data.from}<a class="back-course" href={`/courses/${data.from.id}`} onclick={backToCourse}><span aria-hidden="true">←</span> 回到 {data.from.title}<span class="back-meta">（{data.from.term}{#if data.from.classCode}{` 班次 ${data.from.classCode}`}{/if}）</span></a>{/if}
+      <SearchReturnLink fallback={{ href: overviewSearchHref({ query: instructor.name, school: instructor.school, term: 'all' }), label: `搜尋${instructor.name}的課` }} />
+    </span>
+  </div>
   <header class="browse-head" id="instructor-top" tabindex="-1">
     <div class="browse-stack">
       <h1>{instructor.name}</h1>
@@ -68,7 +83,7 @@
   <SchoolsSectionLinks sections={[
     { id: 'history', label: '歷年授課' },
     { id: 'offerings', label: '開課列表' },
-    { id: 'discussions', label: data.externalReviews?.posts.length ? '看網路討論' : '外站搜尋' }
+    { id: 'discussions', label: data.externalReviews?.posts.length ? '外站討論' : '外站搜尋' }
   ]} />
 
   <div class="browse-compact-stats instructor-stats">
@@ -118,7 +133,7 @@
     {#if truncated}<p class="browse-note">這裡可篩選最近 {displayValue(data.listed)} 班（共 {displayValue(summary.offerings)} 班）。<a href={`/?${new URLSearchParams({ school: instructor.school, term: 'all', q: instructor.name })}`}>按教師姓名查找較早班次</a></p>{/if}
     {#if data.rows.length}
       {#if data.totalPages > 1 || filtered}<p class="browse-note">{displayValue(data.firstRow)}–{displayValue(data.firstRow + data.rows.length - 1)}／{displayValue(data.matched)} 班</p>{/if}
-      <SchoolsOfferingTable offerings={data.rows} groupTerms={data.termsByCourse} ratings={data.summaryRatings} mode="instructor" caption="授課班次" oldestFirst={data.oldestFirst} showTerm />
+      <SchoolsOfferingTable offerings={data.rows} groupTerms={data.termsByCourse} ratings={data.summaryRatings} mode="instructor" caption="授課班次" oldestFirst={data.oldestFirst} showTerm saveable selfName={instructor.name} />
       <Pagination url={new URL('#offerings', page.url)} page={data.page} totalPages={data.totalPages} label="授課班次分頁" />
     {:else}
       <EmptyState title="沒有符合條件的開課班次" description={truncated ? '這個條件在已列出的班次中沒有結果。' : '試試其他學期或課程。'}>
@@ -143,12 +158,13 @@
 {/snippet}
 
 {#snippet offeringFilters()}
-  <div class="instructor-filters" class:enhancedFilters data-sveltekit-keepfocus>
+  <div class="instructor-filters" data-sveltekit-keepfocus>
     <FilterBar action={`${base}#offerings`} label="開課列表篩選" hidden={data.year ? { year: data.year } : undefined} clearHref={filtered || data.oldestFirst ? `${base}#offerings` : undefined}>
       <FilterSelect name="term" label="學期" value={data.term} options={termOptions} onchange={submitFilter} />
       <FilterSelect name="course" label="課程" value={data.courseCode} options={courseOptions} onchange={submitFilter} />
       <FilterSelect name="sort" label="分組排序" allLabel={null} value={data.oldestFirst ? 'oldest' : 'newest'} options={sortOptions} onchange={submitFilter} />
-      <p class="browse-note filter-hint">變更選項後更新班次</p>
+      {#if enhancedFilters}<p class="browse-note filter-hint">變更選項後更新班次</p>{/if}
+      <noscript><button class="noscript-apply" type="submit">套用</button></noscript>
     </FilterBar>
   </div>
 {/snippet}
@@ -167,7 +183,13 @@
   .rating-courses a { display: inline-block; }
   .rating-tail { white-space: nowrap; }
   .rating-courses ul { margin: 0; padding-inline-start: var(--space-5); }
-  .instructor-page .browse-crumbs + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
+  .return-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .back-meta { color: var(--ink-2); font-weight: 500; }
+  /* One inline run, so the underline is one piece; the padding keeps a 44 px target. */
+  .back-course { display: inline-block; padding-block: calc((var(--target-min) - 1.45em) / 2); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; line-height: 1.45; }
+  /* The way back to the course sits directly under the breadcrumb on every viewport. */
+  .crumbs-row { display: grid; justify-items: start; gap: 0; min-width: 0; }
+  .instructor-page .crumbs-row + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
   .instructor-page :global(:is(#instructor-top, #history, #offerings, #discussions, #rated-courses)) { scroll-margin-block-start: 4.5rem; }
   .instructor-section { margin-block-start: var(--space-3); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
   .instructor-page :global(.browse-note) { text-wrap: pretty; }
@@ -177,16 +199,23 @@
   .instructor-units p { margin-block-end: var(--space-2); }
   .instructor-units summary { min-block-size: var(--target-min); cursor: pointer; align-content: center; width: fit-content; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; }
   .instructor-units a { display: inline-grid; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
-  .filter-hint { display: none; }
+  .filter-hint { align-self: center; margin: 0; }
+  /* FilterBar's own 套用 button is replaced by auto-apply plus the <noscript> button. */
+  .instructor-filters :global(.actions button) { display: none; }
+  .instructor-filters :global(.actions:not(:has(a))) { display: none; }
+  .noscript-apply {
+    display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-3);
+    border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink);
+    font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .noscript-apply:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .instructor-filters :global(.field) { flex: 0 1 auto; }
-  .instructor-filters :global(.actions button) { border-color: var(--control-line); background: var(--panel-raised); color: var(--ink); }
   .instructor-filters :global(select[name='course']) { min-inline-size: 0; max-inline-size: min(40vw, 14rem); }
   @media (min-width: 40.0625rem) {
-    .enhancedFilters :global(.actions button), .enhancedFilters :global(.actions:not(:has(a))) { display: none; }
-    .enhancedFilters .filter-hint { display: block; order: 1; align-self: center; }
+    .filter-hint { order: 1; }
 
     .instructor-page { grid-template-areas: 'crumbs crumbs' 'heading links' 'stats stats' 'history history' 'offerings offerings' 'discussions discussions' 'top top'; grid-template-columns: minmax(0, 1fr) auto; }
-    .browse-crumbs { grid-area: crumbs; }
+    .crumbs-row { grid-area: crumbs; }
     .browse-head { grid-area: heading; }
     .instructor-stats { grid-area: stats; }
     .instructor-section { margin-block-start: var(--space-1); }
@@ -204,7 +233,7 @@
     .instructor-filters :global(.field) { min-inline-size: 0; }
     .instructor-filters :global(.field select) { min-inline-size: 0; max-inline-size: 100%; }
     .instructor-filters :global(.actions:has(a)) { display: contents; }
-    .instructor-filters :global(.actions a) { grid-column: 1 / -1; justify-self: start; }
+    .instructor-filters :global(.actions a), .filter-hint, .noscript-apply { grid-column: 1 / -1; justify-self: start; }
   }
   @media (max-width: 39rem) {
     .instructor-page :global(:is(#instructor-top, #history, #offerings, #discussions, #rated-courses)) { scroll-margin-block-start: 3rem; }

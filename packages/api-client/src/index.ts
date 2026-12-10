@@ -25,6 +25,14 @@ export type Ownership = Schemas['Ownership'];
 export type ExternalReviews = Schemas['ExternalReviews'];
 export type ExternalReview = Schemas['ExternalReview'];
 export type OutboundLink = Schemas['OutboundLink'];
+export type Comparison = Schemas['Comparison'];
+export type CompareItem = Schemas['CompareItem'];
+export type CompareNote = Schemas['CompareNote'];
+export type CompareNoteKind = Schemas['CompareNoteKind'];
+export type CourseSummary = Schemas['CourseSummary'];
+export type SavedList = Schemas['SavedList'];
+export type SavedOffering = Schemas['SavedOffering'];
+export type SavedImport = Schemas['SavedImport'];
 
 export type ErrorBody = Schemas['ErrorBody'];
 export type ErrorCode = Schemas['ErrorCode'];
