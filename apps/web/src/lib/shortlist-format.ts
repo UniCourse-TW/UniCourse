@@ -103,6 +103,26 @@ export function legendNames(offerings: Pick<Offering, 'title' | 'schoolName' | '
   });
 }
 
+/**
+ * The shortlist's clash tags: for one saved section, every `schedule_overlap` note (decided in Rust: same
+ * school and term only) naming it, as 「與〈線性代數 班次 02〉同時段：週三 3、4 節」. `name` labels the other one.
+ */
+export function clashTexts(notes: readonly CompareNote[], id: string, name: (id: string) => string | undefined) {
+  const byOther = new Map<string, string[]>();
+  for (const note of notes) {
+    if (note.kind !== 'schedule_overlap' || !note.offeringIds.includes(id)) continue;
+    for (const other of note.offeringIds) {
+      if (other === id) continue;
+      const slot = `週${weekdays[(note.day ?? 1) - 1]} ${note.periods.join('、')} 節`;
+      byOther.set(other, [...(byOther.get(other) ?? []), slot]);
+    }
+  }
+  return [...byOther].flatMap(([other, slots]) => {
+    const label = name(other);
+    return label ? [`與〈${label}〉同時段：${slots.join('、')}`] : [];
+  });
+}
+
 /** Notes that change how numbers read come first; the demo note goes last. */
 export function noteTone(note: CompareNote) {
   return note.kind === 'schedule_overlap' || note.kind === 'withdrawn' ? 'warn' : 'info';

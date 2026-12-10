@@ -3,24 +3,20 @@
   import { navigating, page } from '$app/state';
   import type { Offering, School } from '@unicourse/api-client';
   import type { PageData } from '../routes/$types';
-  import { credits, requirement } from './format';
-  import { departmentHref, instructorHref, overviewSearchHref, searchSorts } from './overview-paths';
+  import { overviewSearchHref, searchSorts } from './overview-paths';
   import OverviewSearchForm from './overview-search-form.svelte';
-  import { scheduleLines } from './schedule';
   import { rememberSearch, takeRestore } from './search-return';
   import { recall, remember, type CachedList } from './offline-cache';
   import OfflineList from './offline-list.svelte';
+  import SectionSummary from './section-summary.svelte';
   import { offeringLabel } from './shortlist-format';
   import ShortlistToggle from './shortlist-toggle.svelte';
   import { reportedCapacity } from './schools-offerings';
-  import Badge from './ui/Badge.svelte';
-  import DataTable from './ui/DataTable.svelte';
   import ErrorState from './ui/ErrorState.svelte';
   import FilterChip from './ui/FilterChip.svelte';
   import FilterSelect from './ui/FilterSelect.svelte';
   import Pagination from './ui/Pagination.svelte';
   import { displayValue } from './ui/format';
-  import type { TableColumn } from './ui/types';
 
   let { schools, terms, search }: { schools: School[]; terms: string[]; search: Extract<PageData['content'], { kind: 'search' }> } = $props();
 
@@ -36,14 +32,11 @@
   let enrollmentMax = $derived(Math.max(1, ...courses.flatMap((course) =>
     [course.enrolled ?? 0, reportedCapacity(course) ?? 0])));
   let hasEnrollment = $derived(courses.some((course) => course.enrolled != null));
-  let hasUnknownEnrollment = $derived(courses.some((course) => course.enrolled == null));
   let hasCapacity = $derived(courses.some((course) => reportedCapacity(course) != null));
   let hasOverCapacity = $derived(courses.some((course) => {
     const capacity = reportedCapacity(course);
     return course.enrolled != null && capacity != null && course.enrolled > capacity;
   }));
-  let hasUnknownCapacity = $derived(courses.some((course) => course.enrolled != null && reportedCapacity(course) == null));
-  let hasNoMeasures = $derived(courses.some((course) => course.enrolled == null && reportedCapacity(course) == null));
   let groupMode = $derived(filters.group ?? 'none');
   let groups = $derived.by(() => {
     const grouped = new Map<string, Offering[]>();
@@ -56,12 +49,6 @@
     const entries = [...grouped];
     return groupMode === 'term' ? entries.sort(([left], [right]) => right.localeCompare(left, 'zh-TW', { numeric: true })) : entries;
   });
-  let groupedCourses = $derived(groups.flatMap(([, rows]) => rows));
-  let groupLabels = $derived(new Map<string, string>(groups.flatMap(([key, rows]): [string, string][] => {
-    if (groupMode === 'term') return [[rows[0].id, `${key} 學期 · 本頁 ${rows.length} 班`]];
-    if (groupMode === 'title' && rows.length > 1) return [[rows[0].id, `${key} · 本頁小計：${new Set(rows.map(({ school }) => school)).size} 校、${rows.length} 班`]];
-    return [];
-  })));
   let hasDemo = $derived(courses.some((course) => course.isDemo));
   let quickSchools = $derived(tally(courses, (course) => course.school).sort((left, right) => right[1] - left[1]));
   let quickTerms = $derived(tally(courses, (course) => course.term).sort((left, right) => right[0].localeCompare(left[0])));
@@ -101,8 +88,6 @@
   let jumpNav = $state<HTMLElement>();
   let pagination = $state<HTMLElement>();
   let atPagination = $state(false);
-  let hasSchedule = $derived(courses.some((course) => schedule(course).text));
-  const nycuPeriods: Readonly<Record<string, string>> = { y: '06:00–06:50', z: '07:00–07:50', n: '12:20–13:10', a: '18:30–19:20', b: '19:30–20:20', c: '20:30–21:20', d: '21:30–22:20' };
 
   // Leaving the results for a course, teacher or the shortlist: remember the search, the scroll position
   // and the opened result, so「回到搜尋結果」 elsewhere comes back here (search-return.ts).
@@ -146,46 +131,9 @@
     atPagination = footer.top <= navBottom + 24 || (atEnd && footer.top < window.innerHeight);
   }
 
-  const allColumns: TableColumn<Offering>[] = [
-    { id: 'course', label: '課程', width: '19%' },
-    { id: 'school', label: '學校／開課單位', width: '15%' },
-    { id: 'term', label: '學期', width: '4.5rem' },
-    { id: 'instructors', label: '教師／時間地點' },
-    { id: 'credits', label: '學分', numeric: true, width: '4rem' },
-    { id: 'requirement', label: '必選修', width: '4.25rem' },
-    { id: 'enrollment', label: '修課人數／名額', numeric: true, align: 'start', width: '13.5rem' },
-    { id: 'save', label: '候選', width: '7.5rem' }
-  ];
-  let available = $derived({
-    instructors: hasSchedule || courses.some((course) => course.instructors.length),
-    credits: courses.some((course) => course.credits != null),
-    requirement: courses.some((course) => requirement(course)),
-    enrollment: courses.some((course) => course.enrolled != null || reportedCapacity(course) != null)
-  });
-  /** A chosen school or term is in the heading: the table drops the 學期 column and names only the unit. */
-  let columns = $derived(allColumns
-    .filter(({ id }) => (id === 'term' ? filters.term === 'all' : available[id as keyof typeof available] ?? true))
-    .map((column) => (column.id === 'school' && filters.school ? { ...column, label: '開課單位' } : column)));
-  let order = $derived(groupMode !== 'none' ? undefined : filters.sort === 'enrolled' ? { column: 'enrollment', direction: 'descending' as const }
-    : filters.sort === 'title' ? { column: 'course', direction: 'ascending' as const }
-    : !filters.query ? { column: 'term', direction: 'descending' as const } : undefined);
-
-  function courseHref(course: Offering) { return `/courses/${course.id}`; }
   /** Several sections share a title, so the link's name says which one it opens. */
   function which(course: Offering) {
     return `${course.title}（${course.schoolName} ${course.term}${course.classCode ? ` 班次 ${course.classCode}` : ''}${course.isDemo ? '，示範資料' : ''}）`;
-  }
-  function schedule(course: Offering) {
-    const raw = scheduleLines(course).join('；');
-    const text = raw.replace(/第 ([\da-z、]+) 節/gi, (slot, codes: string) => {
-      const tokens = codes.toLowerCase().split('、');
-      const periods = tokens.filter((code) => /^\d+$/.test(code));
-      if (periods.length === tokens.length) return slot;
-      const named = tokens.filter((code) => !/^\d+$/.test(code));
-      const readable = course.school === 'nycu' ? named.flatMap((code) => nycuPeriods[code] ? [nycuPeriods[code]] : []) : [];
-      return [...(periods.length ? [`第 ${periods.join('、')} 節`] : []), ...readable, ...(readable.length < named.length ? ['節次未辨識'] : [])].join('、');
-    });
-    return { text: text.replaceAll(' · ', '\u00a0· '), raw: course.scheduleText ?? (raw !== text ? raw : undefined) };
   }
   function keywordMatch(text: string) {
     const query = filters.query;
@@ -254,40 +202,10 @@
   {@const match = keywordMatch(text)}{#if match}{match[0]}<mark>{match[1]}</mark>{match[2]}{:else}{text}{/if}
 {/snippet}
 
-{#snippet title(course: Offering)}
-  <span class="course-title" title={course.title}>{@render markMatch(course.title)}</span>
-{/snippet}
-
-{#snippet demo(course: Offering)}
-  <!-- Outside the link, so the badge does not read as part of the title. -->
-  {#if course.isDemo}<Badge label="示範" tone="demo" />{/if}
-{/snippet}
-
-{#snippet code(course: Offering, sourceId = true)}
-  <span class="code" title={course.courseCode.endsWith('*') ? '星號為校方公布課號的一部分' : undefined}>{@render markMatch(course.courseCode)}{#if course.classCode}<span>{'\u00a0· '}班次 {course.classCode}</span>{:else if sourceId && course.sourceId && course.sourceId !== course.courseCode}<span>{'\u00a0· '}選課代碼 {course.sourceId}</span>{/if}</span>
-{/snippet}
-
-{#snippet unit(course: Offering)}
-  {#if course.department}<a href={departmentHref(course.school, course.department)}>{course.department}</a>{/if}
-{/snippet}
-
-{#snippet teachers(course: Offering)}
-  {#each course.instructors.slice(0, course.instructors.length > 3 ? 1 : 3) as name, index}
-    {#if index > 0}、{/if}<a class="teacher" href={instructorHref(course.school, name)}>{@render markMatch(name)}</a>
-  {:else}教師未列{/each}
-  {#if course.instructors.length > 3}<span title={course.instructors.join('、')}> 等 {course.instructors.length} 位</span>{/if}
-{/snippet}
-
-{#snippet category(course: Offering)}
-  {@const full = requirement(course)}
-  {@const singular = requirement({ requirement: course.requirement, requirementText: null })}
-  <span title={full ?? '必選修未公布'}>{singular && full && Array.from(full).length > 8 ? singular : full ?? '—'}</span>
-{/snippet}
-
-{#snippet categoryText(course: Offering)}
-  {@const full = requirement(course)}
-  {@const singular = requirement({ requirement: course.requirement, requirementText: null })}
-  {singular && full && Array.from(full).length > 8 ? singular : full}
+{#snippet sortLink(sort: 'title' | 'enrolled', label: string)}
+  {@const active = groupMode === 'none' && filters.sort === sort}
+  <a class="sort-link" class:active href={overviewSearchHref({ ...filters, sort, group: undefined })}
+    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數排序')}`}>{label} <span aria-hidden="true">{active ? (sort === 'title' ? '↑' : '↓') : '↕'}</span></a>
 {/snippet}
 
 {#snippet meterKey()}
@@ -295,39 +213,7 @@
     {#if hasEnrollment || hasCapacity}<span class="scale-full">長條依本頁最多人數縮放（0–{displayValue(enrollmentMax)} 人），換頁不能比長短</span><span class="scale-short">本頁 0–{displayValue(enrollmentMax)} 人</span>{/if}
     {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
     {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘＝超額</span>{/if}
-    {#if hasNoMeasures}<span class="desktop-key">—＝人數與名額都未公布</span>{/if}
   </p>
-{/snippet}
-
-{#snippet enrollment(course: Offering, mobile = false)}
-  {@const enrolled = course.enrolled}
-  {@const capacity = reportedCapacity(course)}
-  {@const full = enrolled != null && capacity != null && capacity > 0 && enrolled >= capacity}
-  <span class="enrollment ui-tabular">
-    {#if enrolled != null || capacity != null}
-      <span class="meter" aria-hidden="true">
-        {#if enrolled != null}
-          <span class="meter-fill" class:positive={enrolled > 0} style:width={`${100 * enrolled / enrollmentMax}%`}>
-            {#if capacity != null && enrolled > capacity}
-              <i class="excess" style:width={`${100 * (enrolled - capacity) / enrolled}%`}></i>
-            {/if}
-          </span>
-        {/if}
-        {#if capacity != null}<span class="capacity-marker" style:left={`${100 * capacity / enrollmentMax}%`}></span>{/if}
-      </span>
-    {/if}
-    <!-- Same order everywhere: 修課 first, 名額 second; 「未公布」 in place of a missing number. -->
-    {#if mobile}
-      <span class="measure">
-        <span><small>修課</small> {enrolled != null ? displayValue(enrolled) : '未公布'}</span>
-        <span><small>名額</small> {capacity != null ? displayValue(capacity) : '未公布'}{#if full}<small class="full-word">額滿</small>{/if}</span>
-      </span>
-    {:else if enrolled != null || capacity != null}
-      <span class="measure" title={enrolled != null && capacity != null && enrolled > capacity ? '修課人數超過校方公布名額；兩欄可能採不同口徑' : undefined}>
-        <span class="sr-only">修課人數／名額：</span><span>{enrolled != null ? displayValue(enrolled) : '未公布'} / {capacity != null ? displayValue(capacity) : '未公布'}</span>{#if full}<small class="full-word">額滿</small>{/if}
-      </span>
-    {:else}<span class="measure muted" title="修課人數／名額未公布"><span aria-hidden="true">—</span><span class="sr-only">修課人數／名額未公布</span></span>{/if}
-  </span>
 {/snippet}
 
 {#snippet unavailable()}
@@ -447,85 +333,45 @@
           aria-label={`第 ${search.page} 頁，共 ${totalPages} 頁：跳到分頁`}>第 {search.page}/{totalPages} 頁 <span aria-hidden="true">↓</span></a>
       {/if}
     </div>
-    <div class="desktop-results" inert={pending} aria-busy={pending}>
+    <!-- One result component on every viewport (SectionSummary): wide lists lay each section out in one row
+         under a sticky column header; narrow ones stack the same facts as label/value pairs. -->
+    <div class="results-list" inert={pending} aria-busy={pending}>
       {#key `${href}|${result.offset}`}
-      <DataTable caption="開課班次" {columns} {order} rows={groupedCourses} rowKey={(course) => course.id} groupLabel={(row) => groupLabels.get(row.id)}
-        minWidth="52rem" maxHeight="none" scrollHint={false} showCaption={false} pageStickyHead>
-        {#snippet header(column, direction)}
-          {#if column.id === 'course' || column.id === 'enrollment'}
-            {@const sort = column.id === 'course' ? 'title' : 'enrolled'}
-            <a class="sort-link" href={overviewSearchHref({ ...filters, sort, group: undefined })}>{column.label} <span aria-hidden="true">{direction === 'descending' ? '↓' : direction === 'ascending' ? '↑' : '↕'}</span></a>
-          {:else if column.id === 'instructors'}
-            {hasSchedule ? column.label : '教師'}
-          {:else if column.id === 'save'}<span class="sr-only">加入</span>{column.label}
-          {:else}{column.label}{#if direction}<span aria-hidden="true"> ↓</span>{/if}{/if}
-        {/snippet}
-        {#snippet cell(course, column)}
-          {#if column.id === 'course'}
-            <span class="title-row"><a class="title-line" href={courseHref(course)} data-offering={course.id} aria-label={which(course)}>{@render title(course)}</a>{@render demo(course)}</span>
-            <span class="code-line">{@render code(course)}</span>
-          {:else if column.id === 'school'}
-            {#if !filters.school}<span class="school-name">{course.schoolName}</span>{/if}
-            <span class="unit">{@render unit(course)}</span>
-          {:else if column.id === 'term'}<span class="code">{course.term}</span>
-          {:else if column.id === 'instructors'}
-            {@const time = schedule(course)}
-            {@const slots = time.text.split('；')}
-            {@render teachers(course)}
-            {#if hasSchedule}
-              <span class="schedule-preview" title={time.raw || time.text || '時間地點未公布'}>{slots[0] || '—'}{#if slots.length > 1}<span class="more">（共&nbsp;{slots.length}&nbsp;時段）</span>{/if}</span>
-            {/if}
-          {:else if column.id === 'credits'}{displayValue(course.credits)}
-          {:else if column.id === 'requirement'}{@render category(course)}
-          {:else if column.id === 'enrollment'}{@render enrollment(course)}
-          {:else if column.id === 'save'}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/if}
-        {/snippet}
-      </DataTable>
-      {/key}
-    </div>
-    <div class="mobile-results" inert={pending} aria-busy={pending}>
-      {#key `${href}|${result.offset}`}
+      <div class="list-head">
+        <span class="head-course">{@render sortLink('title', '課程')}</span>
+        <span class="head-facts">
+          <span aria-hidden="true">教師</span>
+          <span aria-hidden="true">時間地點</span>
+          <span aria-hidden="true">學分／必選修</span>
+          <span>{@render sortLink('enrolled', '修課／名額')}</span>
+        </span>
+        <span class="head-save" aria-hidden="true">候選</span>
+      </div>
       {#each groups as [key, rows] (key)}
         {#if groupMode === 'title' && rows.length > 1}
           <section class="course-group" aria-label={key}>
-            <h2>{key} <span class="group-count">本頁 {new Set(rows.map(({ school }) => school)).size} 校、{rows.length} 班</span></h2>
-            {#each rows as course (course.id)}{@render card(course, true)}{/each}
+            <h2 class="group-heading">{key} <span class="group-count">本頁 {new Set(rows.map(({ school }) => school)).size} 校、{rows.length} 班</span></h2>
+            {#each rows as course (course.id)}{@render resultItem(course, 'h3')}{/each}
+          </section>
+        {:else if groupMode === 'term'}
+          <section class="course-group" aria-label={`${key} 學期`}>
+            <h2 class="group-heading">{key} 學期 <span class="group-count">本頁 {rows.length} 班</span></h2>
+            {#each rows as course (course.id)}{@render resultItem(course, 'h3')}{/each}
           </section>
         {:else}
-          {#if groupMode === 'term'}<p class="term-group">{groupLabels.get(rows[0].id)}</p>{/if}
-          {#each rows as course (course.id)}{@render card(course)}{/each}
+          {#each rows as course (course.id)}{@render resultItem(course, groupMode === 'none' ? 'h2' : 'h3')}{/each}
         {/if}
       {/each}
       {/key}
     </div>
-    {#snippet card(course: Offering, grouped = false)}
-      {@const meetingTime = schedule(course)}
-      {@const slots = meetingTime.text ? meetingTime.text.split('；') : []}
-      {@const category = requirement(course)}
-      <article>
-        <div class="card-top">
-          <h2 class="card-heading"><a href={courseHref(course)} data-offering={course.id} aria-label={grouped ? `${course.title} · ${course.schoolName} · ${course.courseCode}` : which(course)}>
-              {#if grouped}{@render code(course, false)}{:else}{@render title(course)}{/if}
-            </a>{#if !grouped}{@render demo(course)}{/if}</h2>
-          <span class="card-save"><ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" /></span>
-        </div>
-        <p class="card-meta">
-          <!-- A chosen school or term is already in the heading and the menus; cards name only what differs. -->
-          {#if !filters.school}<strong>{course.schoolName}</strong>{/if}
-          {#if filters.term === 'all'}<span class="term">{course.term}</span>{/if}
-          {#if !grouped}<span class="card-code">{@render code(course, false)}</span>{/if}
-          {#if grouped && course.isDemo}<Badge label="示範" tone="demo" />{/if}
-        </p>
-        <div class="card-facts">
-          <span class="teachers">{@render teachers(course)}</span>
-          {@render enrollment(course, true)}
-        </div>
-        <p class="card-when" title={meetingTime.raw || undefined}>
-          {#if slots.length}<span>{slots[0]}{#if slots.length > 1}<span class="more">（共 {slots.length} 時段）</span>{/if}</span>{:else}<span class="muted">時間未公布</span>{/if}
-          {#if course.credits != null}<span>{credits(course.credits)}</span>{/if}
-          {#if category}<span>{@render categoryText(course)}</span>{/if}
-          {#if course.department}<a href={departmentHref(course.school, course.department)}>{course.department}</a>{/if}
-        </p>
+    {#snippet resultItem(course: Offering, level: 'h2' | 'h3')}
+      <article class="result">
+        <SectionSummary offering={course} linkLabel={which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={filters.term !== 'all'}
+          scaleMax={enrollmentMax} scheduleLimit={1} linkTeachers markLink>
+          {#snippet titleText()}<span class="course-title" title={course.title}>{@render markMatch(course.title)}</span>{/snippet}
+          {#snippet teacherText(name: string)}{@render markMatch(name)}{/snippet}
+          {#snippet actions()}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/snippet}
+        </SectionSummary>
       </article>
     {/snippet}
     <div class="result-footer" class:paged={totalPages > 1} id="search-pagination" tabindex="-1" bind:this={pagination}>
@@ -551,7 +397,6 @@
   .toolbar { container-type: inline-size; }
   /* While new results load, the old ones stay readable but clearly stale. */
   /* Stale results lose their colour, not their contrast: text stays readable while the new page loads. */
-  :is(.desktop-results, .mobile-results)[aria-busy='true'] { filter: grayscale(1); transition: filter 120ms ease 150ms; }
   .fix-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-4); }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
   .dek strong { color: var(--ink); }
@@ -576,7 +421,6 @@
   .result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-inline-end: auto; }
   .result-summary :global(nav) { font-size: var(--t-sm); }
   .result-guide { margin-block: var(--space-1); }
-  .sort-link { display: inline-block; padding-block: var(--space-1); }
   .meter-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .meter-key > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
   .meter-key .scale-short { display: none; }
@@ -584,55 +428,17 @@
   .meter-key i { block-size: 4px; inline-size: .65rem; border-radius: 2px; }
   .meter-key .key-tick { inline-size: 1px; block-size: .65rem; background: var(--ink); }
   .key-over { background: var(--warn); }
-  .course-group h2 { margin: var(--space-2) 0; font-size: var(--t-base); }
-  .course-group { padding-block-end: var(--space-2); }
-  .group-count { display: inline-block; padding-inline: var(--space-2); border-radius: var(--radius-pill); background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); }
-  .course-group, .term-group { padding: 0 var(--space-3); margin: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--table-head); }
-  .course-group article + article { margin-block-start: var(--space-1); }
-  .term-group { padding-block: var(--space-2); color: var(--ink-2); font-weight: 650; }
   .range { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .range.pending { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
   .spinner { inline-size: 0.85em; block-size: 0.85em; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
   /* Stale rows are inert while the next page loads: their buttons look it too. */
-  :is(.desktop-results, .mobile-results)[aria-busy='true'] :global(.shortlist-toggle button) { opacity: 0.55; cursor: not-allowed; }
   .result-sort { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
   .result-sort select { min-block-size: var(--target-min); min-inline-size: 0; max-inline-size: 8.25rem; padding-inline: var(--space-1); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: inherit; }
-  .desktop-results { --table-group-bg: var(--brand-wash); --table-group-font-size: .8125rem; --table-pad-block: 0.2rem; }
-  .desktop-results :global(table) { table-layout: fixed; overflow-wrap: anywhere; font-size: 0.875rem; }
-  .desktop-results :global(td a:not(:hover, :focus-visible)) { text-decoration: none; }
-  .desktop-results :global(tr.returned td) { background: var(--brand-wash); }
-  .desktop-results :global(tr.returned td:first-child) { box-shadow: inset 3px 0 0 var(--brand); }
-  .title-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); max-width: 100%; }
-  .schedule-preview .more { color: var(--muted); }
-  /* Names and rooms wrap at 、 and spaces, never inside a name or a building. */
-  .schedule-preview, .card-meta, .card-facts { word-break: keep-all; overflow-wrap: break-word; }
-  .teacher { white-space: nowrap; }
-  .title-line { font-weight: 700; display: inline-flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: center; min-width: 0; max-width: 100%; }
-  .title-line .course-title { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-  .code, .term { font-family: var(--font-mono); color: var(--muted); font-weight: 450; font-size: var(--t-sm); }
-  .code span { font-family: var(--font-sans); }
-  .school-name, .unit { display: block; }
-  .unit a { font-weight: 450; }
-  .unit { color: var(--muted); font-size: var(--t-sm); }
-  .code-line, .schedule-preview { display: block; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
-  .schedule-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-block-size: 1lh; overflow: hidden; }
-  .enrollment { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6.5rem); align-items: center; gap: var(--space-2); }
-  .measure { text-align: start; grid-area: 1 / 1; line-height: 1.25; }
-  .measure.muted { font-size: var(--t-sm); }
-  .measure small { display: block; color: var(--ink-2); font-size: var(--t-sm); line-height: 1.25; }
-  .measure .full-word { display: inline-block; margin-inline-start: var(--space-1); padding-inline: 0.3rem; border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-xs); font-weight: 650; }
-  .meter { grid-area: 1 / 2; position: relative; display: inline-flex; height: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--axis) 45%, transparent); }
-  .meter-fill { display: flex; justify-content: end; height: 100%; border-radius: inherit; background: var(--brand); overflow: hidden; }
-  .meter-fill.positive { min-inline-size: min(3px, 100%); }
-  .meter .excess { height: 100%; background: var(--warn); }
   /* A match reads as emphasis, not as a selected or visited state. */
   mark { background: none; color: inherit; font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; text-decoration-color: color-mix(in srgb, var(--brand) 70%, transparent); }
-  .capacity-marker { position: absolute; inset-block: -2px; inline-size: 1px; background: var(--ink); }
-  .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .muted { color: var(--muted); }
-  .mobile-results, .mobile-jump.text-action { display: none; }
+  .mobile-jump.text-action { display: none; }
   .result-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); }
   .demo-note { margin: 0; color: var(--muted); font-size: var(--t-base); }
   .demo-note { margin-block-start: var(--space-1); font-size: var(--t-sm); }
@@ -653,57 +459,74 @@
   .button:hover { text-decoration: underline; }
   .secondary { border-color: var(--control-line); }
   .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
-  @media (min-width: 56.01rem) {
-    .desktop-results { --table-pad-block: .125rem; }
+  /* Results: one list of SectionSummary rows on every viewport. The list owns the column template, so the
+     wide header row and each row's facts share the same tracks (SectionSummary reads --summary-cols). */
+  .results-list {
+    --search-grid: minmax(0, 1.3fr) minmax(0, 3fr) 7.5rem;
+    --search-facts: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, .8fr) minmax(0, 1.1fr);
+    --search-pad: var(--space-2) var(--space-3);
+    container: results / inline-size;
+    border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised);
   }
+  /* Stale results lose their colour, not their contrast: text stays readable while the new page loads. */
+  .results-list[aria-busy='true'] { filter: grayscale(1); transition: filter 120ms ease 150ms; }
+  .results-list[aria-busy='true'] :global(.shortlist-toggle button) { opacity: 0.55; cursor: not-allowed; }
+  .list-head { display: none; }
+  .result { position: relative; min-inline-size: 0; padding: var(--search-pad); overflow-wrap: anywhere; }
+  .result + .result, .course-group + .result, .course-group + .course-group, .result + .course-group, .list-head + .course-group { border-block-start: 1px solid var(--line); }
+  .list-head + .result { border-block-start: 0; }
+  .result:global(.returned) { background: var(--brand-wash); box-shadow: inset 3px 0 0 var(--brand); }
+  .result :global(.section-summary) { --summary-cols: var(--search-facts); }
+  .result :global(.section-summary .title a:not(:hover, :focus-visible)) { text-decoration: none; }
+  .course-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .group-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: 0; padding: var(--space-1) var(--space-3); border-block-end: 1px solid var(--line); background: var(--brand-wash); color: var(--ink); font-size: var(--t-base); line-height: var(--leading-tight); }
+  .course-group:first-of-type .group-heading { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+  .group-count { color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
+  .sort-link { display: inline-flex; align-items: center; gap: 2px; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 650; text-decoration: none; }
+  .sort-link:hover { text-decoration: underline; }
+  .sort-link.active { color: var(--ink); }
+  /* Wide: each section on one row — course | the four facts | 候選 — under a sticky header with the same tracks. */
+  @container results (min-width: 60rem) {
+    .list-head {
+      display: grid; grid-template-columns: var(--search-grid); gap: 0 var(--space-3); align-items: center;
+      position: sticky; top: var(--shell-height); z-index: 4;
+      padding: 0 var(--space-3); border-block-end: 1px solid var(--line); border-start-start-radius: var(--radius-panel); border-start-end-radius: var(--radius-panel);
+      background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650;
+    }
+    .head-facts { display: grid; grid-template-columns: var(--search-facts); gap: 0 var(--space-4); }
+    .head-save { text-align: end; }
+    .result { padding-block: var(--space-2); }
+    .result :global(.section-summary) { grid-template-columns: var(--search-grid); align-items: start; }
+    .result :global(.section-summary .head) { grid-area: 1 / 1; }
+    .result :global(.section-summary .facts) { grid-area: 1 / 2; font-size: var(--t-sm); }
+    .result :global(.section-summary .actions) { grid-area: 1 / 3; }
+    .result :global(.section-summary .title) { font-size: var(--t-base); }
+    /* The header names each column, so the per-row labels are spoken but not shown. */
+    .result :global(.section-summary dt) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+  /* Large text: nothing is pinned, so the header and the key scroll with the list. */
+  :global(html[data-large-text]) .list-head, :global(html[data-large-text]) .result-guide.with-jump { position: static; box-shadow: none; }
   @media (max-width: 56rem) {
-    .desktop-results, .meter-key .desktop-key { display: none; }
-    /* Pinned above the cards, the key has to stay on one line; "本頁" still says the scale is per page. */
-    .with-jump .meter-key .scale-full { display: none; }
-    .with-jump .meter-key .scale-short { display: inline-flex; }
+    /* Above the cards the key stays on one line; "本頁" still says the scale is per page. */
+    .meter-key { flex-wrap: nowrap; min-inline-size: 0; overflow: hidden; }
+    .meter-key .scale-full { display: none; }
+    .meter-key .scale-short { display: inline-flex; }
     .result-top summary { white-space: nowrap; }
-    .result-summary { gap: 0 var(--space-2); }
+    .result-summary { gap: 0 var(--space-2); flex-basis: 100%; }
     .result-guide.with-jump { position: sticky; top: var(--shell-height); z-index: 4; display: flex; align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
     .mobile-jump.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); margin-inline-start: auto; padding-inline: var(--space-1); font-size: var(--t-sm); }
     .mobile-jump[aria-current] { font-weight: 700; }
     .with-jump ~ .result-footer { scroll-margin-block-start: var(--target-min); }
-    .mobile-results { display: grid; gap: var(--space-1); }
     .result-footer.paged { justify-content: center; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
     .result-footer.paged .back-to-top { justify-content: center; flex-basis: 100%; }
     .result-footer :global(.compact details form) { position: static; border: 0; padding-inline: 0; }
-    article { position: relative; min-width: 0; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); font-size: var(--t-base); line-height: 1.35; overflow-wrap: anywhere; }
-    article:global(.returned) { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-wash); }
-    .card-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); }
-    article h2.card-heading { margin: 0; padding-block-start: var(--space-2); font-size: var(--t-md); line-height: var(--leading-tight); }
-    .card-save { position: relative; z-index: 1; }
-    .card-heading a { display: inline; }
-    .card-heading a::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius-card); }
-    .card-heading a:focus-visible { outline: none; }
-    .card-heading a:focus-visible::after { inset: calc(var(--focus-offset) * 2); outline: var(--focus-ring); outline-offset: var(--focus-offset); }
-    article:has(.card-heading a:is(:hover, :focus-visible)) { border-color: var(--brand-ring); }
-    .card-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem var(--space-2); margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-sm); }
-    .card-meta strong { color: var(--ink); }
-    .card-meta .term { flex: none; padding-inline: .25rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); font-weight: 650; }
-    .card-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 42%); column-gap: var(--space-3); align-items: center; min-block-size: var(--target-min); }
-    .card-facts .teachers { color: var(--ink); font-size: var(--t-base); }
-    .card-when { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--ink-2); font-size: var(--t-sm); line-height: 1.45; }
-    .card-when .more { color: var(--muted); }
-    .card-when a { position: relative; z-index: 1; color: var(--muted); }
-    .card-facts .teachers a { position: relative; z-index: 1; display: inline-flex; align-items: center; min-height: var(--target-min); }
-    .card-facts .enrollment { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 4px; gap: .25rem; font-size: var(--t-sm); }
-    .card-facts .meter { grid-area: 2 / 1; height: 4px; margin-inline-start: var(--space-1); }
-    .card-facts .measure { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); text-align: end; white-space: nowrap; }
-    .card-facts .measure small { display: inline; color: var(--muted); }
-    .result-summary { flex-basis: 100%; }
     .result-top > :global(.field) { max-inline-size: min(13.5rem, 67%); }
-
   }
   @media (max-width: 37rem) {
     h1 { font-size: var(--t-2xl); }
     .toolbar { margin-block-start: var(--space-2); }
     .result-top { gap: 0 var(--space-1); }
     .result-top summary { padding-inline: 0; }
-    .active-filters > span:first-child { display: none; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
     .empty-browse .quick-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-content: center; gap: 0 var(--space-1); line-height: var(--leading-tight); }
     .empty-browse .quick-chip :is(.browse-name, .ui-tabular) { grid-column: 1; text-align: start; }

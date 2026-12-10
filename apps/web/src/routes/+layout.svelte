@@ -18,24 +18,30 @@
   let notice = $derived(shortlistUi.notice);
 
   /**
-   * Sticky bars below the header (search key, compare legend, shortlist bar) start at its real height. With
-   * large text the header can wrap to three rows; past a fifth of the screen it scrolls away instead, so
-   * reading space is not taken by navigation.
+   * One chrome rule for every page. Tablets and desktops keep a sticky header, and page-level sticky bars
+   * (search key, compare legend, shortlist bar) start at its real height. Phones let the header scroll away
+   * with the page (`--shell-height: 0`), so at most one bar — the page's own — is ever pinned. When the
+   * header is taller than a fifth of the screen (large text), `data-large-text` tells pages to unpin their
+   * own bars too, so nothing but content stays on screen.
    */
   let header = $state<HTMLElement>();
   onMount(() => {
     if (!header || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
+    const phone = window.matchMedia('(max-width: 39rem)');
     const fit = () => {
       const height = header!.offsetHeight;
       const tall = height > window.innerHeight * 0.2;
-      root.toggleAttribute('data-shell-static', tall);
-      root.style.setProperty('--shell-height', tall ? '0px' : `${height}px`);
+      const scrolls = tall || phone.matches;
+      root.toggleAttribute('data-large-text', tall);
+      root.toggleAttribute('data-shell-static', scrolls);
+      root.style.setProperty('--shell-height', scrolls ? '0px' : `${height}px`);
     };
     const observer = new ResizeObserver(fit);
     observer.observe(header);
     window.addEventListener('resize', fit);
-    return () => { observer.disconnect(); window.removeEventListener('resize', fit); };
+    phone.addEventListener('change', fit);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fit); phone.removeEventListener('change', fit); };
   });
 
   afterNavigate(({ from, to }) => {
@@ -246,7 +252,9 @@
   .footer-group > span { grid-column: 1 / -1; color: var(--ink); font-weight: 650; }
   .footer-inner nav a { display: grid; align-items: center; min-height: var(--target-min); color: var(--ink-2); }
   @media (max-width: 39rem) {
-    :global(html) { --shell-height: calc(var(--space-1) + 2 * var(--target-min) + 1px); }
+    /* Phones: the header scrolls away (also before hydration), so page bars pin at the very top. */
+    :global(html) { --shell-height: 0px; }
+    .site-header { position: static; }
     .account summary .handle { display: none; }
     .account summary .initial { display: grid; }
     /* Signed in, the avatar fits the same row as the signed-out 登入: no caret, no side padding. */

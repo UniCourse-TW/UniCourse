@@ -65,9 +65,10 @@ test('saves sections from search, compares them and returns to the same search',
   const notes = page.getByRole('region', { name: /資料口徑不同的地方/ });
   await expect(notes).toContainText('班次來自不同學期（115-1、114-2）');
   await expect(notes).toContainText(/B（[^）]+） 是較舊學期的班次/);
-  // Same teacher and course: the phone layout says so once instead of repeating it.
+  // Same teacher and course: differences lead, and the identical rows fold into one 「全部相同」 line.
   const offering = page.getByRole('region', { name: /學期的班次|各自學期的班次/ });
-  await expect(offering.getByRole('heading', { name: /教師\s*全部相同/ })).toBeVisible();
+  await expect(offering.getByRole('heading', { name: /^全部相同/ })).toBeVisible();
+  await expect(offering.getByRole('listitem').filter({ hasText: /^教師/ })).toContainText('王示範');
   const history = page.getByRole('region', { name: /這門課的歷年資料/ });
   await expect(history.getByText('累計 113 人次・2/2 期有公布').first()).toBeVisible();
   await expect(page.getByRole('img', { name: /114-2 至 115-1 共 2 期/ }).first()).toBeVisible();

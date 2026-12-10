@@ -113,8 +113,9 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   const history = page.getByRole('table', { name: '課程與學年授課紀錄' });
   await expect(history.getByRole('link', { name: /115 學年.*58 人.*查看最新班次/ })).toBeVisible();
   await expect(page.getByRole('list', { name: '授課班次' }).getByRole('link', { name: '王示範' })).toHaveCount(0);
+  // Filters apply on change on every viewport (no 套用 button with JavaScript).
   await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
-  await page.getByRole('button', { name: '套用' }).click();
+  await expect(page).toHaveURL(/[?&]term=114-2/);
   await expect(page.getByRole('list', { name: '授課班次' }).getByRole('listitem')).toHaveCount(1);
 });
 

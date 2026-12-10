@@ -646,7 +646,7 @@
     .figures { grid-column: 1 / -1; }
   }
   @media (max-width: 39rem) {
-    .list-bar { --external-header-height: calc(2 * var(--target-min) + var(--space-1) + 1px); }
+    .list-bar { --external-header-height: var(--shell-height, 0px); }
   }
   @media (max-width: 40rem) {
     .external { padding: var(--space-3); gap: var(--space-3); }

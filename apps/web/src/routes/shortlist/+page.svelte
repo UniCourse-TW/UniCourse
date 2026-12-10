@@ -6,13 +6,11 @@
   import type { CompareItem } from '@unicourse/api-client';
   import { loginHref } from '$lib/community-paths';
   import { compareTerms } from '$lib/course-history';
-  import { credits, requirement } from '$lib/format';
-  import { instructorHref } from '$lib/overview-paths';
   import SearchReturnLink from '$lib/search-return-link.svelte';
-  import { meetingLines, offeringLabel, percent, sectionCode } from '$lib/shortlist-format';
+  import SectionSummary from '$lib/section-summary.svelte';
+  import { clashTexts, offeringLabel } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { messageOf, shortlistUi } from '$lib/shortlist-ui.svelte';
-  import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { recall, remember, type CachedList } from '$lib/offline-cache';
   import OfflineList from '$lib/offline-list.svelte';
@@ -94,6 +92,12 @@
       const target = (next && document.querySelector<HTMLElement>(`#item-${next} h3 a`)) || document.querySelector<HTMLElement>('.shortlist-page h1');
       target?.focus();
     });
+  }
+
+  /** 「線性代數 班次 02」: how a clash tag names the other section. */
+  function nameOf(id: string) {
+    const other = items.find((item) => item.offering.id === id)?.offering;
+    return other ? `${other.title}${other.classCode ? ` 班次 ${other.classCode}` : ''}` : undefined;
   }
 
   function newer(item: CompareItem) {
@@ -183,8 +187,11 @@
   {:else}
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
-      <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
-        <p class="hint" id="compare-hint">勾選 2–{COMPARE_LIMIT} 班並排比較{#if enhanced && full}<span class="full" id="compare-full">・已選滿，取消一班才能換</span>{:else if picked === null && defaultPicked.length > 1}<span class="preset">・已先勾最新學期前 {defaultPicked.length} 班</span>{/if}</p>
+      <form id="compare-form" class="compare-bar" class:capped={enhanced && full} action="/shortlist/compare" method="GET" onsubmit={compare}>
+        <p class="hint" id="compare-hint">
+          <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}</span>
+          <span class="hint-rest">{#if enhanced && full}・已達上限，取消一班才能換{:else if picked === null && defaultPicked.length > 1}・已先勾最新學期前 {defaultPicked.length} 班{:else}・勾 2–{COMPARE_LIMIT} 班並排比較{/if}</span>
+        </p>
         <button class="button primary" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
           比較所選 <span class="ui-tabular">{chosen.length}</span> 班
         </button>
@@ -195,45 +202,30 @@
           <ul>
             {#each list as item (item.offering.id)}
               {@const offering = item.offering}
-              {@const lines = meetingLines(offering)}
               {@const latest = newer(item)}
               {@const checked = chosen.includes(offering.id)}
               {@const next = neighbour(offering.id)}
+              {@const clashes = clashTexts(data.clashes, offering.id, nameOf)}
               <li class="item" class:picked={checked} id={`item-${offering.id}`}>
-                <div class="item-head">
-                  <label class="pick">
-                    <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked} disabled={enhanced && !checked && full}
-                      aria-describedby={enhanced && !checked && full ? 'compare-full' : undefined}
-                      onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
-                    <span class="sr-only">比較 {offeringLabel(offering)}</span>
-                    {#if enhanced && !checked && full}<span class="full-tag" aria-hidden="true">已滿</span>{/if}
-                  </label>
-                  <div class="title">
-                    <h3><a href={`/courses/${offering.id}`}>{offering.title}</a>
-                      {#if offering.isDemo}<Badge label="示範" tone="demo" />{/if}
-                      {#if !offering.active}<Badge label="已下架" tone="inactive" />{/if}
-                    </h3>
-                    <p class="meta"><strong>{offering.schoolName}</strong><span class="mono">{sectionCode(offering)}</span>{#if offering.department}<span>{offering.department}</span>{/if}</p>
-                    {#if latest}
-                      <p class="newer">這門課在 <span class="mono">{latest}</span> 也有開課：<a href={`/courses/${item.course.latestActiveOfferingId}`}>看最新學期的班次 →</a></p>
-                    {/if}
-                  </div>
-                </div>
-                <dl class="facts">
-                  <div><dt>教師</dt><dd>{#each offering.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(offering.school, name)}>{name}</a>{:else}<span class="missing">未公布</span>{/each}</dd></div>
-                  <div><dt>時間地點</dt><dd>{#if lines.length}{#each lines as line, index (index)}<span class="line">{line}</span>{/each}{:else}<span class="missing">未公布</span>{/if}</dd></div>
-                  <div><dt>學分</dt><dd>{#if offering.credits != null}{credits(offering.credits)}{:else}<span class="missing">未公布</span>{/if}{#if requirement(offering)}<span class="muted">・</span>{requirement(offering)}{/if}</dd></div>
-                  <div><dt>修課／名額</dt><dd class="ui-tabular">
-                    {#if item.seats.enrolled != null && item.seats.capacity != null}{displayValue(item.seats.enrolled)} / {displayValue(item.seats.capacity)} 人{#if item.seats.fillRatio != null}<span class="muted">（{percent(item.seats.fillRatio)}）</span>{/if}
-                    {:else if item.seats.enrolled != null}{displayValue(item.seats.enrolled)} 人<span class="muted">・名額未公布</span>
-                    {:else if item.seats.capacity != null}名額 {displayValue(item.seats.capacity)}<span class="muted">・人數未公布</span>
-                    {:else}<span class="missing">未公布</span>{/if}
-                  </dd></div>
-                </dl>
-                <!-- After the facts in the DOM, so reading and tab order match the phone layout. -->
-                <div class="item-actions">
-                  <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
-                </div>
+                <SectionSummary {offering} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
+                  {#snippet lead()}
+                    <label class="pick">
+                      <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked} disabled={enhanced && !checked && full}
+                        aria-describedby={enhanced && !checked && full ? 'compare-hint' : undefined}
+                        onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
+                      <span class="sr-only">比較 {offeringLabel(offering)}</span>
+                    </label>
+                  {/snippet}
+                  {#snippet actions()}
+                    <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
+                  {/snippet}
+                  {#snippet tags()}
+                    {#each clashes as text (text)}<span class="clash"><span aria-hidden="true">⚠</span> {text}</span>{/each}
+                  {/snippet}
+                  {#snippet extra()}
+                    {#if latest}<p class="newer">這門課在 <span class="mono">{latest}</span> 也有開課：<a href={`/courses/${item.course.latestActiveOfferingId}`}>看最新學期的班次 →</a></p>{/if}
+                  {/snippet}
+                </SectionSummary>
               </li>
             {/each}
           </ul>
@@ -270,34 +262,24 @@
   .compare-form { display: grid; gap: var(--space-4); margin: 0; }
   .compare-bar { position: sticky; inset-block-start: var(--shell-height); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--line); background: var(--bg); }
   .hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
-  .full { color: var(--ink-2); font-weight: 600; }
-  .preset { color: var(--muted); }
+  /* Large text: nothing pinned; the bar stays where it is in the page. */
+  :global(html[data-large-text]) .compare-bar { position: static; box-shadow: none; }
+  .picked-count { color: var(--ink); font-weight: 700; }
+  .hint-rest { color: var(--ink-2); }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-  .item { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3) var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); overflow-wrap: anywhere; }
+  /* Same row on every screen (SectionSummary): tick to compare · what it is · remove, then the four facts. */
+  .item { padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); }
   .item.picked { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand); }
-  /* Same order on every screen: tick to compare · what it is · remove. */
-  .item { grid-template-columns: minmax(0, 1fr) auto; }
-  .item-head { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-2); align-items: start; }
-  .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); cursor: pointer; }
+  .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
-  /* Disabled (four already picked): the box stays visible, with 「已滿」 under it; the bar above says why. */
+  /* At the cap the unticked boxes stay plainly visible (no fading); the bar above says why they are off. */
   .pick input:disabled { cursor: not-allowed; opacity: 1; }
-  .full-tag { color: var(--muted); font-size: var(--t-xs); font-weight: 600; line-height: 1; }
   .pick:has(input:disabled) { cursor: not-allowed; }
-  .title { padding-block-start: var(--space-2); }
-  .title h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; font-size: var(--t-md); line-height: var(--leading-tight); }
-  .title h3 a:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
-  .facts { margin-inline-start: calc(var(--target-min) + var(--space-2)); }
-  .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-sm); }
-  .meta strong { color: var(--ink); font-weight: 650; }
   .mono { font-family: var(--font-mono); }
-  .facts { display: grid; grid-template-columns: minmax(9rem, 1.4fr) minmax(13rem, 2fr) 7.5rem minmax(9rem, 1.2fr); gap: var(--space-1) var(--space-4); margin-block: var(--space-1) 0; font-size: var(--t-base); line-height: 1.45; }
-  .facts dt { color: var(--muted); font-size: var(--t-xs); line-height: 1.6; }
-  .facts .line { display: block; }
-  .facts dd { margin: 0; color: var(--ink); word-break: keep-all; overflow-wrap: break-word; }
-  .missing, .muted { color: var(--muted); }
+  .clash { display: inline-flex; align-items: baseline; gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
+  .clash span { color: var(--warn); }
   /* Inline padding gives a taller tap target without opening up the line spacing. */
   .empty-note a { padding-block: 0.75rem; font-weight: 650; }
   .empty-note { max-inline-size: 32rem; margin: var(--space-3) auto 0 !important; color: var(--muted) !important; font-size: var(--t-sm) !important; }
@@ -307,27 +289,18 @@
   .fallback ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; }
   .fallback a, .after-error a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 600; }
   .after-error { margin: 0; }
-  .newer { margin-block: var(--space-1) 0; color: var(--ink-2); font-size: var(--t-sm); }
-  .item-actions { grid-column: 2; grid-row: 1; padding-block-start: var(--space-1); }
-  .facts { grid-column: 1 / -1; grid-row: 2; }
+  .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  @media (max-width: 56rem) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 40rem) {
     .head h1 { font-size: var(--t-2xl); }
-    .item { padding-inline-end: var(--space-1); }
-    /* The title takes the full width and 移出 goes to the card's bottom corner, after the facts, so it
-       neither narrows long names nor sits between a title and its details. */
-    .item { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-    .item-head { display: contents; }
-    .item-actions { grid-column: 1 / -1; grid-row: auto; justify-self: end; padding-block-start: var(--space-1); }
-    .facts { grid-column: 1 / -1; grid-row: auto; }
-    .facts { margin-inline-start: var(--space-3); }
-    .facts { grid-template-columns: 1fr; gap: var(--space-1); }
-    .facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); }
+    .item { padding-inline-end: var(--space-2); }
     /* On phones the compare action follows the reader at the bottom, so ticks lower down are one tap away. */
     .compare-bar { position: sticky; inset-block: auto max(0px, env(safe-area-inset-bottom)); order: 99; flex-wrap: nowrap; margin-inline: calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); border-block: 1px solid var(--line) 0; box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3); }
     .compare-bar .hint { flex: 1 1 auto; font-size: var(--t-sm); }
+    /* One line on phones: the count, and the reason only when the cap blocks a tick. */
+    .compare-bar .hint-rest { display: none; }
+    .compare-bar.capped .hint-rest { display: inline; }
     .compare-bar .button { flex: none; }
   }
 </style>

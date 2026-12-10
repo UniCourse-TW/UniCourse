@@ -120,7 +120,7 @@ if (failures.length) {
 
 /** Scrolls so the n-th result mentioning `text` is near the top: the "reading position" of the paged state. */
 async function scrollToText(tab, text, n) {
-  const visible = tab.locator(':is(table tbody tr, .mobile-results article):visible').filter({ hasText: text });
+  const visible = tab.locator(':is(table tbody tr, .mobile-results article, article.result):visible').filter({ hasText: text });
   const row = visible.nth(Math.min(n, (await visible.count()) - 1));
   await row.scrollIntoViewIfNeeded();
   await tab.evaluate(() => window.scrollBy(0, -120));

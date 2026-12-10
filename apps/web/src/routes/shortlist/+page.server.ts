@@ -9,12 +9,14 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ fetch, parent }) => {
   const { shortlist } = await parent();
-  if (!shortlist.ids.length) return { items: [], listError: false };
+  if (!shortlist.ids.length) return { items: [], clashes: [], listError: false };
   const result = await catalog(fetch)
     .GET('/api/compare', { params: { query: { ids: shortlist.ids.join(',') } } })
     .catch(() => null);
-  if (!result?.data) return { items: [], listError: true };
-  return { items: result.data.items, listError: false };
+  if (!result?.data) return { items: [], clashes: [], listError: true };
+  // Time clashes are decided by the Rust comparison (same school and term only); the page just shows them.
+  const clashes = result.data.notes.filter((note) => note.kind === 'schedule_overlap');
+  return { items: result.data.items, clashes, listError: false };
 };
 
 type Action = 'add' | 'remove' | 'import' | 'discard';

@@ -9,7 +9,8 @@
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
   import SearchReturnLink from '$lib/search-return-link.svelte';
-  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel, percent } from '$lib/shortlist-format';
+  import SeatFigure from '$lib/seat-figure.svelte';
+  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel } from '$lib/shortlist-format';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
@@ -162,7 +163,35 @@
     if (first === '—') return false;
     return items.every((item) => row.value!(item) === first);
   }
+
+  /**
+   * Differences first: a plain row (no 「同一門課」 meaning) that is identical in every column folds into one
+   * 「全部相同」 line at the end of its group, so the rows that decide lead. Course-wide rows shared by every
+   * column stay as rows (their content is a chart, not a word).
+   */
+  function split(rows: Row[]) {
+    const folded = rows.filter((row) => !row.matchLabel && same(row));
+    return { shown: rows.filter((row) => !folded.includes(row)), folded };
+  }
+
+  /** Phone: the floating letter legend appears only once the candidate list has scrolled away. */
+  let candList = $state<HTMLElement>();
+  let pastCands = $state(false);
+  $effect(() => {
+    if (!candList || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      pastCands = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+    });
+    observer.observe(candList);
+    return () => observer.disconnect();
+  });
 </script>
+
+{#snippet foldedLine(rows: Row[])}
+  <ul class="folded">
+    {#each rows as row (row.key)}<li><span class="folded-label">{row.label}</span> {@render row.cell(items[0])}</li>{/each}
+  </ul>
+{/snippet}
 
 {#snippet missingText(text = '未公布')}<span class="missing">{text}</span>{/snippet}
 
@@ -189,20 +218,8 @@
 {/snippet}
 
 {#snippet seatsCell(item: CompareItem)}
-  {@const seats = item.seats}
-  {#if seats.enrolled != null || seats.capacity != null}
-    <span class="seats ui-tabular">
-      {#if seats.enrolled != null}<span class="num">{displayValue(seats.enrolled)}</span>{:else}<span class="missing">人數未公布</span>{/if}
-      <span class="of">/ {seats.capacity != null ? `${displayValue(seats.capacity)} 人` : '名額未公布'}</span>
-    </span>
-    <!-- Each bar is this section's own fill (enrolled ÷ capacity); without a published capacity there is no bar. -->
-    {#if seats.fillRatio != null}
-      <span class="meter" aria-hidden="true">
-        <span class="fill" class:over={seats.fillRatio > 1} style:width={`${Math.min(100, 100 * seats.fillRatio)}%`}></span>
-      </span>
-    {/if}
-    {#if seats.fillRatio != null}<span class="sub">{seats.fillRatio > 1 ? `超額，名額的 ${percent(seats.fillRatio)}` : `滿額率 ${percent(seats.fillRatio)}`}</span>{/if}
-  {:else}{@render missingText('修課人數與名額都未公布')}{/if}
+  <!-- The same figure as search and the shortlist: 修課 / 名額 人, percent or a status word, and a bar to the quota. -->
+  <SeatFigure enrolled={item.seats.enrolled} capacity={item.seats.capacity} />
 {/snippet}
 
 {#snippet historyCell(item: CompareItem)}
@@ -353,9 +370,10 @@
           </tr>
         </thead>
         {#each groups as group (group.key)}
+          {@const parts = split(group.rows)}
           <tbody>
             <tr class="group"><th scope="colgroup" colspan={items.length + 1}>{group.title}<span class="group-note">{group.note}</span></th></tr>
-            {#each group.rows as row (row.key)}
+            {#each parts.shown as row (row.key)}
               {@const allSame = same(row)}
               {@const pairs = matches(row)}
               <tr class:same={allSame}>
@@ -363,6 +381,12 @@
                 {#each items as item (item.offering.id)}<td>{@render row.cell(item)}</td>{/each}
               </tr>
             {/each}
+            {#if parts.folded.length}
+              <tr class="same-line">
+                <th scope="row">全部相同<span class="row-hint">{parts.folded.length} 項，各班一樣</span></th>
+                <td colspan={items.length}>{@render foldedLine(parts.folded)}</td>
+              </tr>
+            {/if}
           </tbody>
         {/each}
       </table>
@@ -372,16 +396,20 @@
       <nav class="p-jump" aria-label="跳到比較項目">
         {#each groups as group (group.key)}<a href={`#p-${group.key}`}>{group.key === 'offering' ? '班次' : group.key === 'course' ? '歷年' : '評價'}</a>{/each}
       </nav>
-      <div class="legend" aria-hidden="true">
-        {#each items as item, index (item.offering.id)}<span title={offeringLabel(item.offering)}><span class="letter tiny">{letters[index]}</span><span class="legend-name">{legend[index]}</span></span>{/each}
-      </div>
-      <ol class="cands" aria-label="比較的班次">
+      <!-- Floats only after the candidate list below has scrolled away (never both at once); needs JavaScript. -->
+      {#if pastCands}
+        <div class="legend floating" aria-hidden="true">
+          {#each items as item, index (item.offering.id)}<span title={offeringLabel(item.offering)}><span class="letter tiny">{letters[index]}</span><span class="legend-name">{legend[index]}</span></span>{/each}
+        </div>
+      {/if}
+      <ol class="cands" aria-label="比較的班次" bind:this={candList}>
         {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index)}</li>{/each}
       </ol>
       {#each groups as group (group.key)}
+        {@const parts = split(group.rows)}
         <section class="p-group" aria-labelledby={`p-${group.key}`}>
           <h2 id={`p-${group.key}`}>{group.title}<span class="group-note">{group.note}</span></h2>
-          {#each group.rows as row (row.key)}
+          {#each parts.shown as row (row.key)}
             {@const allSame = same(row)}
             {@const pairs = matches(row)}
             <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
@@ -397,6 +425,12 @@
               {/if}
             </div>
           {/each}
+          {#if parts.folded.length}
+            <div class="p-row p-same">
+              <h3>全部相同<span class="row-hint">{parts.folded.length} 項，各班一樣</span></h3>
+              {@render foldedLine(parts.folded)}
+            </div>
+          {/if}
         </section>
       {/each}
     </div>
@@ -457,11 +491,13 @@
   .sub-link { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
   .sub + .sub-link, .missing + .sub-link { display: flex; }
   .lines { margin: 0; padding: 0; list-style: none; }
-  .seats { display: block; }
-  .seats .of { color: var(--ink-2); font-size: var(--t-sm); }
-  .meter { position: relative; display: block; block-size: 6px; max-inline-size: 12rem; margin-block: var(--space-1); border-radius: var(--radius-pill); background: var(--line); }
-  .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--brand); }
-  .meter .fill.over { background: var(--warn); }
+  .folded { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--ink); font-size: var(--t-base); }
+  .folded li { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); }
+  .folded :global(ul.lines) { display: inline; }
+  .folded :global(ul.lines li) { display: inline; }
+  .folded :global(ul.lines li + li)::before { content: '；'; }
+  .folded-label { color: var(--muted); font-size: var(--t-sm); font-weight: 650; }
+  .grid tr.same-line th, .grid tr.same-line td { background: var(--panel); }
   .series-data { margin-block-start: var(--space-1); font-size: var(--t-sm); }
   .series-data summary { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; cursor: pointer; }
   .series-data ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--ink-2); }
@@ -521,12 +557,11 @@
     .p-cell { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
     .p-cell.only { display: block; }
     .p-cell dd { margin: 0; min-width: 0; }
-    .meter { max-inline-size: 100%; }
     .phone { container-type: inline-size; }
     .p-jump { display: flex; gap: var(--space-2); margin-block-end: calc(-1 * var(--space-2)); }
     .p-jump a { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel-raised); font-size: var(--t-sm); font-weight: 650; text-decoration: none; }
     .p-group h2, .p-row { scroll-margin-block-start: calc(var(--shell-height) + 5rem); }
-    .legend { position: sticky; inset-block-start: var(--shell-height); z-index: 3; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); margin-block-end: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: var(--t-sm); font-weight: 600; }
+    .legend { position: fixed; inset-block-start: var(--shell-height, 0px); inset-inline: var(--space-4); z-index: 6; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); margin-block-end: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: var(--t-sm); font-weight: 600; }
     .legend > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; }
     .legend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
@@ -546,7 +581,8 @@
     .legend { grid-template-columns: 1fr; }
     .cands .cand-box { grid-template-columns: auto minmax(0, 1fr); }
     .cands .cand-box .cand-actions { grid-column: 2; }
-    /* Four full-width rows would cover too much of the screen while scrolling. */
-    .legend { position: static; }
+    /* Four full-width rows would cover too much of the screen: no floating legend at large text. */
+    .legend.floating { display: none; }
   }
+  :global(html[data-large-text]) .legend.floating { display: none; }
 </style>

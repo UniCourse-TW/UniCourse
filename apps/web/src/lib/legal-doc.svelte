@@ -337,6 +337,6 @@
     .prose :global(section + section .h2-row) { margin-block-start: var(--space-5); }
   }
   @media (max-width: 39rem) {
-    .doc-toc { inset-block-start: calc(2 * var(--target-min) + var(--space-1) + 1px); }
+    .doc-toc { inset-block-start: var(--shell-height, 0px); }
   }
 </style>

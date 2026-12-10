@@ -257,7 +257,7 @@
 
 <style>
   .school-page h1 { font-size: var(--t-2xl); font-weight: 650; }
-  .school-page { gap: var(--space-3); --section-jump-top: calc(3.75rem + 1px); }
+  .school-page { gap: var(--space-3); --section-jump-top: var(--shell-height, calc(3.75rem + 1px)); }
   .school-page .browse-crumbs + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
   .unit-section { --bar-cell-track-size: 8rem; }
   .school-page :global(#term-history) { margin-block-start: var(--space-5); }
@@ -356,5 +356,5 @@
   @media (max-width: 23rem) {
     .term-lookup > :global(.field) { flex-basis: 100%; }
   }
-  @media (max-width: 39rem) { .school-page { --section-jump-top: calc(2 * var(--target-min) + var(--space-1) + 1px); } }
+  @media (max-width: 39rem) { .school-page { --section-jump-top: var(--shell-height, 0px); } }
 </style>

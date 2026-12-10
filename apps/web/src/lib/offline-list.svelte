@@ -2,6 +2,8 @@
   import { compareTerms } from './course-history';
   import { savedAtLabel, searchKnown, type CachedList, type CachedOffering } from './offline-cache';
   import { offeringLabel } from './shortlist-format';
+  import type { ComponentProps } from 'svelte';
+  import SectionSummary from './section-summary.svelte';
   import ShortlistToggle from './shortlist-toggle.svelte';
 
   interface Props {
@@ -40,6 +42,13 @@
     const rest = chosen.filter((value) => value !== id);
     picked = on ? [...rest, id].slice(0, LIMIT) : rest;
   }
+  /** A kept summary in the shape of a section row; credits, 必選修 and seats are not kept, so they stay out. */
+  function asOffering(item: CachedOffering): ComponentProps<typeof SectionSummary>['offering'] {
+    return {
+      id: item.id, title: item.title, school: '', schoolName: item.schoolName, term: item.term, classCode: item.classCode, courseCode: item.courseCode,
+      instructors: item.instructors, credits: null, requirement: null, requirementText: null, schedule: null, scheduleText: item.schedule.join('\n'), isDemo: false
+    };
+  }
   const label = (item: CachedOffering) => offeringLabel({ title: item.title, schoolName: item.schoolName, term: item.term, classCode: item.classCode });
 </script>
 
@@ -58,27 +67,29 @@
   {/if}
 
 
+  {#if comparable}<p class="count" id={`${uid}-cap`}>已勾 <span class="ui-tabular">{chosen.length}</span>／{LIMIT} 班並排；最多 {LIMIT} 班，取消一班才能換</p>{/if}
   {#each groups as [term, rows] (term)}
     {#if term}<h3 class="term"><span class="mono">{term}</span> 學期</h3>{/if}
     <ul>
       {#each rows as item (item.id)}
+        {@const capped = !chosen.includes(item.id) && chosen.length >= LIMIT}
         <li>
-          {#if comparable}
-            <label class="pick"><input type="checkbox" checked={chosen.includes(item.id)} disabled={!chosen.includes(item.id) && chosen.length >= LIMIT}
-              onchange={(event) => pick(item.id, event.currentTarget.checked)} /><span class="sr-only">並排看 {label(item)}</span>
-              {#if !chosen.includes(item.id) && chosen.length >= LIMIT}<span class="full-tag" aria-hidden="true">已滿</span>{/if}</label>
-          {/if}
-          <div class="body">
-            <p class="name"><strong>{item.title}</strong><span class="meta">{item.schoolName}・<span class="mono">{item.term}</span>{#if item.classCode}・班次 <span class="mono">{item.classCode}</span>{/if}</span></p>
-            <p class="facts">
-              <span>{item.instructors.length ? item.instructors.join('、') : '教師未公布'}</span>
-              {#each item.schedule as line, index (index)}<span>{line}</span>{:else}<span>時間未公布</span>{/each}
-            </p>
-          </div>
-          <div class="acts">
-            {#if action}<ShortlistToggle id={item.id} label={label(item)} size="compact" removeOnly={action === 'remove'} />{/if}
-            {#if item.sourceUrl}<a class="source" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">校方課程頁<span aria-hidden="true"> ↗</span><span class="sr-only">：{label(item)}（外部網站）</span></a>{/if}
-          </div>
+          <!-- The same row as the live lists, minus what only the catalog can say (course page, credits, seats). -->
+          <SectionSummary offering={asOffering(item)} href={null} seats={false} showCredits={false} linkTeachers={false} heading={comparable || level === 3 ? 'h4' : 'h3'} hideTerm={comparable}>
+            {#snippet lead()}
+              {#if comparable}
+                <label class="pick"><input type="checkbox" checked={chosen.includes(item.id)} disabled={capped}
+                  aria-describedby={capped ? `${uid}-cap` : undefined}
+                  onchange={(event) => pick(item.id, event.currentTarget.checked)} /><span class="sr-only">並排看 {label(item)}</span></label>
+              {/if}
+            {/snippet}
+            {#snippet actions()}
+              <div class="acts">
+                {#if action}<ShortlistToggle id={item.id} label={label(item)} size="compact" removeOnly={action === 'remove'} />{/if}
+                {#if item.sourceUrl}<a class="source" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">校方課程頁<span aria-hidden="true"> ↗</span><span class="sr-only">：{label(item)}（外部網站）</span></a>{/if}
+              </div>
+            {/snippet}
+          </SectionSummary>
         </li>
       {/each}
     </ul>
@@ -129,7 +140,6 @@
   .side-title { margin: 0; font-size: var(--t-base); }
   .side:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .letter { display: inline-grid; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; margin-inline-end: var(--space-1); border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); font-weight: 750; vertical-align: middle; }
-  .full-tag { color: var(--muted); font-size: var(--t-xs); font-weight: 600; line-height: 1; }
   .side-stack { display: none; }
   .side-legend { display: grid; gap: var(--space-1); margin: var(--space-2) 0; padding: 0; list-style: none; font-size: var(--t-sm); font-weight: 650; }
   .sub-inline { margin-inline-start: var(--space-1); color: var(--ink-2); font-weight: 450; }
@@ -148,14 +158,11 @@
   .sub { color: var(--ink-2); font-weight: 500; }
   .term { margin: var(--space-3) 0 0; font-size: var(--t-base); }
   ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-  li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: center; padding-block: var(--space-2); border-block-start: 1px solid var(--line); }
-  li:has(.pick) { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); }
+  li { padding-block: var(--space-2); border-block-start: 1px solid var(--line); }
+  /* Credits are not in the kept copy: leave the fact out rather than call it 「未公布」. */
+  .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }
   .pick input { inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--brand); }
-  .name, .facts { margin: 0; }
-  .name { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: baseline; }
-  .meta { color: var(--ink-2); font-size: var(--t-sm); }
-  .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); color: var(--ink-2); font-size: var(--t-sm); }
+  .pick input:disabled { opacity: 1; }
   .mono { font-family: var(--font-mono); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--space-1) var(--space-2); }
   .source { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
@@ -164,9 +171,5 @@
   @media (max-width: 40rem) {
     .side { display: none; }
     .side-stack { display: block; }
-    li, li:has(.pick) { grid-template-columns: auto minmax(0, 1fr); }
-    li:not(:has(.pick)) { grid-template-columns: 1fr; }
-    .acts { grid-column: 1 / -1; justify-content: start; }
-    li:has(.pick) .acts { grid-column: 2; }
   }
 </style>

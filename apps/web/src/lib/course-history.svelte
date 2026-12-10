@@ -101,8 +101,8 @@
   let hiddenRows = $derived(rows.slice(initialRows).filter((row) => !row.current).length);
   /** Index of the first folded row: the「⋯ 展開其餘 N 期」 row sits there, at the gap it fills. */
   let firstHidden = $derived(rows.findIndex((row, index) => index >= initialRows && !row.current));
-  /** Phones fold sooner (three terms), so the page reaches the reviews and discussions quicker. */
-  const phoneRows = 3;
+  /** Phones fold at the same row as desktops, so both list the same terms before 「展開」. */
+  let phoneRows = $derived(initialRows);
   let phoneHidden = $derived(rows.slice(phoneRows).filter((row) => !row.current).length);
   let phoneFirst = $derived(rows.findIndex((row, index) => index >= phoneRows && !row.current));
   /** 上／下 (and 暑) under each column instead of bare semester digits. */
@@ -546,9 +546,9 @@
     .phone-n { display: inline; }
     .collapsible:not(:has(.expand:checked)) tr.phone-extra { display: none; }
     .collapsible:has(.expand:checked) .gap-row.phone { display: none; }
-    /* The row is the link to the term's sections; the teacher names are text on phones. */
-    .name-links, .names .others { display: none; }
-    .name-text, .names .others-text { display: inline; }
+    /* The row is the link to the term's sections; teacher names stay links (as on desktops), above the
+       row link, with a taller invisible target. */
+    .names :is(.name-links a, .others) { position: relative; z-index: 1; padding-block: 0.625rem; }
     tbody tr { position: relative; }
     .sections .more::after { content: ''; position: absolute; inset: 0; }
     tbody tr:has(.more:hover) { background: var(--hover-row); }
