@@ -12,7 +12,7 @@
      this. Sites without an explicit allowance (e.g. OPT 歐趴糖, NCKU HUB, NTU Rating) get outbound links
      only, built from their public URL patterns, no content copied.
 2. **Storyboards**: one per page, grounded in the observe.tw family (tag.analysis.tw, youtube.observe.tw,
-   site/traffic.observe.tw for dense data tables and filters; puma-academic.observe.tw for visual data) and
+   site.observe.tw for dense data tables and filters; puma-academic.observe.tw for visual data) and
    in the historical UniCourse features. Output: `docs/ui-climb/storyboards/*.md`.
 3. **Design system pass**: tokens, type scale, layout primitives, table/filter/chart components shared by
    every page, matching the observe.tw family.
