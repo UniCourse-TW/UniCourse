@@ -15,10 +15,11 @@ export function parseFilters(html: string) {
     const code = $(option).attr('value')?.trim();
     if (!code) throw new Error('TNUA: missing department code');
     const label = $(option).text().trim();
-    const name = label.startsWith(`${code}-`) ? label.slice(code.length + 1).trim() : label;
-    if (!name) throw new Error(`TNUA: missing department name for ${code}`);
-    return { code, name };
-  }).get();
+    const name = label === code ? '' : label.startsWith(`${code}-`) ? label.slice(code.length + 1).trim() : label;
+    // The site sometimes lists a new unit before naming it (e.g. `CAA06-`); still query it, with the name unset like
+    // the hidden units in crawler.ts, rather than failing the whole school.
+    return name ? { code, name } : { code };
+  }).get() as { code: string; name?: string }[];
   if (!terms.size || !departments.length) throw new Error('TNUA: missing advanced search filters');
   return { terms, departments };
 }

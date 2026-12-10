@@ -51,16 +51,22 @@ services:
       traefik.http.services.unicourse.loadbalancer.server.port: '3000'
 
   # One-shot jobs, run by the systemd timer (deploy/systemd/unicourse-refresh.service):
-  #   docker compose run --rm crawl && docker compose run --rm ingest
+  #   docker compose run --rm crawl; docker compose run --rm ingest
+  # Job images are local-only: never pull (Docker Hub has no such repository, and a squatter could publish one),
+  # and the units restore a pruned image from its saved archive first (deploy/ensure-images.sh). The crawlers change
+  # independently of the API, so the crawl image has its own tag; ingest always uses the API's tag so imports run the
+  # same schema and code as the serving API.
   crawl:
-    image: unicourse-crawl:${UNICOURSE_TAG:-latest}
+    image: unicourse-crawl:${UNICOURSE_CRAWL_TAG:-${UNICOURSE_TAG:-latest}}
     build: { context: .., dockerfile: deploy/Dockerfile.crawl }
+    pull_policy: never
     profiles: [jobs]
     volumes:
       - /srv/unicourse/snapshots:/snapshots
 
   ingest:
     image: unicourse-api:${UNICOURSE_TAG:-latest}
+    pull_policy: never
     # Batch CLI shares the API image but has no HTTP server; use its exit status.
     healthcheck: { disable: true }
     profiles: [jobs]
@@ -74,14 +80,17 @@ services:
   # National 大學校院 / 技職校院課程資源網 for every school without its own crawler; weekly
   # (deploy/systemd/unicourse-refresh-tvc.timer), ~1 hour per term at two sessions.
   crawl-tvc:
-    image: unicourse-crawl:${UNICOURSE_TAG:-latest}
+    image: unicourse-crawl:${UNICOURSE_CRAWL_TAG:-${UNICOURSE_TAG:-latest}}
+    pull_policy: never
     profiles: [jobs]
     volumes:
       - /srv/unicourse/snapshots:/snapshots
-    command: ['pnpm', '--silent', '--filter', '@unicourse/crawler-tvc', 'crawl', '--', '--out-dir', '/snapshots/tvc', '--report', '/snapshots/tvc-report.json']
+    # The report stays out of /snapshots and /snapshots/tvc: ingest imports every *.json directly in those directories.
+    command: ['pnpm', '--silent', '--filter', '@unicourse/crawler-tvc', 'crawl', '--', '--out-dir', '/snapshots/tvc', '--report', '/snapshots/reports/tvc-report.json']
 
   ingest-tvc:
     image: unicourse-api:${UNICOURSE_TAG:-latest}
+    pull_policy: never
     # Same batch-only entrypoint as ingest; never inherit the API HTTP probe.
     healthcheck: { disable: true }
     profiles: [jobs]
