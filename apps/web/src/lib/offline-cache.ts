@@ -48,16 +48,51 @@ export function summarize(offering: Source): CachedOffering {
 const KNOWN = 'known';
 const MAX_KNOWN = 300;
 
+/** Per-URL search copies kept besides 'search:last' (oldest dropped first), so storage stays bounded. */
+const MAX_SEARCHES = 8;
+const SEARCH_INDEX = PREFIX + 'search-index';
+
+function searchKeys(): string[] {
+  try {
+    const keys = JSON.parse(localStorage.getItem(SEARCH_INDEX) ?? '[]');
+    return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Drops per-URL search copies beyond `keep` (newest first), including ones written before the index existed. */
+function pruneSearches(current: string | null, keep: number) {
+  const indexed = searchKeys().filter((key) => key !== current);
+  const listed = Object.keys(localStorage).filter((key) => key.startsWith(PREFIX + 'search:') && key !== PREFIX + 'search:last')
+    .map((key) => key.slice(PREFIX.length)).filter((key) => key !== current && !indexed.includes(key));
+  const order = current ? [current, ...indexed, ...listed] : [...indexed, ...listed];
+  for (const key of order.slice(keep)) localStorage.removeItem(PREFIX + key);
+  localStorage.setItem(SEARCH_INDEX, JSON.stringify(order.slice(0, keep)));
+}
+
+function store(key: string, value: string) {
+  try {
+    localStorage.setItem(PREFIX + key, value);
+  } catch {
+    // Quota reached: free the per-URL search copies (the shortlist copy matters more), then retry once.
+    pruneSearches(null, 0);
+    localStorage.setItem(PREFIX + key, value);
+  }
+}
+
 export function remember(key: string, label: string, offerings: Source[]) {
   try {
     const savedAt = new Date().toISOString();
     const items = offerings.slice(0, MAX_ITEMS).map(summarize);
-    localStorage.setItem(PREFIX + key, JSON.stringify({ savedAt, label, items } satisfies CachedList));
+    const perUrl = key.startsWith('search:') && key !== 'search:last';
+    if (perUrl) pruneSearches(key, MAX_SEARCHES);
+    store(key, JSON.stringify({ savedAt, label, items } satisfies CachedList));
     // Every section seen recently, newest first, so an outage can still search what this browser has read.
     const previous = recall(KNOWN)?.items ?? [];
     const fresh = new Set(items.map((item) => item.id));
     const merged = [...items, ...previous.filter((item) => !fresh.has(item.id))].slice(0, MAX_KNOWN);
-    localStorage.setItem(PREFIX + KNOWN, JSON.stringify({ savedAt, label: '', items: merged } satisfies CachedList));
+    store(KNOWN, JSON.stringify({ savedAt, label: '', items: merged } satisfies CachedList));
   } catch {
     // Storage full or blocked: the cache is a convenience only.
   }

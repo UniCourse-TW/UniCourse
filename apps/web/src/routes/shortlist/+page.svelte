@@ -160,6 +160,8 @@
               await invalidate('app:shortlist');
             } else if (result.type === 'failure') {
               shortlistUi.notify({ text: messageOf(result), tone: 'error' });
+              // A partial import (account full) still added sections and shrank the browser list: reload both.
+              await invalidate('app:shortlist');
             }
             await update({ reset: false });
           };

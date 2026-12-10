@@ -45,8 +45,10 @@
     return meetingLines(item.offering).join('；') || '—';
   }
 
+  /** Both numbers unpublished is 「no data」 ('—'), which never counts as the same value as another column. */
   function seatsValue(item: CompareItem) {
-    return `${item.seats.enrolled ?? '—'}/${item.seats.capacity ?? '—'}`;
+    const { enrolled, capacity } = item.seats;
+    return enrolled == null && capacity == null ? '—' : `${enrolled ?? '—'}/${capacity ?? '—'}`;
   }
 
   type Point = CompareItem['course']['series'][number];

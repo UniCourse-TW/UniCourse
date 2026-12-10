@@ -52,3 +52,19 @@ test('shortlist outage rows agree with the side-by-side table', async ({ page, c
   await expectRoomsKept(kept.locator('ul > li'));
   await expect(kept).not.toContainText('第 3、1、2 節');
 });
+
+test('per-search copies stay bounded, and the shortlist copy can still be written', async ({ page }) => {
+  // Twelve different result URLs: only the newest eight per-URL copies (plus search:last) are kept.
+  const urls = ['線性', '代數'].flatMap((q) => ['', 'title', 'term'].flatMap((group) => ['all', '115-1'].map((term) =>
+    `/?q=${encodeURIComponent(q)}&term=${term}${group ? `&group=${group}` : ''}`)));
+  for (const url of urls) {
+    await page.goto(url);
+    await expect(page.locator('article.result').first()).toBeVisible();
+    await page.waitForFunction((key) => localStorage.getItem(key) !== null, `uc:offline:search:${new URL(url, 'http://x').search}`);
+  }
+  const keys = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('uc:offline:search:')));
+  expect(keys).toContain('uc:offline:search:last');
+  expect(keys.filter((key) => key !== 'uc:offline:search:last')).toHaveLength(8);
+  // The newest search is among the kept copies.
+  expect(keys).toContain(`uc:offline:search:${new URL(urls.at(-1)!, 'http://x').search}`);
+});

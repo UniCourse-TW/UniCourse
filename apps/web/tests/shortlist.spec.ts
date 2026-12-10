@@ -167,6 +167,20 @@ test('sections of two schools with no published teacher are not 「相同」', a
   await expect(teacher.getByText('全部相同')).toHaveCount(0);
 });
 
+test('two sections with no published seats are not folded into 「全部相同」', async ({ page }) => {
+  // 資料結構 DEMO101 at NTNU and NYCU: neither publishes 修課人數 or 名額.
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { q: '資料結構', term: '115-1' } });
+  const courses = ((await response.json()) as { courses: { id: string; enrolled: number | null; capacity: number | null }[] }).courses;
+  const bare = courses.filter((course) => course.enrolled == null && !course.capacity);
+  expect(bare.length).toBeGreaterThanOrEqual(2);
+  await page.goto(`/shortlist/compare?ids=${bare.slice(0, 2).map((course) => course.id).join('.')}`);
+  const seats = page.locator('#p-seats');
+  await expect(seats).toBeVisible();
+  await expect(seats.getByText(/相同/)).toHaveCount(0);
+  // Each column keeps its own cell (no shared 「A B」 cell for missing data).
+  await expect(seats.locator('.p-cell')).toHaveCount(2);
+});
+
 test('an instructor opened from a course leads back to that section', async ({ page }) => {
   const { current } = await linearIds(page);
   await page.goto(`/courses/${current}`);
