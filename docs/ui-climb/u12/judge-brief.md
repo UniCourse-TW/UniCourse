@@ -1,7 +1,8 @@
 # UniCourse course-finding flow — independent UX review brief
 
 You are an independent UX/UI reviewer. Score what you see; do not edit code, commit, push, comment on
-GitHub, or watch pull requests. Write only the one JSON file named below.
+GitHub, or watch pull requests. Write only the one JSON file named below. Judge independently: do not
+open `docs/ui-climb/scores/` or any other reviewer's output.
 
 ## Product and fixed task
 

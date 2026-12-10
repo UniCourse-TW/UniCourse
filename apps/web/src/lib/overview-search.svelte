@@ -302,6 +302,7 @@
 {#snippet enrollment(course: Offering, mobile = false)}
   {@const enrolled = course.enrolled}
   {@const capacity = reportedCapacity(course)}
+  {@const full = enrolled != null && capacity != null && capacity > 0 && enrolled >= capacity}
   <span class="enrollment ui-tabular">
     {#if enrolled != null || capacity != null}
       <span class="meter" aria-hidden="true">
@@ -315,17 +316,16 @@
         {#if capacity != null}<span class="capacity-marker" style:left={`${100 * capacity / enrollmentMax}%`}></span>{/if}
       </span>
     {/if}
+    <!-- Same order everywhere: 修課 first, 名額 second; 「未公布」 in place of a missing number. -->
     {#if mobile}
       <span class="measure">
         <span><small>修課</small> {enrolled != null ? displayValue(enrolled) : '未公布'}</span>
-        <span><small>名額</small> {capacity != null ? displayValue(capacity) : '未公布'}</span>
+        <span><small>名額</small> {capacity != null ? displayValue(capacity) : '未公布'}{#if full}<small class="full-word">額滿</small>{/if}</span>
       </span>
-    {:else if enrolled != null && capacity != null}
-      <span class="measure" title={enrolled > capacity ? '修課人數超過校方公布名額；兩欄可能採不同口徑' : undefined}>
-        <span class="sr-only">修課人數／名額：</span><span>{displayValue(enrolled)} / {displayValue(capacity)}</span>
+    {:else if enrolled != null || capacity != null}
+      <span class="measure" title={enrolled != null && capacity != null && enrolled > capacity ? '修課人數超過校方公布名額；兩欄可能採不同口徑' : undefined}>
+        <span class="sr-only">修課人數／名額：</span><span>{enrolled != null ? displayValue(enrolled) : '未公布'} / {capacity != null ? displayValue(capacity) : '未公布'}</span>{#if full}<small class="full-word">額滿</small>{/if}
       </span>
-    {:else if enrolled != null}<span class="measure">{displayValue(enrolled)} 人<small>名額未公布</small></span>
-    {:else if capacity != null}<span class="measure">名額 {displayValue(capacity)}<small>人數未公布</small></span>
     {:else}<span class="measure muted" title="修課人數／名額未公布"><span aria-hidden="true">—</span><span class="sr-only">修課人數／名額未公布</span></span>{/if}
   </span>
 {/snippet}
@@ -361,11 +361,11 @@
   {#if !result}
     <div id="search-problem">
     <ErrorState level={2} title={invalid ? '關鍵字太長或含有換行' : '暫時無法取得搜尋結果'}
-      description={invalid ? `關鍵字最多 100 字、不可包含換行；目前是 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '，含換行' : ''}。學校與學期條件會保留。` : '目前無法連線到課程資料庫，搜尋條件已保留。' + (saved ? `候選清單裡的 ${saved} 班仍在，但班次細節可能暫時無法顯示。` : '')}
+      description={invalid ? `請依搜尋框下的說明修改；學校與學期條件會保留。` : '目前無法連線到課程資料庫，搜尋條件已保留。' + (saved ? `候選清單裡的 ${saved} 班仍在，但班次細節可能暫時無法顯示。` : '')}
       action={invalid ? fixQuery : unavailable} />
     {#if offline?.items.length}
       <OfflineList list={offline} title={offline.label === filters.query ? '上次在這個瀏覽器查到的班次' : `上次搜尋「${offline.label}」查到的班次`}
-        note="資料庫恢復前，可以在看過的班次裡找、加入候選，或開校方課程頁確認；人數與歷年要等恢復。" action="add" searchable={filters.query} />
+        note="資料庫恢復前，可以在看過的班次裡找、加入候選，或開校方課程頁確認；本站課程頁、人數與歷年要等恢復。" action="add" searchable={filters.query} />
     {/if}
     </div>
   {:else if !result.total}
@@ -410,7 +410,7 @@
   {:else}
     <div class="result-top">
       <div class="result-summary">
-        <p class="ui-tabular range" role="status">{pending ? '正在搜尋…灰色的是上一批結果' : `${range}共 ${displayValue(result.total)} 班次`}</p>
+        <p class="ui-tabular range" class:pending role="status">{#if pending}<span class="spinner" aria-hidden="true"></span>正在搜尋…灰色的是上一批結果{:else}{range}共 {displayValue(result.total)} 班次{/if}</p>
         {#if totalPages > 1}
           <Pagination {url} page={search.page} {totalPages} label="班次分頁（結果前）" compact showPageWords />
         {/if}
@@ -591,6 +591,12 @@
   .course-group article + article { margin-block-start: var(--space-1); }
   .term-group { padding-block: var(--space-2); color: var(--ink-2); font-weight: 650; }
   .range { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
+  .range.pending { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
+  .spinner { inline-size: 0.85em; block-size: 0.85em; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+  /* Stale rows are inert while the next page loads: their buttons look it too. */
+  :is(.desktop-results, .mobile-results)[aria-busy='true'] :global(.shortlist-toggle button) { opacity: 0.55; cursor: not-allowed; }
   .result-sort { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
   .result-sort select { min-block-size: var(--target-min); min-inline-size: 0; max-inline-size: 8.25rem; padding-inline: var(--space-1); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: inherit; }
   .desktop-results { --table-group-bg: var(--brand-wash); --table-group-font-size: .8125rem; --table-pad-block: 0.2rem; }
@@ -616,6 +622,7 @@
   .measure { text-align: start; grid-area: 1 / 1; line-height: 1.25; }
   .measure.muted { font-size: var(--t-sm); }
   .measure small { display: block; color: var(--ink-2); font-size: var(--t-sm); line-height: 1.25; }
+  .measure .full-word { display: inline-block; margin-inline-start: var(--space-1); padding-inline: 0.3rem; border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-xs); font-weight: 650; }
   .meter { grid-area: 1 / 2; position: relative; display: inline-flex; height: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--axis) 45%, transparent); }
   .meter-fill { display: flex; justify-content: end; height: 100%; border-radius: inherit; background: var(--brand); overflow: hidden; }
   .meter-fill.positive { min-inline-size: min(3px, 100%); }

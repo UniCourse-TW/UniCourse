@@ -107,7 +107,7 @@
       </form>
       {#if data.user}
         <details class="account" bind:open={accountOpen}>
-          <summary aria-label="帳號選單"><span class="initial" aria-hidden="true">{initial(data.user.displayName || data.user.username)}</span><span class="handle">@{data.user.username}</span><span aria-hidden="true">▾</span></summary>
+          <summary aria-label="帳號選單"><span class="initial" aria-hidden="true">{initial(data.user.displayName || data.user.username)}</span><span class="handle">@{data.user.username}</span><span class="caret" aria-hidden="true">▾</span></summary>
           <div class="account-links">
             <p class="menu-who">@{data.user.username}</p>
             <a href={profileHref(data.user.username)}>個人頁面</a>
@@ -181,7 +181,9 @@
   .set-light { display: none; }
   /* Icons grow with the root text size (150 % text), like the labels next to them. */
   .icon-action svg { inline-size: 1.2rem; block-size: 1.2rem; }
-  .nav-search[aria-current], .nav-shortlist[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
+  .nav-shortlist[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
+  /* On the search page itself the shortcut only marks the place; it must not compete with 「搜尋」. */
+  .nav-search[aria-current] { color: var(--brand-ink); box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
   .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
   /* The word stays on phones too: a bare bookmark icon is not obviously「候選清單」. */
   .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
@@ -218,7 +220,7 @@
   .account { position: relative; }
   .account summary { display: flex; gap: var(--space-1); padding-inline: var(--space-2); list-style: none; font-weight: 650; }
   .account summary::-webkit-details-marker { display: none; }
-  .account summary .handle { max-width: clamp(5rem, 12vw, 9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account summary .handle { max-width: clamp(5rem, 14vw, 12rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Phones show an initial instead of a clipped @handle; the menu still names the account. */
   .account summary .initial { display: none; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); }
   .account-links { position: absolute; inset-inline-end: 0; margin-top: var(--space-1); min-width: 9rem; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); box-shadow: 0 5px 16px rgb(0 0 0 / 0.12); }
@@ -247,6 +249,9 @@
     :global(html) { --shell-height: calc(var(--space-1) + 2 * var(--target-min) + 1px); }
     .account summary .handle { display: none; }
     .account summary .initial { display: grid; }
+    /* Signed in, the avatar fits the same row as the signed-out 登入: no caret, no side padding. */
+    .account summary { padding-inline: 0; }
+    .account summary .caret { display: none; }
     .bar { flex-wrap: wrap; gap: 0; padding-block-start: var(--space-1); }
     .tabs { order: 1; flex: 1 0 100%; }
     .tabs a { padding-inline: var(--space-2); }

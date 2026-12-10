@@ -34,6 +34,7 @@
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
   let legend = $derived(legendNames(items.map((item) => item.offering)));
 
+  let schools = $derived(new Set(items.map((item) => item.offering.school)).size);
   function without(id: string) {
     const rest = items.map((item) => item.offering.id).filter((other) => other !== id);
     return `/shortlist/compare?ids=${rest.join('.')}`;
@@ -72,6 +73,8 @@
     value?: (item: CompareItem) => string;
     /** Tag for columns sharing a value, e.g. 「同一門課」 for course-wide rows (default 「相同」). */
     matchLabel?: string;
+    /** A short caveat under the row name. */
+    hint?: string;
   }
   /** Course-wide rows are equal for sections of the same course (same school and 課號). */
   const sameCourse = (item: CompareItem) => `${item.offering.school}|${item.offering.courseCode}`;
@@ -84,7 +87,9 @@
         // Teachers and rooms belong to a school (instructor pages are /instructors/<school>/<name>), so the
         // same name or room at two schools is not 「相同」.
         { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.length ? `${item.offering.school}|${item.offering.instructors.join('、')}` : '—' },
-        { key: 'schedule', label: '上課時間地點', cell: scheduleCell, value: (item) => { const text = scheduleValue(item); return text === '—' ? text : `${item.offering.school}|${text}`; } },
+        // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
+        // numbers at two schools are never tagged as the same time.
+        { key: 'schedule', label: '上課時間地點', hint: schools > 1 ? '各校節次的鐘點不同，跨校不標同時段' : undefined, cell: scheduleCell, value: (item) => { const text = scheduleValue(item); return text === '—' ? text : `${item.offering.school}|${text}`; } },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
         { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' },
@@ -308,7 +313,7 @@
   <header class="head">
     <h1 tabindex="-1" bind:this={heading}>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
     <p class="dek"><strong>班次</strong>是某學期的一個班；<strong>這門課的歷年資料</strong>彙整同校同課號的所有學期。</p>
-    <p class="stored">{data.shortlist.source === 'account' ? `候選清單已存到帳號 @${data.user?.username ?? ''}，換裝置登入也看得到` : '候選清單存在這個瀏覽器（未登入）'}</p>
+    <p class="stored">{data.shortlist.source === 'account' ? `候選清單存在帳號 @${data.user?.username ?? ''}` : '候選清單存在這個瀏覽器（未登入）'}</p>
   </header>
 
   {#if data.error}
@@ -354,7 +359,7 @@
               {@const allSame = same(row)}
               {@const pairs = matches(row)}
               <tr class:same={allSame}>
-                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}</th>
+                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</th>
                 {#each items as item (item.offering.id)}<td>{@render row.cell(item)}</td>{/each}
               </tr>
             {/each}
@@ -380,7 +385,7 @@
             {@const allSame = same(row)}
             {@const pairs = matches(row)}
             <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
-              <h3>{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}</h3>
+              <h3>{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
               {#if allSame}
                 <div class="p-cell only">{@render row.cell(items[0])}</div>
               {:else}
@@ -475,6 +480,7 @@
   .token { white-space: nowrap; }
   .match-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-xs); font-weight: 650; white-space: nowrap; }
   .grid th .match-tag, .grid th .same-tag { margin: 2px 0 0; }
+  .row-hint { display: block; margin-block-start: 2px; color: var(--muted); font-size: var(--t-xs); font-weight: 450; }
   .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
   .group-note { display: block; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -501,8 +507,11 @@
     .head h1 { font-size: var(--t-2xl); }
     .desktop { display: none; }
     .phone { display: grid; gap: var(--space-4); }
-    .cands { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-    .cands .cand { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); overflow-wrap: anywhere; }
+    /* One compact row per candidate (full name, school, section, 不比這班): the sticky legend below
+       carries the short names while scrolling, so the cards need not repeat it at full size. */
+    .cands { display: grid; gap: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); list-style: none; }
+    .cands .cand { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+    .cands .cand + .cand { border-block-start: 1px solid var(--line); }
     .p-group { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
     .p-group h2 { margin: 0; padding: var(--space-2) var(--space-3); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); }
     .p-row { padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
@@ -521,14 +530,22 @@
     .legend > span { display: flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; }
     .legend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
-    .cands { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .cands .cand-box { grid-template-columns: 1fr; }
-    .cands .cand-box .cand-actions { grid-column: 1; }
-    .cands .cand-title { font-size: var(--t-base); }
+    .cands .cand-box { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+    .cands .cand-box .cand-actions { grid-column: 3; }
+    .cands .cand-text { display: block; font-size: var(--t-sm); line-height: 1.45; }
+    .cands .cand-text > * { display: inline; }
+    .cands .cand-title { margin-inline-end: var(--space-1); font-size: var(--t-base); }
+    .cands .cand-school { margin-inline-end: var(--space-1); }
+    .cands .badges { margin-inline-start: var(--space-1); }
+    .cands .letter { inline-size: 1.5rem; block-size: 1.5rem; font-size: var(--t-sm); }
+    .legend > span { white-space: normal; align-items: start; }
+    .legend-name { overflow: visible; }
   }
   /* Large text: the phone column is narrow in ems, so cards and the legend go to one column. */
   @container (max-width: 18em) {
-    .cands, .legend { grid-template-columns: 1fr; }
+    .legend { grid-template-columns: 1fr; }
+    .cands .cand-box { grid-template-columns: auto minmax(0, 1fr); }
+    .cands .cand-box .cand-actions { grid-column: 2; }
     /* Four full-width rows would cover too much of the screen while scrolling. */
     .legend { position: static; }
   }

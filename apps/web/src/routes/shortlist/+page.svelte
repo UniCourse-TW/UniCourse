@@ -184,7 +184,7 @@
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
-        <p class="hint" id="compare-hint">勾選 2–{COMPARE_LIMIT} 班並排比較{#if picked === null && defaultPicked.length > 1}<span class="preset">（已先勾最新學期的前 {defaultPicked.length} 班）</span>{/if}{#if enhanced && full}<span class="full" id="compare-full">（已選滿 {COMPARE_LIMIT} 班，取消勾選一班才能換）</span>{/if}</p>
+        <p class="hint" id="compare-hint">勾選 2–{COMPARE_LIMIT} 班並排比較{#if enhanced && full}<span class="full" id="compare-full">・已選滿，取消一班才能換</span>{:else if picked === null && defaultPicked.length > 1}<span class="preset">・已先勾最新學期前 {defaultPicked.length} 班</span>{/if}</p>
         <button class="button primary" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
           比較所選 <span class="ui-tabular">{chosen.length}</span> 班
         </button>
@@ -206,6 +206,7 @@
                       aria-describedby={enhanced && !checked && full ? 'compare-full' : undefined}
                       onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
                     <span class="sr-only">比較 {offeringLabel(offering)}</span>
+                    {#if enhanced && !checked && full}<span class="full-tag" aria-hidden="true">已滿</span>{/if}
                   </label>
                   <div class="title">
                     <h3><a href={`/courses/${offering.id}`}>{offering.title}</a>
@@ -281,8 +282,9 @@
   .item-head { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-2); align-items: start; }
   .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
-  /* Disabled (four already picked): a faded box; the bar above says why. */
-  .pick input:disabled { cursor: not-allowed; opacity: 0.45; }
+  /* Disabled (four already picked): the box stays visible, with 「已滿」 under it; the bar above says why. */
+  .pick input:disabled { cursor: not-allowed; opacity: 1; }
+  .full-tag { color: var(--muted); font-size: var(--t-xs); font-weight: 600; line-height: 1; }
   .pick:has(input:disabled) { cursor: not-allowed; }
   .title { padding-block-start: var(--space-2); }
   .title h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; font-size: var(--t-md); line-height: var(--leading-tight); }
@@ -291,12 +293,13 @@
   .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-sm); }
   .meta strong { color: var(--ink); font-weight: 650; }
   .mono { font-family: var(--font-mono); }
-  .facts { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(13rem, 2.2fr) 7.5rem minmax(9rem, 1.3fr); gap: var(--space-1) var(--space-4); margin-block: var(--space-1) 0; font-size: var(--t-base); line-height: 1.45; }
+  .facts { display: grid; grid-template-columns: minmax(9rem, 1.4fr) minmax(13rem, 2fr) 7.5rem minmax(9rem, 1.2fr); gap: var(--space-1) var(--space-4); margin-block: var(--space-1) 0; font-size: var(--t-base); line-height: 1.45; }
   .facts dt { color: var(--muted); font-size: var(--t-xs); line-height: 1.6; }
   .facts .line { display: block; }
   .facts dd { margin: 0; color: var(--ink); word-break: keep-all; overflow-wrap: break-word; }
   .missing, .muted { color: var(--muted); }
-  .empty-note a { display: inline-block; padding-block: calc((var(--target-min) - 1.5em) / 2); font-weight: 650; }
+  /* Inline padding gives a taller tap target without opening up the line spacing. */
+  .empty-note a { padding-block: 0.75rem; font-weight: 650; }
   .empty-note { max-inline-size: 32rem; margin: var(--space-3) auto 0 !important; color: var(--muted) !important; font-size: var(--t-sm) !important; }
   .fallback { padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); font-size: var(--t-base); }
   .fallback h2 { margin: 0; font-size: var(--t-md); }
