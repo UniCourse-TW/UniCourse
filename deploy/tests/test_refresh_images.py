@@ -69,6 +69,25 @@ class ComposeContract(unittest.TestCase):
         self.assertEqual(report.suffix, ".json")
 
 
+class ComposeImageListing(unittest.TestCase):
+    def test_config_images_lists_only_the_named_services_and_dependencies(self):
+        # ensure-images.sh relies on this real Compose behaviour; its fake docker below cannot cover it.
+        env = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "DOCKER_CONFIG")
+               if name in os.environ}
+        env["DOCKER_HOST"] = "unix:///nonexistent/test-only.sock"
+        with tempfile.TemporaryDirectory(prefix="compose-images-") as directory:
+            env_file = Path(directory) / "synthetic.env"
+            env_file.write_text("UNICOURSE_DB_PASSWORD=synthetic-not-a-secret\n"
+                                "UNICOURSE_TAG=release-synthetic\nUNICOURSE_CRAWL_TAG=crawl-synthetic\n")
+            result = subprocess.run(
+                ["docker", "compose", "-f", str(ROOT / "deploy/compose.yaml"), "--env-file", str(env_file),
+                 "--profile", "jobs", "config", "--images", "crawl", "ingest"],
+                env=env, text=True, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(result.stdout.split()),
+                         {"unicourse-crawl:crawl-synthetic", "unicourse-api:release-synthetic", "postgres:17-alpine"})
+
+
 class UnitContract(unittest.TestCase):
     def test_units_check_images_of_exactly_the_services_they_run(self):
         for unit, services in UNITS.items():

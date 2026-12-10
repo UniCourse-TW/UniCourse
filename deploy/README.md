@@ -12,11 +12,14 @@ sudo mkdir -p /srv/unicourse/{pg,snapshots,secrets,images} && sudo chown -R sky 
 # the crawl image runs as uid 10001; let it write snapshots without taking the directory from sky
 setfacl -R -m u:10001:rwX -m d:u:10001:rwX /srv/unicourse/snapshots
 openssl rand -hex 24 > /srv/unicourse/secrets/db_password
-printf 'UNICOURSE_DB_PASSWORD=%s\nUNICOURSE_HOST=unicourse.observe.tw\nUNICOURSE_TAG=latest\n' "$(cat /srv/unicourse/secrets/db_password)" > /srv/unicourse/secrets/compose.env
+# explicit tags, never `latest` (the refresh units refuse it; see "Image tags" below)
+printf 'UNICOURSE_DB_PASSWORD=%s\nUNICOURSE_HOST=unicourse.observe.tw\nUNICOURSE_TAG=%s\nUNICOURSE_CRAWL_TAG=%s\n' \
+  "$(cat /srv/unicourse/secrets/db_password)" release-<sha12> release-<sha12> > /srv/unicourse/secrets/compose.env
 chmod 600 /srv/unicourse/secrets/*
 
-# build + start (from the repo checkout)
-cd deploy && docker compose --env-file /srv/unicourse/secrets/compose.env build
+# images: build off-host from `git archive <sha>` (the host is short on memory for Rust builds), then load them
+# here and keep their archives; see "Image tags" below
+cd /srv/unicourse/source/deploy
 docker compose --env-file /srv/unicourse/secrets/compose.env up -d db api web
 
 # first data load (hours for all schools; crawler image honours per-school rate limits)
@@ -48,11 +51,13 @@ back to `UNICOURSE_TAG`). The job services set `pull_policy: never`; these image
 Dokploy's daily Docker cleanup (23:50 UTC) runs `docker image prune --all --force`, which removes every image no
 container uses: the crawl image after each run, an API tag once api moves on, and rollback tags. Keep a
 `docker save` archive of every tag the jobs or a rollback may need in `/srv/unicourse/images` as
-`<repository>_<tag>.tar`; the units' `ExecStartPre` (`ensure-images.sh`) reloads a pruned image from it and refuses a
-missing archive or a `latest` tag before any job starts.
+`<repository>_<tag>.tar`; the units' `ExecStartPre` (`ensure-images.sh`) reloads a pruned image from it and, before
+any job starts, refuses a `latest` tag or a missing image that no archive restores. It does not check archives of
+images that are present, so save the archive when you load or build a tag.
 
 ```sh
-# build off-host (e.g. podman from `git archive`), then on the host:
+# build off-host, e.g. `git archive <sha> | tar -x -C ctx && podman build -f deploy/Dockerfile.crawl -t unicourse-crawl:<tag> ctx`
+# and `podman save -o unicourse-crawl_<tag>.tar unicourse-crawl:<tag>`, then on the host:
 docker load -i unicourse-crawl_<tag>.tar && mv unicourse-crawl_<tag>.tar /srv/unicourse/images/
 docker save -o /srv/unicourse/images/unicourse-api_<tag>.tar unicourse-api:<tag>
 bash /srv/unicourse/source/deploy/ensure-images.sh crawl ingest crawl-tvc ingest-tvc   # what the units check
