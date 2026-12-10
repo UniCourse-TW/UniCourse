@@ -58,6 +58,17 @@ docker save -o /srv/unicourse/images/unicourse-api_<tag>.tar unicourse-api:<tag>
 bash /srv/unicourse/source/deploy/ensure-images.sh crawl ingest crawl-tvc ingest-tvc   # what the units check
 ```
 
+Dokploy's own cleanup is therefore disabled on sky-server (2026-12-10, *Settings → Daily Docker Cleanup*, or
+`settings.updateDockerCleanup {"enableDockerCleanup": false}`): Dokploy hard-codes `--all`, up to v0.31.9.
+`systemd/docker-cleanup.{service,timer}` replaces it as the host's only Docker pruning, daily at 07:50 Asia/Taipei:
+stopped containers, dangling images and week-old build cache, never tagged images or volumes. The archives and
+`ensure-images.sh` stay as the second line of defence.
+
+```sh
+cp systemd/docker-cleanup.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now docker-cleanup.timer
+```
+
 The ingest jobs import every `*.json` directly inside `/snapshots` and `/snapshots/tvc`, in name order, and refuse a
 snapshot older than the one already imported; keep anything else (reports, hand-run copies such as
 `ntu-115-1.json`) out of those two directories. `crawl-tvc` writes its report to `/snapshots/reports/`.

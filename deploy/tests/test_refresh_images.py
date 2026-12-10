@@ -82,6 +82,35 @@ class UnitContract(unittest.TestCase):
                 self.assertEqual(tuple(run), services)
 
 
+class DockerCleanupContract(unittest.TestCase):
+    def test_cleanup_keeps_tagged_images_and_volumes(self):
+        unit = (ROOT / "deploy/systemd/docker-cleanup.service").read_text()
+        start = [line.split("=", 1)[1] for line in unit.splitlines() if line.startswith("ExecStart=")]
+        self.assertEqual(len(start), 1)
+        script = shlex.split(start[0])[-1].replace("$$", "$")
+        commands = [part.split("||")[0].split() for part in script.split(";") if "docker" in part]
+        self.assertEqual(commands, [["docker", "container", "prune", "-f"],
+                                    ["docker", "image", "prune", "-f"],
+                                    ["docker", "builder", "prune", "-f", "--filter", "until=168h"]])
+        for words in commands:
+            self.assertNotIn("--all", words)
+            self.assertNotIn("-a", words)
+
+    def test_cleanup_reports_failure_after_running_every_step(self):
+        unit = (ROOT / "deploy/systemd/docker-cleanup.service").read_text()
+        script = shlex.split(next(line for line in unit.splitlines()
+                                  if line.startswith("ExecStart=")).split("=", 1)[1])[-1].replace("$$", "$")
+        with tempfile.TemporaryDirectory(prefix="docker-cleanup-") as directory:
+            calls = Path(directory) / "calls"
+            fake = Path(directory) / "docker"
+            fake.write_text(f"#!/bin/sh\necho \"$*\" >> {calls}\n[ \"$1\" = image ] && exit 1\nexit 0\n")
+            fake.chmod(0o700)
+            result = subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=10,
+                                    env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}"})
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(len(calls.read_text().splitlines()), 3)
+
+
 FAKE_DOCKER = r"""#!/usr/bin/python3
 import json, os, pathlib, sys
 args = sys.argv[1:]
