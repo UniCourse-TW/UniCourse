@@ -1,18 +1,25 @@
 # Deploying UniCourse on sky-server
 
-Layout follows the sky-server conventions: code at `/home/sky/Projects/UniCourse`, data at `/srv/unicourse`
-(`pg/` Postgres data, `snapshots/` crawler output, `secrets/` compose env + DB password), ingress through
+Layout follows the sky-server conventions: deploy files at `/srv/unicourse/source/deploy` (a copy of this
+directory, which the systemd units use as their working directory), data at `/srv/unicourse`
+(`pg/` Postgres data, `snapshots/` crawler output, `secrets/` compose env + DB password, `images/` saved job
+images), ingress through
 Dokploy's Traefik on `dokploy-network` (label-based routing, no host ports) behind the Cloudflare tunnel.
 
 ```sh
 # one-time
-sudo mkdir -p /srv/unicourse/{pg,snapshots,secrets} && sudo chown -R sky /srv/unicourse
+sudo mkdir -p /srv/unicourse/{pg,snapshots,secrets,images} && sudo chown -R sky /srv/unicourse
+# the crawl image runs as uid 10001; let it write snapshots without taking the directory from sky
+setfacl -R -m u:10001:rwX -m d:u:10001:rwX /srv/unicourse/snapshots
 openssl rand -hex 24 > /srv/unicourse/secrets/db_password
-printf 'UNICOURSE_DB_PASSWORD=%s\nUNICOURSE_HOST=unicourse.observe.tw\nUNICOURSE_TAG=latest\n' "$(cat /srv/unicourse/secrets/db_password)" > /srv/unicourse/secrets/compose.env
+# explicit tags, never `latest` (the refresh units refuse it; see "Image tags" below)
+printf 'UNICOURSE_DB_PASSWORD=%s\nUNICOURSE_HOST=unicourse.observe.tw\nUNICOURSE_TAG=%s\nUNICOURSE_CRAWL_TAG=%s\n' \
+  "$(cat /srv/unicourse/secrets/db_password)" release-<sha12> release-<sha12> > /srv/unicourse/secrets/compose.env
 chmod 600 /srv/unicourse/secrets/*
 
-# build + start (from the repo checkout)
-cd deploy && docker compose --env-file /srv/unicourse/secrets/compose.env build
+# images: build off-host from `git archive <sha>` (the host is short on memory for Rust builds), then load them
+# here and keep their archives; see "Image tags" below
+cd /srv/unicourse/source/deploy
 docker compose --env-file /srv/unicourse/secrets/compose.env up -d db api web
 
 # first data load (hours for all schools; crawler image honours per-school rate limits)
@@ -34,6 +41,42 @@ pointing at `http://localhost:80` (same as the other `*.observe.tw` sites); this
 and is done by the operator, not by the deploy scripts.
 
 Rollback: `docker compose ... down` keeps `/srv/unicourse/pg`; re-run `up -d` with the previous `UNICOURSE_TAG`.
+
+## Image tags for the refresh jobs
+
+Production runs explicit tags, never `latest`: `UNICOURSE_TAG` (api, web, and the `ingest`/`ingest-tvc` jobs, so
+imports always run the serving API's code and migrations) and `UNICOURSE_CRAWL_TAG` (`crawl`/`crawl-tvc`; falls
+back to `UNICOURSE_TAG`). The job services set `pull_policy: never`; these images exist only on the host.
+
+Dokploy's daily Docker cleanup (23:50 UTC) runs `docker image prune --all --force`, which removes every image no
+container uses: the crawl image after each run, an API tag once api moves on, and rollback tags. Keep a
+`docker save` archive of every tag the jobs or a rollback may need in `/srv/unicourse/images` as
+`<repository>_<tag>.tar`; the units' `ExecStartPre` (`ensure-images.sh`) reloads a pruned image from it and, before
+any job starts, refuses a `latest` tag or a missing image that no archive restores. It does not check archives of
+images that are present, so save the archive when you load or build a tag.
+
+```sh
+# build off-host, e.g. `git archive <sha> | tar -x -C ctx && podman build -f deploy/Dockerfile.crawl -t unicourse-crawl:<tag> ctx`
+# and `podman save -o unicourse-crawl_<tag>.tar unicourse-crawl:<tag>`, then on the host:
+docker load -i unicourse-crawl_<tag>.tar && mv unicourse-crawl_<tag>.tar /srv/unicourse/images/
+docker save -o /srv/unicourse/images/unicourse-api_<tag>.tar unicourse-api:<tag>
+bash /srv/unicourse/source/deploy/ensure-images.sh crawl ingest crawl-tvc ingest-tvc   # what the units check
+```
+
+Dokploy's own cleanup is therefore disabled on sky-server (2026-12-10, *Settings → Daily Docker Cleanup*, or
+`settings.updateDockerCleanup {"enableDockerCleanup": false}`): Dokploy hard-codes `--all`, up to v0.31.9.
+`systemd/docker-cleanup.{service,timer}` replaces it as the host's only Docker pruning, daily at 07:50 Asia/Taipei:
+stopped containers, dangling images and week-old build cache, never tagged images or volumes. The archives and
+`ensure-images.sh` stay as the second line of defence.
+
+```sh
+cp systemd/docker-cleanup.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now docker-cleanup.timer
+```
+
+The ingest jobs import every `*.json` directly inside `/snapshots` and `/snapshots/tvc`, in name order, and refuse a
+snapshot older than the one already imported; keep anything else (reports, hand-run copies such as
+`ntu-115-1.json`) out of those two directories. `crawl-tvc` writes its report to `/snapshots/reports/`.
 
 ## Batch job health and completion
 

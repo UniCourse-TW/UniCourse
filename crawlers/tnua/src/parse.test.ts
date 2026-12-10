@@ -13,6 +13,8 @@ test('reads official term and department options, including summer term code', (
   assert.equal(terms.get('114-3'), '1144');
   assert.deepEqual(departments[0], { code: 'CA111', name: '音樂學系' });
   assert.equal(departments[1].code, 'CAA01');
+  // Listed but not yet named on the live site (2026-12): queried with the name unset, not a fatal error.
+  assert.deepEqual(departments.slice(2), [{ code: 'CAA06' }, { code: 'CAA07' }]);
   assert.throws(() => parseFilters('<p>temporary error</p>'), /missing advanced search filters/);
 });
 

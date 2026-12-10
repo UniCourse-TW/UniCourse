@@ -123,7 +123,9 @@ const summary = {
 };
 console.error(`[tvc] done: ${JSON.stringify(summary)}`);
 if (values.report) {
-  const { writeFile } = await import('node:fs/promises');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const { dirname } = await import('node:path');
+  await mkdir(dirname(values.report), { recursive: true });
   results.sort((a, b) => (a.term + a.school < b.term + b.school ? -1 : 1));
   await writeFile(values.report, JSON.stringify({ summary, results }, null, 2) + '\n');
 }

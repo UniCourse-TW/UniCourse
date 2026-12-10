@@ -1,0 +1,15 @@
+[Unit]
+Description=Daily Docker cleanup: stopped containers, dangling images, week-old build cache
+# Replaces Dokploy's "Daily Docker Cleanup" (disabled on sky-server, 2026-12-10). Dokploy hard-codes
+# `docker image prune --all` and `docker system prune --all`, which delete every tagged image no container
+# uses: the UniCourse job images and rollback tags. This keeps tagged images and never prunes volumes.
+# It is the only Docker pruning on the host; ~/.local/bin/housekeeping skips its Docker block while
+# this timer is enabled.
+After=docker.service
+
+[Service]
+Type=oneshot
+# Run every step even if one fails, then report failure.
+ExecStart=/bin/bash -c 'rc=0; docker container prune -f || rc=1; docker image prune -f || rc=1; docker builder prune -f --filter until=168h || rc=1; exit $$rc'
+Nice=10
+IOSchedulingClass=idle

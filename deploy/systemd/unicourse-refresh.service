@@ -4,7 +4,9 @@ After=docker.service
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/sky/Projects/UniCourse/deploy
+WorkingDirectory=/srv/unicourse/source/deploy
 EnvironmentFile=/srv/unicourse/secrets/compose.env
+# Restore pruned job images from their archives and refuse `latest`; see deploy/ensure-images.sh.
+ExecStartPre=/bin/bash ensure-images.sh crawl ingest
 ExecStart=/bin/bash -c 'docker compose --env-file /srv/unicourse/secrets/compose.env run --rm crawl; docker compose --env-file /srv/unicourse/secrets/compose.env run --rm ingest'
 TimeoutStartSec=4h
