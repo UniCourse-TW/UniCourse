@@ -72,6 +72,7 @@
   let isEmpty = $derived(result?.total === 0);
   /** The catalog is unreachable (not a bad query): show the error first and the last results this browser kept. */
   let down = $derived(!result && !invalid);
+  let saved = $derived((page.data.shortlist?.ids ?? []).length);
   let offline = $state<CachedList | null>(null);
   $effect(() => {
     const key = `search:${page.url.search}`;
@@ -215,13 +216,16 @@
 </header>
 
 {#snippet toolbar()}
-<section class="toolbar" class:after-error={down} aria-label="搜尋與篩選">
-  <OverviewSearchForm {schools} {terms} {filters} {departments} externalSort={Boolean(result)} invalidId={invalid ? 'search-problem' : undefined} />
+<section class="toolbar" aria-label="搜尋與篩選">
+  <OverviewSearchForm {schools} {terms} {filters} {departments} externalSort={Boolean(result)} invalidId={invalid ? 'search-problem' : undefined}
+    keywordHint={invalid ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} />
   {@render activeFilters()}
 </section>
 {/snippet}
 
-{#if !isEmpty && !down}{@render toolbar()}{/if}
+<!-- The form stays on top in every state, an outage included, so changing the search never means
+     scrolling past the cached list. -->
+{#if !isEmpty}{@render toolbar()}{/if}
 
 {#snippet activeFilters()}
   {#if hasFilters}
@@ -269,7 +273,7 @@
 
 {#snippet teachers(course: Offering)}
   {#each course.instructors.slice(0, course.instructors.length > 3 ? 1 : 3) as name, index}
-    {#if index > 0}、{/if}<a href={instructorHref(course.school, name)}>{@render markMatch(name)}</a>
+    {#if index > 0}、{/if}<a class="teacher" href={instructorHref(course.school, name)}>{@render markMatch(name)}</a>
   {:else}教師未列{/each}
   {#if course.instructors.length > 3}<span title={course.instructors.join('、')}> 等 {course.instructors.length} 位</span>{/if}
 {/snippet}
@@ -330,21 +334,23 @@
   <!-- The catalog is down: retry first, and what still works without it. -->
   <div class="fix-actions">
     <a class="button primary" href={overviewSearchHref({ ...filters, page: search.page })} data-sveltekit-reload>再試一次</a>
-    <a class="text-action" href="/shortlist">看候選清單</a>
+    {#if saved}<a class="text-action" href="/shortlist">看候選清單（<span class="ui-tabular">{saved}</span> 班）</a>{/if}
   </div>
 {/snippet}
 
 {#snippet fixQuery()}
+  {@const long = Array.from(filters.query).length > 100}
   <div class="fix-actions">
-    <a class="button secondary" href="#course-keyword" onclick={(event) => {
+    <!-- One primary fix: trimming when the text is only too long, otherwise editing it. -->
+    <a class="button" class:primary={!long} class:secondary={long} href="#course-keyword" onclick={(event) => {
       const input = document.getElementById('course-keyword');
       if (!(input instanceof HTMLInputElement)) return;
       event.preventDefault();
       input.focus();
       input.select();
     }}>修改關鍵字</a>
-    {#if Array.from(filters.query).length > 100}
-      <a class="button secondary" href={overviewSearchHref({ ...filters, query: Array.from(filters.query.replace(/\s+/g, ' ')).slice(0, 100).join('').trim() })}>改用前 100 字搜尋</a>
+    {#if long}
+      <a class="button primary" href={overviewSearchHref({ ...filters, query: Array.from(filters.query.replace(/\s+/g, ' ')).slice(0, 100).join('').trim() })}>改用前 100 字搜尋</a>
     {/if}
     <a class="button secondary" href={overviewSearchHref({ ...filters, query: '' })}>清除關鍵字</a>
   </div>
@@ -355,11 +361,11 @@
   {#if !result}
     <div id="search-problem">
     <ErrorState level={2} title={invalid ? '關鍵字太長或含有換行' : '暫時無法取得搜尋結果'}
-      description={invalid ? `關鍵字最多 100 字、不可包含換行；目前是 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '，含換行' : ''}。學校與學期條件會保留。` : '目前無法連線到課程資料庫，搜尋條件已保留；候選清單仍在，但班次細節可能暫時無法顯示。'}
+      description={invalid ? `關鍵字最多 100 字、不可包含換行；目前是 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '，含換行' : ''}。學校與學期條件會保留。` : '目前無法連線到課程資料庫，搜尋條件已保留。' + (saved ? `候選清單裡的 ${saved} 班仍在，但班次細節可能暫時無法顯示。` : '')}
       action={invalid ? fixQuery : unavailable} />
     {#if offline?.items.length}
       <OfflineList list={offline} title={offline.label === filters.query ? '上次在這個瀏覽器查到的班次' : `上次搜尋「${offline.label}」查到的班次`}
-        note="課程資料庫恢復前，可以先看這份舊清單，或直接開校方課程頁確認。" />
+        note="資料庫恢復前，可以在看過的班次裡找、加入候選，或開校方課程頁確認；人數與歷年要等恢復。" action="add" searchable={filters.query} />
     {/if}
     </div>
   {:else if !result.total}
@@ -404,7 +410,7 @@
   {:else}
     <div class="result-top">
       <div class="result-summary">
-        <p class="ui-tabular range" role="status">{pending ? '正在搜尋班次…下方淡色的是上一批結果，暫時不能操作' : `${range}共 ${displayValue(result.total)} 班次`}</p>
+        <p class="ui-tabular range" role="status">{pending ? '正在搜尋…灰色的是上一批結果' : `${range}共 ${displayValue(result.total)} 班次`}</p>
         {#if totalPages > 1}
           <Pagination {url} page={search.page} {totalPages} label="班次分頁（結果前）" compact showPageWords />
         {/if}
@@ -444,7 +450,7 @@
     <div class="desktop-results" inert={pending} aria-busy={pending}>
       {#key `${href}|${result.offset}`}
       <DataTable caption="開課班次" {columns} {order} rows={groupedCourses} rowKey={(course) => course.id} groupLabel={(row) => groupLabels.get(row.id)}
-        minWidth="52rem" maxHeight="none" scrollHint={false} showCaption={false}>
+        minWidth="52rem" maxHeight="none" scrollHint={false} showCaption={false} pageStickyHead>
         {#snippet header(column, direction)}
           {#if column.id === 'course' || column.id === 'enrollment'}
             {@const sort = column.id === 'course' ? 'title' : 'enrolled'}
@@ -535,18 +541,17 @@
 </section>
 
 <!-- While the catalog is down, changing the search comes after the error and the kept results. -->
-{#if down}{@render toolbar()}{/if}
 
 <style>
   .search-header { overflow-wrap: anywhere; }
   h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); overflow-wrap: anywhere; text-wrap: balance; }
   /* A very long query must not push the results (or an error about it) below the fold. */
   .key-item { white-space: nowrap; }
-  .toolbar.after-error { margin-block-start: var(--space-6); }
   .search-header h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .toolbar { container-type: inline-size; }
   /* While new results load, the old ones stay readable but clearly stale. */
-  :is(.desktop-results, .mobile-results)[aria-busy='true'] { opacity: 0.5; transition: opacity 120ms ease 150ms; }
+  /* Stale results lose their colour, not their contrast: text stays readable while the new page loads. */
+  :is(.desktop-results, .mobile-results)[aria-busy='true'] { filter: grayscale(1); transition: filter 120ms ease 150ms; }
   .fix-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-4); }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
   .dek strong { color: var(--ink); }
@@ -595,6 +600,9 @@
   .desktop-results :global(tr.returned td:first-child) { box-shadow: inset 3px 0 0 var(--brand); }
   .title-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); max-width: 100%; }
   .schedule-preview .more { color: var(--muted); }
+  /* Names and rooms wrap at 、 and spaces, never inside a name or a building. */
+  .schedule-preview, .card-meta, .card-facts { word-break: keep-all; overflow-wrap: break-word; }
+  .teacher { white-space: nowrap; }
   .title-line { font-weight: 700; display: inline-flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: center; min-width: 0; max-width: 100%; }
   .title-line .course-title { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .code, .term { font-family: var(--font-mono); color: var(--muted); font-weight: 450; font-size: var(--t-sm); }
@@ -612,7 +620,8 @@
   .meter-fill { display: flex; justify-content: end; height: 100%; border-radius: inherit; background: var(--brand); overflow: hidden; }
   .meter-fill.positive { min-inline-size: min(3px, 100%); }
   .meter .excess { height: 100%; background: var(--warn); }
-  mark { background: var(--brand-wash); color: var(--brand-ink); border-radius: 2px; }
+  /* A match reads as emphasis, not as a selected or visited state. */
+  mark { background: none; color: inherit; font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; text-decoration-color: color-mix(in srgb, var(--brand) 70%, transparent); }
   .capacity-marker { position: absolute; inset-block: -2px; inline-size: 1px; background: var(--ink); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .muted { color: var(--muted); }

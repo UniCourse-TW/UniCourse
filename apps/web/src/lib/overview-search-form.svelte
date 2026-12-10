@@ -64,7 +64,7 @@
     </label>
     <!-- The school and term menus apply at once; this text field waits for 搜尋 / Enter (said once for the
          whole form above results). -->
-    {#if empty}<p class="apply-note" id={applyNoteId}>按「搜尋」或 Enter 套用</p>{/if}
+
   </div>
   {#if departments?.length}
     <datalist id={departmentOptions}>
@@ -91,11 +91,11 @@
         {#if empty && ready && filters?.query}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}
       </div>
     </div>
-    <div class="school-field"><FilterSelect name="school" label="學校" allLabel="所有學校" options={schoolOptions} value={selectedSchool} onchange={changeFilter} /></div>
-    <div class="term-field"><FilterSelect name="term" label="學期" allLabel={null} options={termOptions} value={selectedTerm} onchange={changeFilter} /></div>
+    <div class="school-field"><FilterSelect name="school" label="學校" allLabel="所有學校" options={schoolOptions} value={selectedSchool} onchange={changeFilter} describedby={filters ? applyNoteId : undefined} /></div>
+    <div class="term-field"><FilterSelect name="term" label="學期" allLabel={null} options={termOptions} value={selectedTerm} onchange={changeFilter} describedby={filters ? applyNoteId : undefined} /></div>
     {#if !empty}{@render searchButton()}{/if}
-    {#if keywordHint}<p class="keyword-hint" id={hintId}>{keywordHint}</p>{/if}
-    {#if filters && !empty}<p class="apply-note form-note" id={applyNoteId}>學校、學期選了就更新；關鍵字{#if selectedSchool}與開課單位{/if}按「搜尋」或 Enter</p>{/if}
+    {#if keywordHint}<p class="keyword-hint" class:problem={Boolean(invalidId)} id={hintId}>{keywordHint}</p>{/if}
+    {#if filters}<p class="apply-note form-note" id={applyNoteId}>選學校、學期會立即更新；改關鍵字後按「搜尋」</p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
@@ -127,6 +127,8 @@
   input::placeholder { color: var(--muted); }
   .keyword { min-width: 0; display: grid; gap: var(--space-1); }
   .keyword-hint { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: var(--t-sm); text-wrap: pretty; }
+  .keyword-hint.problem { color: var(--ink); font-weight: 600; }
+  .keyword-hint.problem::before { content: '⚠ '; color: var(--down); }
   .keyword-controls { display: flex; gap: var(--space-1); }
   .search-input { position: relative; display: flex; flex: 1; min-width: 0; }
   .school-field, .term-field { display: grid; min-width: 0; }

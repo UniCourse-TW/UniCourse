@@ -162,8 +162,8 @@
 
   {#if shortlist.unavailable || data.listError}
     {#if !shortlist.unavailable && offline?.items.length}
-      <OfflineList list={offline} title={`已存的 ${shortlist.ids.length} 個班次`}
-        note={`課程資料庫恢復前，先列出上次讀到的摘要${offline.items.length < shortlist.ids.length ? `（${offline.items.length} 班有摘要）` : ''}；比較與移出要等恢復後才能用，清單本身沒有遺失。`} />
+      <OfflineList list={offline} title={`已存的 ${shortlist.ids.length} 個班次`} action={shortlist.source === 'local' ? 'remove' : undefined} comparable
+        note={`資料庫恢復前，先用上次讀到的摘要${offline.items.length < shortlist.ids.length ? `（${offline.items.length} 班有摘要）` : ''}：勾 2–4 班並排看教師與時間${shortlist.source === 'local' ? '，也可以移出' : ''}；人數與歷年要等恢復。`} />
     {:else if !shortlist.unavailable && shortlist.ids.length}
       <!-- The IDs are known even without the catalog: the saved sections stay reachable. -->
       <section class="fallback" aria-labelledby="fallback-title">
@@ -184,7 +184,7 @@
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
-        <p class="hint" id="compare-hint">勾選 2–{COMPARE_LIMIT} 班並排比較{#if enhanced && full}<span class="full" id="compare-full">（已選滿 {COMPARE_LIMIT} 班，取消勾選一班才能換）</span>{/if}</p>
+        <p class="hint" id="compare-hint">勾選 2–{COMPARE_LIMIT} 班並排比較{#if picked === null && defaultPicked.length > 1}<span class="preset">（已先勾最新學期的前 {defaultPicked.length} 班）</span>{/if}{#if enhanced && full}<span class="full" id="compare-full">（已選滿 {COMPARE_LIMIT} 班，取消勾選一班才能換）</span>{/if}</p>
         <button class="button primary" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
           比較所選 <span class="ui-tabular">{chosen.length}</span> 班
         </button>
@@ -217,9 +217,6 @@
                       <p class="newer">這門課在 <span class="mono">{latest}</span> 也有開課：<a href={`/courses/${item.course.latestActiveOfferingId}`}>看最新學期的班次 →</a></p>
                     {/if}
                   </div>
-                  <div class="item-actions">
-                    <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
-                  </div>
                 </div>
                 <dl class="facts">
                   <div><dt>教師</dt><dd>{#each offering.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(offering.school, name)}>{name}</a>{:else}<span class="missing">未公布</span>{/each}</dd></div>
@@ -232,6 +229,10 @@
                     {:else}<span class="missing">未公布</span>{/if}
                   </dd></div>
                 </dl>
+                <!-- After the facts in the DOM, so reading and tab order match the phone layout. -->
+                <div class="item-actions">
+                  <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
+                </div>
               </li>
             {/each}
           </ul>
@@ -243,7 +244,7 @@
 </div>
 
 <style>
-  .shortlist-page { display: grid; gap: var(--space-4); }
+  .shortlist-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .head h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
   .dek span:first-child { color: var(--ink); font-weight: 650; }
@@ -269,17 +270,19 @@
   .compare-bar { position: sticky; inset-block-start: var(--shell-height); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--line); background: var(--bg); }
   .hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .full { color: var(--ink-2); font-weight: 600; }
+  .preset { color: var(--muted); }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
   .item { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3) var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); overflow-wrap: anywhere; }
   .item.picked { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand); }
   /* Same order on every screen: tick to compare · what it is · remove. */
-  .item-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: start; }
+  .item { grid-template-columns: minmax(0, 1fr) auto; }
+  .item-head { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-2); align-items: start; }
   .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
-  /* Disabled (four already picked): still a visible box, just inactive. */
-  .pick input:disabled { cursor: not-allowed; opacity: 1; filter: grayscale(1); outline: 1.5px dashed var(--control-line); outline-offset: 1px; }
+  /* Disabled (four already picked): a faded box; the bar above says why. */
+  .pick input:disabled { cursor: not-allowed; opacity: 0.45; }
   .pick:has(input:disabled) { cursor: not-allowed; }
   .title { padding-block-start: var(--space-2); }
   .title h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; font-size: var(--t-md); line-height: var(--leading-tight); }
@@ -291,8 +294,9 @@
   .facts { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(13rem, 2.2fr) 7.5rem minmax(9rem, 1.3fr); gap: var(--space-1) var(--space-4); margin-block: var(--space-1) 0; font-size: var(--t-base); line-height: 1.45; }
   .facts dt { color: var(--muted); font-size: var(--t-xs); line-height: 1.6; }
   .facts .line { display: block; }
-  .facts dd { margin: 0; color: var(--ink); }
+  .facts dd { margin: 0; color: var(--ink); word-break: keep-all; overflow-wrap: break-word; }
   .missing, .muted { color: var(--muted); }
+  .empty-note a { display: inline-block; padding-block: calc((var(--target-min) - 1.5em) / 2); font-weight: 650; }
   .empty-note { max-inline-size: 32rem; margin: var(--space-3) auto 0 !important; color: var(--muted) !important; font-size: var(--t-sm) !important; }
   .fallback { padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); font-size: var(--t-base); }
   .fallback h2 { margin: 0; font-size: var(--t-md); }
@@ -301,7 +305,8 @@
   .fallback a, .after-error a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 600; }
   .after-error { margin: 0; }
   .newer { margin-block: var(--space-1) 0; color: var(--ink-2); font-size: var(--t-sm); }
-  .item-actions { padding-block-start: var(--space-1); }
+  .item-actions { grid-column: 2; grid-row: 1; padding-block-start: var(--space-1); }
+  .facts { grid-column: 1 / -1; grid-row: 2; }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 56rem) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -312,8 +317,8 @@
        neither narrows long names nor sits between a title and its details. */
     .item { display: grid; grid-template-columns: auto minmax(0, 1fr); }
     .item-head { display: contents; }
-    .item-actions { order: 2; grid-column: 1 / -1; justify-self: end; padding-block-start: var(--space-1); }
-    .facts { order: 1; grid-column: 1 / -1; }
+    .item-actions { grid-column: 1 / -1; grid-row: auto; justify-self: end; padding-block-start: var(--space-1); }
+    .facts { grid-column: 1 / -1; grid-row: auto; }
     .facts { margin-inline-start: var(--space-3); }
     .facts { grid-template-columns: 1fr; gap: var(--space-1); }
     .facts div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); }

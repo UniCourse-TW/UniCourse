@@ -52,10 +52,12 @@ export const actions = {
     const local = readLocal(event.cookies);
     if (!local.includes(id)) {
       if (local.length >= SHORTLIST_LIMIT) return failure(409, 'add', `候選清單最多 ${SHORTLIST_LIMIT} 班，請先移除不需要的班次。`, id);
-      // The browser list only keeps IDs, so check that this one names an offering.
+      // The browser list only keeps IDs, so check that this one names an offering. While the catalog is
+      // unreachable (a section added from the copy kept during an outage) the ID is kept unchecked: lists show
+      // an unknown ID as 「找不到」 once the catalog answers, so nothing wrong is ever displayed as real.
       const exists = await client.GET('/api/courses/{id}', { params: { path: { id } } }).catch(() => null);
-      if (!exists) return failure(503, 'add', UNAVAILABLE, id);
-      if (!exists.data) return failure(404, 'add', '找不到這個班次，可能已被移除。', id);
+      const reachable = exists !== null && exists.response.status < 500;
+      if (reachable && !exists.data) return failure(404, 'add', '找不到這個班次，可能已被移除。', id);
       local.unshift(id);
       writeLocal(event, local);
     }

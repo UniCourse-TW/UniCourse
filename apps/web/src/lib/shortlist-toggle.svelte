@@ -61,7 +61,7 @@
 
 <form method="POST" action={shown ? '/shortlist?/remove' : '/shortlist?/add'} class="shortlist-toggle {size}" class:primary class:remove-only={removeOnly} onsubmit={submit}>
   <!-- Full size: the saved state is a status beside a plain 「移出候選」 button, so the button says only what it does. -->
-  {#if size === 'regular' && !removeOnly && saved && !busy}<span class="status" role="status"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>已在候選清單</span>{/if}
+  {#if size === 'regular' && !removeOnly && saved && !busy}<span class="status"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>已在候選清單</span>{/if}
   <input type="hidden" name="id" value={id} />
   <input type="hidden" name="returnTo" value={here} />
   <button class:on={shown} aria-busy={busy}
@@ -109,6 +109,9 @@
   .compact button { padding-inline: var(--space-2); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: transparent; font-size: var(--t-sm); }
   .compact button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }
   .compact button.on { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: var(--brand-wash); }
+  /* Saved on a course page: the green status says so; 「移出候選」 is a plain secondary button. */
+  .regular button.on { border-color: var(--control-line); background: var(--panel-raised); color: var(--ink-2); font-weight: 600; }
+  .regular button.on:hover { background: var(--hover-row); color: var(--ink); }
   /* On the shortlist removing is secondary to ticking for comparison: a quiet outline, no fill. */
   .remove-only button.on { border-color: var(--line); background: transparent; color: var(--ink-2); font-weight: 600; }
   .remove-only button.on:hover { border-color: var(--control-line); background: var(--hover-row); color: var(--ink); }

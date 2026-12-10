@@ -9,6 +9,7 @@ import type { Offering } from '@unicourse/api-client';
 export interface CachedOffering {
   id: string;
   title: string;
+  courseCode: string;
   schoolName: string;
   term: string;
   classCode: string | null;
@@ -28,23 +29,44 @@ export interface CachedList {
 const PREFIX = 'uc:offline:';
 const MAX_ITEMS = 60;
 
-type Source = Pick<Offering, 'id' | 'title' | 'schoolName' | 'term' | 'classCode' | 'instructors' | 'schedule' | 'scheduleText' | 'sourceUrl'>;
+type Source = Pick<Offering, 'id' | 'title' | 'courseCode' | 'schoolName' | 'term' | 'classCode' | 'instructors' | 'schedule' | 'scheduleText' | 'sourceUrl'>;
 
 export function summarize(offering: Source): CachedOffering {
   return {
-    id: String(offering.id), title: offering.title, schoolName: offering.schoolName, term: offering.term,
+    id: String(offering.id), title: offering.title, courseCode: offering.courseCode, schoolName: offering.schoolName, term: offering.term,
     classCode: offering.classCode ?? null, instructors: offering.instructors, schedule: scheduleLines(offering),
     sourceUrl: offering.sourceUrl && /^https?:\/\//i.test(offering.sourceUrl) ? offering.sourceUrl : null
   };
 }
 
+const KNOWN = 'known';
+const MAX_KNOWN = 300;
+
 export function remember(key: string, label: string, offerings: Source[]) {
   try {
-    const list: CachedList = { savedAt: new Date().toISOString(), label, items: offerings.slice(0, MAX_ITEMS).map(summarize) };
-    localStorage.setItem(PREFIX + key, JSON.stringify(list));
+    const savedAt = new Date().toISOString();
+    const items = offerings.slice(0, MAX_ITEMS).map(summarize);
+    localStorage.setItem(PREFIX + key, JSON.stringify({ savedAt, label, items } satisfies CachedList));
+    // Every section seen recently, newest first, so an outage can still search what this browser has read.
+    const previous = recall(KNOWN)?.items ?? [];
+    const fresh = new Set(items.map((item) => item.id));
+    const merged = [...items, ...previous.filter((item) => !fresh.has(item.id))].slice(0, MAX_KNOWN);
+    localStorage.setItem(PREFIX + KNOWN, JSON.stringify({ savedAt, label: '', items: merged } satisfies CachedList));
   } catch {
     // Storage full or blocked: the cache is a convenience only.
   }
+}
+
+/** Sections this browser has read whose title, 課號, school, term or teacher contains every word of `query`. */
+export function searchKnown(query: string): CachedList | null {
+  const known = recall(KNOWN);
+  if (!known) return null;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const items = known.items.filter((item) => {
+    const text = [item.title, item.courseCode ?? '', item.schoolName, item.term, ...item.instructors].join(' ').toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  return { ...known, items };
 }
 
 export function recall(key: string): CachedList | null {

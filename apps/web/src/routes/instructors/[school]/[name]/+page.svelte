@@ -135,7 +135,7 @@
     {#if truncated}<p class="browse-note">這裡可篩選最近 {displayValue(data.listed)} 班（共 {displayValue(summary.offerings)} 班）。<a href={`/?${new URLSearchParams({ school: instructor.school, term: 'all', q: instructor.name })}`}>按教師姓名查找較早班次</a></p>{/if}
     {#if data.rows.length}
       {#if data.totalPages > 1 || filtered}<p class="browse-note">{displayValue(data.firstRow)}–{displayValue(data.firstRow + data.rows.length - 1)}／{displayValue(data.matched)} 班</p>{/if}
-      <SchoolsOfferingTable offerings={data.rows} groupTerms={data.termsByCourse} ratings={data.summaryRatings} mode="instructor" caption="授課班次" oldestFirst={data.oldestFirst} showTerm />
+      <SchoolsOfferingTable offerings={data.rows} groupTerms={data.termsByCourse} ratings={data.summaryRatings} mode="instructor" caption="授課班次" oldestFirst={data.oldestFirst} showTerm saveable />
       <Pagination url={new URL('#offerings', page.url)} page={data.page} totalPages={data.totalPages} label="授課班次分頁" />
     {:else}
       <EmptyState title="沒有符合條件的開課班次" description={truncated ? '這個條件在已列出的班次中沒有結果。' : '試試其他學期或課程。'}>
@@ -186,7 +186,8 @@
   .rating-courses ul { margin: 0; padding-inline-start: var(--space-5); }
   .return-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .back-meta { color: var(--ink-2); font-weight: 500; }
-  .back-course { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; }
+  /* One inline run, so the underline is one piece; the padding keeps a 44 px target. */
+  .back-course { display: inline-block; padding-block: calc((var(--target-min) - 1.45em) / 2); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; line-height: 1.45; }
   .crumbs-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); min-width: 0; }
   .instructor-page .crumbs-row + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
   .instructor-page :global(:is(#instructor-top, #history, #offerings, #discussions, #rated-courses)) { scroll-margin-block-start: 4.5rem; }

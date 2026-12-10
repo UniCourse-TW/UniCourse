@@ -56,7 +56,11 @@
     if (pathname === href) return 'page';
     if (pathname.startsWith(href === '/' ? '/courses/' : `${href}/`)) return 'location';
     // Instructor pages sit under a school (their breadcrumb starts 學校 / …).
-    if (href === '/schools' && pathname.startsWith('/instructors/')) return 'location';
+    // Reached from a course page (?from=), it is still part of the search flow, so 查課 stays lit.
+    if (pathname.startsWith('/instructors/')) {
+      const fromCourse = page.url.searchParams.has('from');
+      if (href === (fromCourse ? '/' : '/schools')) return 'location';
+    }
     return undefined;
   }
 </script>
@@ -185,7 +189,8 @@
   .nav-shortlist .count.zero { background: var(--chip); color: var(--ink-2); }
   /* Phones: the bookmark and its count (0 included) stay; the word goes, so the header keeps one row
      beside the wordmark even when signed in. Wider screens show「候選」 as well. */
-  @media (max-width: 30rem) { .nav-shortlist .label { display: none; } }
+  /* Phones keep the word 「候選」 (the destination after 加入); only very narrow screens drop it. */
+  @media (max-width: 20rem) { .nav-shortlist .label { display: none; } }
   .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
   /* Phones: the shortlist's compare bar is pinned to the bottom, so notices (with 復原) sit above it. */
   @media (max-width: 40rem) {

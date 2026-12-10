@@ -7,6 +7,8 @@
   import Badge from '$lib/ui/Badge.svelte';
   import DataTable from '$lib/ui/DataTable.svelte';
   import { displayValue } from '$lib/ui/format';
+  import { offeringLabel } from '$lib/shortlist-format';
+  import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import type { TableColumn } from '$lib/ui/types';
 
   interface Props {
@@ -18,9 +20,11 @@
     oldestFirst?: boolean;
     order?: { column: string; direction: 'ascending' | 'descending' };
     groupTerms?: ReadonlyMap<string, readonly (readonly [string, number])[]>;
+    /** A compact 加入候選 toggle per section (the instructor page), like the search results. */
+    saveable?: boolean;
   }
 
-  let { offerings, mode, caption, ratings, showTerm, oldestFirst = false, order, groupTerms }: Props = $props();
+  let { offerings, mode, caption, ratings, showTerm, oldestFirst = false, order, groupTerms, saveable = false }: Props = $props();
   const courseHref = (row: Offering) => `/courses/${row.id}`;
   const termColumn: TableColumn<Offering> = { id: 'term', label: '學期', value: (row) => row.term, sortable: true };
   const gradeColumn: TableColumn<Offering> = { id: 'grade', label: '年級', value: (row) => row.grade, align: 'center', width: '3.5rem' };
@@ -68,7 +72,8 @@
     ...(mode === 'department' && offerings.some(({ grade }) => grade) ? [gradeColumn] : []),
     { id: 'category', label: '學分／類別', width: '8.75rem' },
     { id: 'enrollment', label: mode === 'department' ? '匯入時人數／名額' : '人數／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '9rem' },
-    { id: 'schedule', label: '時間地點' }
+    { id: 'schedule', label: '時間地點' },
+    ...(saveable ? [{ id: 'save', label: '候選', width: '6.5rem' }] : [])
   ]);
 
   function groupLabel(group: Offering[]) {
@@ -242,6 +247,7 @@
   {:else if column.id === 'unit'}{@render unit(row)}
   {:else if column.id === 'enrollment'}{@render enrollment(row)}{#if !grouped}{@render rating(row)}{/if}
   {:else if column.id === 'schedule'}{@render schedule(row)}
+  {:else if column.id === 'save'}<ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" />
   {:else if column.id === 'category'}
     <span title={row.credits === 0 ? '校方列為 0 學分' : requirement(row)}>
       {#if credits(row)}<span class="credit-value">{credits(row)}{#if category(row)} · {/if}</span>{/if}{category(row) ?? (credits(row) ? '' : '—')}
@@ -314,6 +320,7 @@
         <div class="meeting">{@render schedule(row)}</div>
         {#if !grouped}{@render rating(row)}{/if}
       </div>
+      {#if saveable}<div class="card-save"><ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" /></div>{/if}
     </div>
   </div>
 {/snippet}
@@ -410,6 +417,7 @@
     .card-ids:empty { display: none; }
     .card-ids { font-variant-numeric: tabular-nums; }
     .card-meta .offer-code { color: var(--ink); }
+    .card-save { position: relative; z-index: 1; grid-column: 2; grid-row: 2; align-self: center; }
     .secondary-meta { display: flex; grid-column: 1; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); color: var(--ink-2); }
     .card-view :is(.people a, .people summary, .official-source, .rating-sample) { position: relative; display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .card-view .people summary { display: list-item; }

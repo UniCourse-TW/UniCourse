@@ -92,7 +92,7 @@
   let sections = $derived.by(() => {
     // `short` is the phone label, so the sticky row fits 390 px; the full label stays the accessible name.
     const list: { id: string; label: string; short: string; count?: number }[] = [{ id: 'history', label: '歷年開課', short: '歷年' }];
-    const external = { id: 'external-reviews', label: '外站討論', short: '外站', count: externalTotal || undefined };
+    const external = { id: 'external-reviews', label: '外站討論', short: '外站討論', count: externalTotal || undefined };
     if (externalFirst) list.push(external);
     if (communityEmpty) list.push({ id: 'ratings', label: '站內評價與討論', short: '評價與討論', count: 0 });
     else {
@@ -214,7 +214,7 @@
         <a class="button" href={syllabus} target="_blank" rel="noopener noreferrer">課綱<span aria-hidden="true"> ↗</span><span class="sr-only">（外部網站）</span></a>
       {/if}
       <p class="actions-note stored">{data.shortlist.source === 'account' ? '候選清單存在帳號，換裝置登入也看得到' : '候選清單存在這個瀏覽器（未登入）'}{#if data.shortlist.ids.length}<a class="to-list" href="/shortlist">看候選、比較（<span class="ui-tabular">{data.shortlist.ids.length}</span> 班）<span aria-hidden="true">→</span></a>{/if}</p>
-      <p class="actions-note">更新於 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>・臺北時間{#if isHttpUrl(course.sourceUrl)}；即時名額以校方為準{/if}</p>
+      <p class="actions-note">最近匯入 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>（臺北時間）{#if isHttpUrl(course.sourceUrl)}；即時名額以校方為準{/if}</p>
     </div>
   </header>
 
@@ -250,7 +250,7 @@
           <dd class="meter" aria-hidden="true"><span style:width={`${Math.min(100, ratio * 100)}%`}></span></dd>
           {#if latestTerm}
             <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
-            <dd class="note" title="UniCourse 匯入校方資料當時的快照，即時名額以校方為準">{course.term} {ratio > 1 ? `超額，名額的 ${share}%` : `已選 ${share}%`}{#if full && ratio <= 1}<span class="nowrap">，接近額滿</span>{/if}</dd>
+            <dd class="note" title="UniCourse 匯入校方資料當時的快照，即時名額以校方為準">{course.term} {ratio > 1 ? `超額，名額的 ${share}%` : `已選 ${share}%`}{#if full && ratio <= 1}<span class="nowrap">・接近額滿</span>{/if}</dd>
           {:else}
             <!-- A finished class: its final result, said as history so it is not read as today's seats. -->
             <dd class="note">{ratio > 1 ? `最終超額，名額的 ${share}%` : `修課人數占名額 ${share}%`}</dd>
@@ -420,7 +420,7 @@
   {/if}
 
   <p class="source">
-    資料來源：{course.schoolName}{course.isDemo ? '（示範資料）' : '課程查詢系統'} · 最近匯入 <time datetime={course.importedAt}>{importedAt(course.importedAt)}</time>（臺北時間）
+    資料來源：{course.schoolName}{course.isDemo ? '（示範資料）' : '課程查詢系統'} · 最近匯入 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>（臺北時間）
   </p>
 </div>
 
@@ -456,7 +456,7 @@
   .key-facts .room::before { content: '・'; color: var(--muted); }
   .key-facts .sep { color: var(--muted); }
   /* Teacher links: invisible block padding makes a 44 px tall target without changing the line. */
-  .key-facts .people a { padding-block: 0.75rem; }
+  .key-facts .people a { padding-block: 0.75rem; white-space: nowrap; }
   .key-facts .detail { display: inline-grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block: -0.875rem; margin-inline: -0.5rem -0.875rem; color: var(--ink-2); font-size: 0.8125rem; text-decoration: none; vertical-align: middle; }
   /* Everything else about the class on one wrapping line: term, code, teachers, credits, 必選修, language. */
   /* Each item carries its dot in the gap before it; the row clips anything left of its edge, so a wrapped
@@ -562,7 +562,8 @@
     .course-page { gap: var(--space-5); }
     .top-links { margin-block-end: calc(-1 * var(--space-4)); }
     .actions :global(.shortlist-toggle) { flex: 1 1 100%; }
-    .actions :global(.shortlist-toggle button) { inline-size: 100%; }
+    /* Full width only while it adds; once saved, 「移出候選」 is a normal-size secondary button. */
+    .actions :global(.shortlist-toggle button:not(.on)) { inline-size: 100%; }
     .actions .button { flex: 1 1 auto; }
     .actions-note { text-align: start; }
     .notes-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; font-size: var(--t-base); font-weight: 600; }

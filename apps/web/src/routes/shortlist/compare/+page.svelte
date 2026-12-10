@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
-  import { afterNavigate } from '$app/navigation';
+  import { onMount, type Snippet } from 'svelte';
+  import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import type { CompareItem } from '@unicourse/api-client';
@@ -18,9 +18,17 @@
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
   let notes = $derived(data.comparison?.notes ?? []);
+  let notesOpen = $state(true);
+  onMount(() => {
+    if (window.matchMedia('(max-width: 40rem)').matches && !notes.some((note) => noteTone(note) === 'warn')) notesOpen = false;
+  });
   let missing = $derived(data.comparison ? data.ids.length - items.length : 0);
   let letterOf = $derived(new Map(items.map((item, index) => [item.offering.id, letters[index]])));
-  let named = $derived((id: string) => letterOf.get(id) ?? id);
+  /** Notes come before the columns, so they name each one by letter and short name: 「C（臺師大 線性代數）」. */
+  let named = $derived((id: string) => {
+    const index = items.findIndex((item) => item.offering.id === id);
+    return index < 0 ? id : `${letters[index]}（${legend[index]}）`;
+  });
   /** One scale for every sparkline, so taller means more students across columns too. */
   let seriesMax = $derived(Math.max(1, ...items.flatMap((item) => item.course.series.map((point) => point.enrolled ?? point.capacity ?? 0))));
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
@@ -132,7 +140,9 @@
 
   /** 「不比這班」 changes only this view: say so, and offer the previous set back. */
   function dropped(index: number) {
-    shortlistUi.notify({ text: `已從這次比較拿掉 ${letters[index]}，它仍在候選清單`, tone: 'done', link: { href: page.url.pathname + page.url.search, label: '復原' } });
+    const previous = page.url.pathname + page.url.search;
+    // An undo notice: it stays until closed or the reader leaves the comparison (no 8-second timeout).
+    shortlistUi.notify({ text: `已從這次比較拿掉 ${letters[index]}，它仍在候選清單`, tone: 'done', undo: { label: '復原', run: () => { shortlistUi.dismiss(); void goto(previous); } } });
   }
   let heading = $state<HTMLHeadingElement>();
   afterNavigate(({ from, type }) => {
@@ -244,8 +254,8 @@
 {#snippet ratingsCell(item: CompareItem)}
   {#if item.ratings.count > 0}
     <span class="num">★ {averageScore(item.ratings.average)}</span><span class="sub">{item.ratings.count} 則評價（整門課）</span>
+    <a class="sub-link" href={`/courses/${item.offering.id}#ratings`}>看評價 →</a>
   {:else}{@render missingText('還沒有站內評價')}{/if}
-  <a class="sub-link" href={`/courses/${item.offering.id}#ratings`}>{item.ratings.count > 0 ? '看評價' : '去評價'} →</a>
 {/snippet}
 
 {#snippet externalCell(item: CompareItem)}
@@ -279,7 +289,7 @@
   <!-- Only the view is changed here; the shortlist itself is managed on /shortlist. -->
   {#if items.length > 2}
     <span class="cand-actions">
-      <a class="drop" href={without(item.offering.id)} onclick={() => dropped(index)} aria-label={`把 ${letters[index]}（${offeringLabel(item.offering)}）移出這次比較，仍留在候選清單`}>不比這班</a>
+      <a class="drop" href={without(item.offering.id)} onclick={() => dropped(index)} aria-label={`不比這班：${letters[index]}（${offeringLabel(item.offering)}），仍留在候選清單`}>不比這班</a>
     </span>
   {/if}
   </div>
@@ -314,13 +324,17 @@
       <p class="limit-note">{data.requested > data.ids.length ? `一次最多比較 ${data.ids.length} 班，只顯示前 ${data.ids.length} 班。` : ''}{missing > 0 ? `有 ${missing} 個班次已找不到，沒有列出。` : ''}</p>
     {/if}
     {#if notes.length}
+      <!-- Open on wide screens and whenever a note changes the decision (時段衝突、已下架); on phones the
+           rest folds into one line so the compared values come first. -->
       <section class="notes" aria-labelledby="notes-title">
-        <h2 id="notes-title">比較前先看：資料口徑不同的地方</h2>
-        <ul>
-          {#each notes as note, index (index)}
-            <li class={noteTone(note)}>{noteText(note, named, items.length)}</li>
-          {/each}
-        </ul>
+        <details bind:open={notesOpen}>
+          <summary><h2 id="notes-title">比較前先看：資料口徑不同的地方<span class="notes-count">（{notes.length} 項）</span></h2></summary>
+          <ul>
+            {#each notes as note, index (index)}
+              <li class={noteTone(note)}>{noteText(note, named, items.length)}</li>
+            {/each}
+          </ul>
+        </details>
       </section>
     {/if}
 
@@ -399,8 +413,15 @@
   .dek { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-base); }
   .dek strong { color: var(--ink); font-weight: 650; }
   .limit-note { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
-  .notes { padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--info) 5%, var(--panel-raised)); }
-  .notes h2 { margin: 0 0 var(--space-1); font-size: var(--t-base); }
+  .notes { padding: var(--space-1) var(--space-4); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--info) 5%, var(--panel-raised)); }
+  .notes h2 { display: inline; margin: 0; font-size: var(--t-base); }
+  .notes summary { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; list-style: none; }
+  .notes summary::-webkit-details-marker { display: none; }
+  .notes summary::before { content: '▸'; color: var(--muted); transition: transform 120ms; }
+  .notes details[open] summary::before { transform: rotate(90deg); }
+  .notes summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+  .notes-count { color: var(--muted); font-weight: 450; }
+  .notes details[open] ul { margin-block-end: var(--space-1); }
   .notes ul { display: grid; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-5); color: var(--ink-2); font-size: var(--t-base); }
   .notes li.warn { color: var(--ink); font-weight: 600; }
   .notes li.warn::marker { color: var(--warn); }
@@ -461,6 +482,8 @@
   .desktop { border: 1px solid var(--line); border-radius: var(--radius-panel); }
   @media (max-width: 64rem) { .desktop { overflow-x: auto; } .grid thead th, .grid .corner { position: static; } }
   .grid { inline-size: 100%; min-inline-size: calc(10rem + var(--cols) * 13rem); border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--t-base); line-height: var(--leading-table); overflow-wrap: anywhere; }
+  /* CJK names and rooms break at 、／spaces, not inside 「劉測試」 or 「綜合教學大樓」. */
+  .grid td, .p-cell dd { word-break: keep-all; overflow-wrap: break-word; }
   .grid :is(th, td) { padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; }
   .grid thead th, .grid .corner { position: sticky; inset-block-start: var(--shell-height); z-index: 2; background: var(--table-head); border-block-end: 2px solid var(--line); }
   .grid .corner { inline-size: 10rem; }
@@ -485,7 +508,7 @@
     .p-row { padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
     .p-row h3 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
     .p-row dl { display: grid; gap: var(--space-2); margin: 0; }
-    .p-cell dt { display: flex; flex-direction: column; gap: 2px; }
+    .p-cell dt { display: flex; flex-wrap: wrap; align-content: start; gap: 2px; max-inline-size: 5.5rem; }
     .p-cell { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
     .p-cell.only { display: block; }
     .p-cell dd { margin: 0; min-width: 0; }

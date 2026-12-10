@@ -64,7 +64,7 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 2 個班次' })).toBeVisible();
   const notes = page.getByRole('region', { name: /資料口徑不同的地方/ });
   await expect(notes).toContainText('班次來自不同學期（115-1、114-2）');
-  await expect(notes).toContainText('B 是較舊學期的班次');
+  await expect(notes).toContainText(/B（[^）]+） 是較舊學期的班次/);
   // Same teacher and course: the phone layout says so once instead of repeating it.
   const offering = page.getByRole('region', { name: /學期的班次|各自學期的班次/ });
   await expect(offering.getByRole('heading', { name: /教師\s*全部相同/ })).toBeVisible();
@@ -185,10 +185,10 @@ test('dropping a column from the comparison can be undone', async ({ page }) => 
   expect(ids).toHaveLength(3);
   await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
-  await page.getByRole('link', { name: /^把 A（.*）移出這次比較/ }).first().click();
+  await page.getByRole('link', { name: /^不比這班：A（/ }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 2 個班次' })).toBeVisible();
   await expect(page.getByText('已從這次比較拿掉 A，它仍在候選清單')).toBeVisible();
-  await page.getByRole('link', { name: '復原', exact: true }).click();
+  await page.getByRole('button', { name: '復原', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
 });
 
