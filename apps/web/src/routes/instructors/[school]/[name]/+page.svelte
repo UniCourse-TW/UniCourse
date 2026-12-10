@@ -83,7 +83,7 @@
   <SchoolsSectionLinks sections={[
     { id: 'history', label: '歷年授課' },
     { id: 'offerings', label: '開課列表' },
-    { id: 'discussions', label: data.externalReviews?.posts.length ? '看網路討論' : '外站搜尋' }
+    { id: 'discussions', label: data.externalReviews?.posts.length ? '外站討論' : '外站搜尋' }
   ]} />
 
   <div class="browse-compact-stats instructor-stats">

@@ -28,6 +28,8 @@
   }
 
   let { offerings, mode, caption, ratings, showTerm, oldestFirst = false, order, groupTerms, saveable = false, selfName }: Props = $props();
+  /** Only sections of the newest listed term get 加入 here; older ones are history (their course page still can). */
+  let latestTerm = $derived(offerings.reduce((latest, { term }) => (term > latest ? term : latest), ''));
   const courseHref = (row: Offering) => `/courses/${row.id}`;
   const termColumn: TableColumn<Offering> = { id: 'term', label: '學期', value: (row) => row.term, sortable: true };
   const gradeColumn: TableColumn<Offering> = { id: 'grade', label: '年級', value: (row) => row.grade, align: 'center', width: '3.5rem' };
@@ -212,14 +214,14 @@
 
 {#snippet summary(row: Offering, grouped: boolean)}
   {@const stats = ratings.get(row.courseCode)}
-  {#snippet title()}{#if grouped}{row.classCode ? `${row.classCode} 班` : '查看班次'}{:else}{row.title}{/if}{/snippet}
+  {#snippet title()}{#if grouped}{row.term} 學期{row.classCode ? `・${row.classCode} 班` : ''}{:else}{row.title}{/if}{/snippet}
   {#snippet ratingTag()}{@render rating(row)}{/snippet}
   {#snippet save()}<ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" />{/snippet}
   <!-- The teacher is this page's subject, so names stay plain text (no link back to the same page). -->
-  <SectionSummary offering={row} hideSchool hideTerm={!showTerm} heading={grouped ? 'h4' : 'h3'} {selfName}
+  <SectionSummary offering={row} hideSchool hideTerm={!showTerm || grouped} hideClass={grouped} heading={grouped ? 'h4' : 'h3'} {selfName}
     linkLabel={grouped ? `${row.title} ${row.term} ${row.classCode ? `${row.classCode} 班` : '班次'}` : undefined}
     seats={{ enrolled: row.enrolled, capacity: reportedCapacity(row) }} titleText={title}
-    tags={!grouped && stats?.average != null ? ratingTag : undefined} actions={saveable ? save : undefined} />
+    tags={!grouped && stats?.average != null ? ratingTag : undefined} actions={saveable && row.term === latestTerm ? save : undefined} />
 {/snippet}
 
 {#snippet cellContent(row: Offering, column: TableColumn<Offering>)}

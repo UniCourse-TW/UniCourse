@@ -130,8 +130,8 @@ test('returns a localized 404 for an unknown department', async ({ page }) => {
 
 test('shows indexed instructor discussions separately from outbound searches', async ({ page }) => {
   await page.goto(`/instructors/nthu/${encodeURIComponent('王示範')}`);
-  await page.getByRole('link', { name: '看網路討論 ↓' }).click();
-  const discussions = page.getByRole('region', { name: '網路上的討論' });
+  await page.getByRole('link', { name: '外站討論 ↓' }).click();
+  const discussions = page.getByRole('region', { name: '外站討論' });
   await expect(discussions.getByText('已索引 2 篇')).toBeVisible();
   await expect(discussions.getByRole('link', { name: /線性代數 王示範/ })).toHaveAttribute('href', 'https://example.com/demo/ptt/DEMO_Course/1');
   await expect(discussions.getByText(/示範資料：老師講解清楚/)).toBeVisible();

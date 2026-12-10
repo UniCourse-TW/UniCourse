@@ -130,6 +130,15 @@
     return [...byValue.values()].filter((group) => group.length > 1 && group.length < items.length).map((group) => group.join('、'));
   }
 
+  /** 「同一門課」 is said once per group (in its header), not on every course-wide row. */
+  function courseTag(rows: Row[]) {
+    const row = rows.find((candidate) => candidate.matchLabel);
+    if (!row || items.length < 2) return null;
+    if (same(row)) return `全部${row.matchLabel}`;
+    const pairs = matches(row);
+    return pairs.length ? pairs.map((group) => `${group} ${row.matchLabel}`).join('；') : null;
+  }
+
   /** Phone cells: columns with the same value share one cell (「A B」), in first-appearance order. */
   function cells(row: Row) {
     const shared = new Map<string, number[]>();
@@ -372,12 +381,12 @@
         {#each groups as group (group.key)}
           {@const parts = split(group.rows)}
           <tbody>
-            <tr class="group"><th scope="colgroup" colspan={items.length + 1}>{group.title}<span class="group-note">{group.note}</span></th></tr>
+            <tr class="group"><th scope="colgroup" colspan={items.length + 1}>{group.title}{#if courseTag(group.rows)}<span class="match-tag">{courseTag(group.rows)}</span>{/if}<span class="group-note">{group.note}</span></th></tr>
             {#each parts.shown as row (row.key)}
               {@const allSame = same(row)}
               {@const pairs = matches(row)}
               <tr class:same={allSame}>
-                <th scope="row">{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</th>
+                <th scope="row">{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</th>
                 {#each items as item (item.offering.id)}<td>{@render row.cell(item)}</td>{/each}
               </tr>
             {/each}
@@ -408,18 +417,18 @@
       {#each groups as group (group.key)}
         {@const parts = split(group.rows)}
         <section class="p-group" aria-labelledby={`p-${group.key}`}>
-          <h2 id={`p-${group.key}`}>{group.title}<span class="group-note">{group.note}</span></h2>
+          <h2 id={`p-${group.key}`}>{group.title}{#if courseTag(group.rows)}<span class="match-tag">{courseTag(group.rows)}</span>{/if}<span class="group-note">{group.note}</span></h2>
           {#each parts.shown as row (row.key)}
             {@const allSame = same(row)}
             {@const pairs = matches(row)}
             <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
-              <h3>{row.label}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
+              <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
               {#if allSame}
                 <div class="p-cell only">{@render row.cell(items[0])}</div>
               {:else}
                 <dl>
                   {#each cells(row) as group (group.join())}
-                    <div class="p-cell"><dt>{#each group as index (index)}<span class="letter small">{letters[index]}</span><span class="sr-only">{offeringLabel(items[index].offering)}</span>{/each}</dt><dd>{@render row.cell(items[group[0]])}</dd></div>
+                    <div class="p-cell"><dt>{#each group as index (index)}<span class="letter small">{letters[index]}</span><span class="cell-name" aria-hidden="true">{legend[index]}</span><span class="sr-only">{offeringLabel(items[index].offering)}</span>{/each}</dt><dd>{@render row.cell(items[group[0]])}</dd></div>
                   {/each}
                 </dl>
               {/if}
@@ -516,6 +525,7 @@
   .token { white-space: nowrap; }
   .match-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-xs); font-weight: 650; white-space: nowrap; }
   .grid th .match-tag, .grid th .same-tag { margin: 2px 0 0; }
+  .group .match-tag, .p-group h2 .match-tag { background: var(--panel-raised); }
   .row-hint { display: block; margin-block-start: 2px; color: var(--muted); font-size: var(--t-xs); font-weight: 450; }
   .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
   .group-note { display: block; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
@@ -585,4 +595,9 @@
     .legend.floating { display: none; }
   }
   :global(html[data-large-text]) .legend.floating { display: none; }
+  /* …so at large text each phone cell names its column beside the letter, above the value. */
+  .cell-name { display: none; }
+  :global(html[data-large-text]) .p-cell { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  :global(html[data-large-text]) .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
+  :global(html[data-large-text]) .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
 </style>

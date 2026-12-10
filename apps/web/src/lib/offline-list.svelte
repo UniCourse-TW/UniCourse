@@ -45,8 +45,8 @@
   /** A kept summary in the shape of a section row; credits, 必選修 and seats are not kept, so they stay out. */
   function asOffering(item: CachedOffering): ComponentProps<typeof SectionSummary>['offering'] {
     return {
-      id: item.id, title: item.title, school: '', schoolName: item.schoolName, term: item.term, classCode: item.classCode, courseCode: item.courseCode,
-      instructors: item.instructors, credits: null, requirement: null, requirementText: null, schedule: null, scheduleText: item.schedule.join('\n'), isDemo: false
+      id: item.id, title: item.title, school: item.school ?? '', schoolName: item.schoolName, term: item.term, classCode: item.classCode, courseCode: item.courseCode,
+      instructors: item.instructors, credits: null, requirement: null, requirementText: null, schedule: null, scheduleText: null, isDemo: item.isDemo ?? false
     };
   }
   const label = (item: CachedOffering) => offeringLabel({ title: item.title, schoolName: item.schoolName, term: item.term, classCode: item.classCode });
@@ -62,7 +62,7 @@
       <label for={`${uid}-q`}>在這個瀏覽器看過的班次裡找（不需連線）</label>
       <input id={`${uid}-q`} type="search" value={query ?? searchable} placeholder="課名、課號、學校或教師" maxlength="100"
         oninput={(event) => (query = event.currentTarget.value)} aria-describedby={`${uid}-count`} />
-      <p class="count" id={`${uid}-count`} role="status">{query === null ? `上次搜尋的 ${shown.items.length} 班` : `找到 ${shown.items.length} 班（只含看過的班次）`}</p>
+      <p class="count" id={`${uid}-count`} role="status">{query === null ? `上次搜尋的 ${shown.items.length} 個班次` : `找到 ${shown.items.length} 個班次（只含看過的）`}</p>
     </div>
   {/if}
 
@@ -75,7 +75,7 @@
         {@const capped = !chosen.includes(item.id) && chosen.length >= LIMIT}
         <li>
           <!-- The same row as the live lists, minus what only the catalog can say (course page, credits, seats). -->
-          <SectionSummary offering={asOffering(item)} href={null} seats={false} showCredits={false} linkTeachers={false} heading={comparable || level === 3 ? 'h4' : 'h3'} hideTerm={comparable}>
+          <SectionSummary offering={asOffering(item)} lines={item.schedule} href={null} seats={false} showCredits={false} linkTeachers={false} heading={comparable || level === 3 ? 'h4' : 'h3'} hideTerm={comparable}>
             {#snippet lead()}
               {#if comparable}
                 <label class="pick"><input type="checkbox" checked={chosen.includes(item.id)} disabled={capped}
@@ -171,5 +171,9 @@
   @media (max-width: 40rem) {
     .side { display: none; }
     .side-stack { display: block; }
+    /* Phones: 加入／移出 and 校方課程頁 go under the facts, so the title and school keep the full width. */
+    .offline :global(.section-summary .actions) { grid-row: 3; grid-column: 1 / -1; }
+    .offline :global(.section-summary.with-lead .actions) { grid-column: 2 / -1; }
+    .acts { justify-content: start; }
   }
 </style>

@@ -34,6 +34,8 @@
     labels?: boolean;
     /** Schedule lines shown before 「（共 N 時段）」. */
     scheduleLimit?: number;
+    /** The title already names the 班次 (e.g. grouped lists). */
+    hideClass?: boolean;
     /** Replaces the schedule lines (e.g. already formatted by the caller). */
     lines?: string[];
     /** Renders one teacher name (e.g. with a keyword match marked); defaults to the plain name. */
@@ -55,16 +57,20 @@
 
   let {
     offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, seats, scaleMax,
-    labels = true, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
+    labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
   }: Props = $props();
 
   let lines = $derived(givenLines ?? readableScheduleLines(offering));
   let shown = $derived(lines.slice(0, scheduleLimit));
   let seatData = $derived(seats === false ? null : seats ?? { enrolled: offering.enrolled, capacity: offering.capacity });
   let kind = $derived(requirement(offering));
+  /** On a teacher's own page their name is the page subject: co-teachers move to the meta line instead. */
+  let coTeachers = $derived(selfName ? offering.instructors.filter((name) => name !== selfName) : []);
+  /** 「週三 第 3、4 節 · 綜合教學大樓 R312」 → parts that wrap as units, so a room never splits from its number. */
+  const parts = (line: string) => line.split(' · ');
 </script>
 
-<div class="section-summary" class:with-lead={Boolean(lead)} class:quiet-labels={!labels}>
+<div class="section-summary" class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
   {#if lead}<div class="lead">{@render lead()}</div>{/if}
   <div class="head">
     <svelte:element this={heading} class="title">
@@ -76,19 +82,20 @@
     <p class="meta">
       {#if !hideSchool}<span class="school">{offering.schoolName}</span>{/if}
       {#if !hideTerm}<span class="mono">{offering.term}</span>{/if}
-      {#if offering.classCode}<span>班次 <span class="mono">{offering.classCode}</span></span>{/if}
+      {#if offering.classCode && !hideClass}<span>班次 <span class="mono">{offering.classCode}</span></span>{/if}
       <span class="mono code">{offering.courseCode}</span>
+      {#if coTeachers.length}<span>與 {coTeachers.join('、')} 合授</span>{/if}
       {#if offering.department}<span class="dept">{offering.department}</span>{/if}
     </p>
     {#if tags}<div class="tags">{@render tags()}</div>{/if}
   </div>
   {#if actions}<div class="actions">{@render actions()}</div>{/if}
   <dl class="facts">
-    <div class="fact teachers"><dt>教師</dt><dd>
+    {#if !selfName}<div class="fact teachers"><dt>教師</dt><dd>
       {#each offering.instructors as name, index (name)}{#if index > 0}、{/if}{#if linkTeachers && name !== selfName}<a class="name" href={instructorHref(offering.school, name)}>{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</a>{:else}<span class="name">{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</span>{/if}{:else}<span class="missing">未公布</span>{/each}
-    </dd></div>
+    </dd></div>{/if}
     <div class="fact when"><dt>時間地點</dt><dd>
-      {#each shown as line, index (index)}<span class="line">{line}</span>{:else}<span class="missing">未公布</span>{/each}
+      {#each shown as line, index (index)}<span class="line">{#each parts(line) as part, at (at)}{#if at > 0}{' · '}{/if}<span class="part">{part}</span>{/each}</span>{:else}<span class="missing">未公布</span>{/each}
       {#if lines.length > shown.length}<span class="more">（共 {lines.length} 時段）</span>{/if}
     </dd></div>
     {#if showCredits}<div class="fact credits"><dt>學分</dt><dd>
@@ -129,14 +136,18 @@
   dd { margin: 0; min-inline-size: 0; color: var(--ink); word-break: keep-all; overflow-wrap: break-word; }
   .name { white-space: nowrap; }
   .line { display: block; }
+  .part { display: inline-block; max-inline-size: 100%; }
   .more, .missing, .sep { color: var(--muted); }
   .more { font-size: var(--t-sm); }
   .extra { grid-column: 1 / -1; }
   .with-lead .extra { grid-column: 2 / -1; }
+  /* Large text: each label sits above its value, so values keep the full width. */
+  :global(html[data-large-text]) .fact { grid-template-columns: 1fr; gap: 0; }
   /* Wide: the four facts in one aligned row. */
   @container (min-width: 46rem) {
     .facts { grid-template-columns: var(--summary-cols, minmax(7rem, 1.1fr) minmax(11rem, 1.8fr) minmax(6.5rem, 0.8fr) minmax(8.5rem, 1fr)); gap: var(--space-1) var(--space-4); }
     .fact { grid-template-columns: 1fr; gap: 0; }
+    .self-page .facts { grid-template-columns: var(--summary-cols-self, minmax(11rem, 1.8fr) minmax(6.5rem, 0.8fr) minmax(8.5rem, 1fr)); }
     .quiet-labels dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
 </style>

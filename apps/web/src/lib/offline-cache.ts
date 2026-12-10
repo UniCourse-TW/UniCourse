@@ -1,4 +1,4 @@
-import { scheduleLines } from './schedule';
+import { readableScheduleLines } from './schedule';
 import type { Offering } from '@unicourse/api-client';
 
 /**
@@ -14,8 +14,13 @@ export interface CachedOffering {
   term: string;
   classCode: string | null;
   instructors: string[];
+  /** Already formatted for reading (「週三 第 3、4 節 · 綜合教學大樓 R312」); shown as is, never decoded again. */
   schedule: string[];
   sourceUrl: string | null;
+  /** School code, absent in copies saved before it was kept. */
+  school?: string;
+  /** Synthetic sample section, so the outage copy keeps its 示範 badge. */
+  isDemo?: boolean;
 }
 
 export interface CachedList {
@@ -29,13 +34,14 @@ export interface CachedList {
 const PREFIX = 'uc:offline:';
 const MAX_ITEMS = 60;
 
-type Source = Pick<Offering, 'id' | 'title' | 'courseCode' | 'schoolName' | 'term' | 'classCode' | 'instructors' | 'schedule' | 'scheduleText' | 'sourceUrl'>;
+type Source = Pick<Offering, 'id' | 'title' | 'courseCode' | 'schoolName' | 'term' | 'classCode' | 'instructors' | 'schedule' | 'scheduleText' | 'sourceUrl' | 'school' | 'isDemo'>;
 
 export function summarize(offering: Source): CachedOffering {
   return {
     id: String(offering.id), title: offering.title, courseCode: offering.courseCode, schoolName: offering.schoolName, term: offering.term,
-    classCode: offering.classCode ?? null, instructors: offering.instructors, schedule: scheduleLines(offering),
-    sourceUrl: offering.sourceUrl && /^https?:\/\//i.test(offering.sourceUrl) ? offering.sourceUrl : null
+    classCode: offering.classCode ?? null, instructors: offering.instructors, schedule: readableScheduleLines(offering),
+    sourceUrl: offering.sourceUrl && /^https?:\/\//i.test(offering.sourceUrl) ? offering.sourceUrl : null,
+    school: offering.school, isDemo: offering.isDemo
   };
 }
 

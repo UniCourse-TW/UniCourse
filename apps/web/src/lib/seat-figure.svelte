@@ -35,11 +35,13 @@
     {#if count == null && seats == null}<span class="missing">未公布</span>
     {:else}
       <span class="nums ui-tabular"><strong>{count == null ? '未公布' : displayValue(count)}</strong> / {seats == null ? '未公布' : displayValue(seats)}{#if seats != null}{' 人'}{/if}</span>
-      {#if ratio != null && !status}<span class="pct ui-tabular">{Math.round(ratio * 100)}%</span>{/if}
-      {#if status}<span class="status" class:over={status === '超額'}>{status}{#if status === '超額'}{' '}{Math.round(ratio! * 100)}%{/if}</span>{/if}
+      <!-- The percentage on every row; a status word is added next to it, never instead of it. -->
+      {#if ratio != null}<span class="pct ui-tabular">{Math.round(ratio * 100)}%</span>{/if}
+      {#if status}<span class="status" class:over={status === '超額'}>{status}</span>{/if}
     {/if}
   </span>
-  {#if meter && (count != null || seats != null)}
+  <!-- No quota, no bar: a fill with nothing to measure against would compete with the real fill levels. -->
+  {#if meter && seats != null}
     <span class="meter" aria-hidden="true">
       {#if count != null}<span class="fill" class:over={ratio != null && ratio > 1} style:inline-size={`${Math.min(100, (100 * count) / scale)}%`}></span>{/if}
       {#if seats != null}<span class="tick" style:inset-inline-start={`${Math.min(100, (100 * seats) / scale)}%`}></span>{/if}

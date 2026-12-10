@@ -12,6 +12,12 @@ export default defineConfig({
     {
       command: 'node ./node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 5173 --strictPort',
       url: 'http://127.0.0.1:5173'
+    },
+    {
+      // Same app with its catalog API pointing nowhere, for the outage copies (tests/offline.spec.ts).
+      command: 'node ./node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 5175 --strictPort',
+      url: 'http://127.0.0.1:5175',
+      env: { API_ORIGIN: 'http://127.0.0.1:9' }
     }
   ]
 });

@@ -187,9 +187,11 @@
   .set-light { display: none; }
   /* Icons grow with the root text size (150 % text), like the labels next to them. */
   .icon-action svg { inline-size: 1.2rem; block-size: 1.2rem; }
-  .nav-shortlist[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
+  /* One current-page style across the header: the same underline as the tabs. */
+  .nav-shortlist[aria-current] { color: var(--brand-ink); box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
   /* On the search page itself the shortcut only marks the place; it must not compete with 「搜尋」. */
-  .nav-search[aria-current] { color: var(--brand-ink); box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
+  /* The 查課 tab already marks the page; the search shortcut only takes the brand colour. */
+  .nav-search[aria-current] { color: var(--brand-ink); }
   .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
   /* The word stays on phones too: a bare bookmark icon is not obviously「候選清單」. */
   .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }

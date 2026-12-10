@@ -33,7 +33,16 @@
     return [...byTerm].sort(([left], [right]) => compareTerms(right, left));
   });
   /** Pre-ticked: the first offerings of the newest term, up to the comparison limit. */
-  let defaultPicked = $derived((groups[0]?.[1] ?? []).slice(0, COMPARE_LIMIT).map((item) => item.offering.id));
+  /** First visit: the newest term's sections, sections of the same course first (the usual comparison). */
+  let defaultPicked = $derived.by(() => {
+    const list = groups[0]?.[1] ?? [];
+    const courseOf = (item: (typeof list)[number]) => `${item.offering.school}|${item.offering.courseCode}`;
+    const count = new Map<string, number>();
+    for (const item of list) count.set(courseOf(item), (count.get(courseOf(item)) ?? 0) + 1);
+    return [...list].sort((a, b) => count.get(courseOf(b))! - count.get(courseOf(a))!).slice(0, COMPARE_LIMIT).map((item) => item.offering.id);
+  });
+  /** Set when a fifth box was tried, so the cap note is emphasised once. */
+  let capNudge = $state(false);
   let picked = $state<string[] | null>(null);
   let chosen = $derived((picked ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
   let full = $derived(chosen.length >= COMPARE_LIMIT);
@@ -190,7 +199,7 @@
       <form id="compare-form" class="compare-bar" class:capped={enhanced && full} action="/shortlist/compare" method="GET" onsubmit={compare}>
         <p class="hint" id="compare-hint">
           <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}</span>
-          <span class="hint-rest">{#if enhanced && full}・已達上限，取消一班才能換{:else if picked === null && defaultPicked.length > 1}・已先勾最新學期前 {defaultPicked.length} 班{:else}・勾 2–{COMPARE_LIMIT} 班並排比較{/if}</span>
+          <span class="hint-rest" class:nudge={capNudge && full}>{#if enhanced && full}・已達上限，先取消一班{:else if picked === null && defaultPicked.length > 1}・已先勾最新學期 {defaultPicked.length} 班，同一門課優先{:else}・勾 2–{COMPARE_LIMIT} 班並排比較{/if}</span>
         </p>
         <button class="button primary" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
           比較所選 <span class="ui-tabular">{chosen.length}</span> 班
@@ -210,8 +219,12 @@
                 <SectionSummary {offering} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
-                      <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked} disabled={enhanced && !checked && full}
+                      <!-- At the cap an unticked box keeps its normal look (a greyed native box is hard to read);
+                           ticking it is refused and the bar above says why. -->
+                      <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked}
+                        aria-disabled={enhanced && !checked && full ? 'true' : undefined}
                         aria-describedby={enhanced && !checked && full ? 'compare-hint' : undefined}
+                        onclick={(event) => { if (!checked && full) { event.preventDefault(); capNudge = true; } }}
                         onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
                       <span class="sr-only">比較 {offeringLabel(offering)}</span>
                     </label>
@@ -265,7 +278,7 @@
   /* Large text: nothing pinned; the bar stays where it is in the page. */
   :global(html[data-large-text]) .compare-bar { position: static; box-shadow: none; }
   .picked-count { color: var(--ink); font-weight: 700; }
-  .hint-rest { color: var(--ink-2); }
+  .hint-rest { color: var(--ink-2); white-space: nowrap; }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -275,8 +288,8 @@
   .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
   /* At the cap the unticked boxes stay plainly visible (no fading); the bar above says why they are off. */
-  .pick input:disabled { cursor: not-allowed; opacity: 1; }
-  .pick:has(input:disabled) { cursor: not-allowed; }
+  .pick:has(input[aria-disabled='true']), .pick input[aria-disabled='true'] { cursor: not-allowed; }
+  .hint-rest.nudge { color: var(--ink); font-weight: 700; }
   .mono { font-family: var(--font-mono); }
   .clash { display: inline-flex; align-items: baseline; gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
   .clash span { color: var(--warn); }

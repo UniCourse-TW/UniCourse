@@ -34,11 +34,12 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
   await expect(page).toHaveURL(/[?&]school=ntnu(&|$)/);
   await expect(page.getByRole('link', { name: '資料結構' })).toHaveCount(1);
   const course = page.getByRole('article');
-  // The chosen school and term are named once in the heading line; cards leave them to their link name.
-  await expect(page.locator('.search-header').getByText('國立臺灣師範大學', { exact: true })).toBeVisible();
+  // The chosen school and term are named once, in the applied-filter chips; cards leave them to their link name.
+  const applied = page.getByRole('group', { name: '已套用的篩選' });
+  await expect(applied.getByText(/國立臺灣師範大學/)).toBeVisible();
   await expect(course.getByText('國立臺灣師範大學')).toHaveCount(0);
   await expect(course.getByRole('link', { name: /國立臺灣師範大學 115-1/ })).toBeVisible();
-  await expect(page.locator('.search-header')).toContainText(/115-1 學期/);
+  await expect(applied).toContainText(/115-1 學期/);
   await expect(course.getByText(/DEMO101/)).toBeVisible();
 
   await page.getByRole('link', { name: '資料結構' }).click();
@@ -58,7 +59,7 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
     await expect(card.getByText(detail, { exact: true })).toBeVisible();
   }
   // School and term are chosen above, so the card leaves them to the heading line and its link name.
-  await expect(page.locator('.search-header')).toContainText(/國立清華大學\s*115-1 學期/);
+  await expect(page.getByRole('group', { name: '已套用的篩選' })).toContainText(/國立清華大學.*115-1 學期/);
   await expect(card.getByRole('link', { name: /國立清華大學 115-1/ })).toBeVisible();
   await expect(card.getByText(/週二 第 3、4 節\s+· 示範館 101/)).toBeVisible();
   await expect(card.getByText('（共 2 時段）')).toBeVisible();
@@ -66,9 +67,8 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   // Seats read 「修課 / 名額 人」 with the fill rate; the bar has a tick for the quota.
   await expect(card.locator('.seat-figure').getByText(/^58 \/ 60 人$/)).toBeVisible();
   await expect(card.locator('.seat-figure .meter .tick')).toHaveCount(1);
-  // On phones the scale key stays on one line: the short form, with the full sentence kept for wide screens.
-  await expect(page.getByText('本頁 0–60 人', { exact: true })).toBeVisible();
-  await expect(page.getByText('長條依本頁最多人數縮放（0–60 人），換頁不能比長短', { exact: true })).toBeHidden();
+  // The scale key is not pinned any more, so phones get the full sentence too (bars are per page).
+  await expect(page.getByText('長條依本頁最多人數縮放（0–60 人），換頁不能比長短', { exact: true })).toBeVisible();
   await expect(page.getByText('刻線＝名額', { exact: true }).filter({ visible: true })).toBeVisible();
 
   // fixtures/nthu-114-2.json has a 線性代數 offering too, so each term filter shows a different set.

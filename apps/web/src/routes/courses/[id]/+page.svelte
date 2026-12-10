@@ -235,7 +235,7 @@
 
   <!-- Four numbers, each with the scope in its label (本班 / 該學期全部班次 / 歷年) and a link down. -->
   <div role="group" aria-label="課程重點"><dl class="tiles" class:three={!termTotal}>
-    <div class="tile seats" class:full>
+    <div class="tile seats">
       {#if course.enrolled == null && capacity != null}
         <!-- Only 名額 was published: the tile leads with it instead of a dash. -->
         <dt>本班修課／名額</dt>
@@ -253,14 +253,11 @@
           {@const share = Math.round(ratio * 100)}
           <!-- The same status words as every seat figure on the site (seat-figure.svelte). -->
           {@const status = ratio > 1 ? '超額' : ratio >= 1 ? '額滿' : full ? '接近額滿' : null}
-          <dd class="meter" aria-hidden="true"><span style:width={`${Math.min(100, ratio * 100)}%`}></span></dd>
-          {#if latestTerm}
-            <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
-            <dd class="note" title="UniCourse 匯入校方資料當時的快照，即時名額以校方為準">{course.term} 已選 {share}%{#if status}<span class="nowrap">・{status}</span>{/if}</dd>
-          {:else}
-            <!-- A finished class: its final result, said as history so it is not read as today's seats. -->
-            <dd class="note">修課人數占名額 {share}%{#if status}<span class="nowrap">・{status}</span>{/if}</dd>
-          {/if}
+          {@const scale = Math.max(ratio, 1)}
+          <!-- Drawn like every list's seat figure: brand fill, a tick at the quota, the status as a chip. -->
+          <dd class="meter" aria-hidden="true"><span class="fill" class:over={ratio > 1} style:inline-size={`${(100 * ratio) / scale}%`}></span><span class="tick" style:inset-inline-start={`${100 / scale}%`}></span></dd>
+          <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
+          <dd class="note" title={latestTerm ? 'UniCourse 匯入校方資料當時的快照，即時名額以校方為準' : undefined}>{latestTerm ? `${course.term} 修課占名額` : '修課人數占名額'} <span class="ui-tabular">{share}%</span>{#if status}{' '}<span class="status" class:over={status === '超額'}>{status}</span>{/if}</dd>
         {:else}
           <dd class="note">{capacity == null && course.enrolled != null ? '校方未公布名額' : '人數與名額未公布'}</dd>
         {/if}
@@ -524,10 +521,13 @@
   /* Partial coverage is a data note, not a warning: a grey outlined chip (amber stays for thin rating samples). */
   .tile-badge.partial { background: var(--chip); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--control-line); }
   .lead-facts { padding-block: var(--space-2) var(--space-4); }
-  .meter { display: block !important; block-size: 10px; margin-block: var(--space-1) 0 !important; border-radius: var(--radius-pill); background: var(--chip); overflow: hidden; }
-  .meter span { display: block; block-size: 100%; border-radius: inherit; background: var(--brand); }
-  .seats.full .meter span { background: var(--warn); }
-  .seats.full .note { color: var(--warn); font-weight: 600; }
+  /* Same marks as seat-figure.svelte (fill, quota tick, status chip), at tile size. */
+  .meter { position: relative; display: block !important; block-size: 6px; margin-block: var(--space-2) 0 !important; border-radius: 3px; background: color-mix(in srgb, var(--axis, var(--line)) 55%, transparent); }
+  .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 3px; background: var(--brand); }
+  .meter .fill.over { background: var(--warn); }
+  .meter .tick { position: absolute; inset-block: -4px; inline-size: 2px; margin-inline-start: -1px; background: var(--ink-2); }
+  .seats .status { padding-inline: 0.35rem; border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-xs); font-weight: 650; white-space: nowrap; }
+  .seats .status.over { background: color-mix(in srgb, var(--down) 14%, transparent); }
 
 
   .history, .forum { display: grid; gap: var(--space-3); align-content: start; min-inline-size: 0; }
