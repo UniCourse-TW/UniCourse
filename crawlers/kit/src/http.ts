@@ -13,7 +13,7 @@ export interface HttpOptions {
   delayMs?: number;
   /** Retries on network error / 429 / 5xx (default 3). */
   retries?: number;
-  /** Per-request timeout in ms (default 30000). */
+  /** Per-attempt timeout in ms, covering the response headers and the whole body (default 30000). */
   timeoutMs?: number;
   headers?: Record<string, string>;
 }
@@ -50,6 +50,9 @@ export function encodeForm(fields: Record<string, string>, charset = 'utf-8'): s
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Statuses whose Response must be constructed without a body. */
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
 /** Small polite HTTP client: rate limited, retrying, charset aware. */
 export class HttpClient {
@@ -114,10 +117,25 @@ export class HttpClient {
             if (eq > 0) this.cookies.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
           }
           if ((response.status === 429 || response.status >= 500) && attempt <= this.options.retries) {
+            await response.body?.cancel().catch(() => {});
             await sleep(1000 * 2 ** attempt);
             continue;
           }
-          return response;
+          // Read the body here, inside the retry loop and under the same timeout signal: a server that sends its
+          // headers and then stalls mid-body (NTHU's 3.5 MB JSON, 2026-12-11) used to abort the caller's later
+          // `arrayBuffer()`/`json()` with a TimeoutError that no retry ever saw.
+          const body = NULL_BODY_STATUSES.has(response.status) ? null : await response.arrayBuffer();
+          const buffered = new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers
+          });
+          // Callers read the final URL after redirects (e.g. FCU's syllabus token); `new Response` leaves it empty.
+          Object.defineProperties(buffered, {
+            url: { value: response.url },
+            redirected: { value: response.redirected }
+          });
+          return buffered;
         } catch (error) {
           if (attempt > this.options.retries) throw error;
           await sleep(1000 * 2 ** attempt);

@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import test from 'node:test';
+import { HttpClient } from './index.ts';
+
+// A loopback server only: these tests never reach a real site.
+async function serve(handler: (request: IncomingMessage, response: ServerResponse, hit: number) => void) {
+  const hits = new Map<string, number>();
+  const server = createServer((request, response) => {
+    const hit = (hits.get(request.url!) ?? 0) + 1;
+    hits.set(request.url!, hit);
+    handler(request, response, hit);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    origin,
+    hits: (path: string) => hits.get(path) ?? 0,
+    // Stalled responses are never finished by the handler; drop them so close() returns.
+    close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); })
+  };
+}
+
+const body = JSON.stringify({ rows: Array.from({ length: 200 }, (_, i) => ({ id: i, title: `課程 ${i}` })) });
+
+test('a body that stalls past the timeout after the headers is retried, then succeeds', async (t) => {
+  const server = await serve((_request, response, hit) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.write(body.slice(0, 100));
+    if (hit > 1) response.end(body.slice(100)); // first attempt: headers + a little body, then nothing
+  });
+  t.after(server.close);
+  const http = new HttpClient({ timeoutMs: 300, delayMs: 0, retries: 1 });
+  assert.deepEqual(await http.json(`${server.origin}/archive.json`), JSON.parse(body));
+  assert.equal(server.hits('/archive.json'), 2);
+});
+
+test('a slow body that finishes within the timeout is read in one attempt', async (t) => {
+  const server = await serve((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    const chunks = body.match(/.{1,500}/gs)!;
+    let i = 0;
+    const timer = setInterval(() => {
+      if (i < chunks.length) response.write(chunks[i++]);
+      else { clearInterval(timer); response.end(); }
+    }, 300 / (chunks.length + 4)); // trickles over ~250 ms, inside the 1 s timeout below
+  });
+  t.after(server.close);
+  const http = new HttpClient({ timeoutMs: 1_000, delayMs: 0, retries: 1 });
+  const started = Date.now();
+  assert.deepEqual(await http.json(`${server.origin}/slow.json`), JSON.parse(body));
+  assert.equal(server.hits('/slow.json'), 1);
+  assert.ok(Date.now() - started >= 200, 'the body really arrived slowly');
+});
+
+test('a body that always stalls fails with the timeout after every retry', async (t) => {
+  const server = await serve((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.write('{"rows": [');
+  });
+  t.after(server.close);
+  const http = new HttpClient({ timeoutMs: 200, delayMs: 0, retries: 1 });
+  await assert.rejects(http.json(`${server.origin}/stuck.json`), { name: 'TimeoutError' });
+  assert.equal(server.hits('/stuck.json'), 2);
+});
+
+test('the buffered response keeps status, headers, final URL and charset decoding', async (t) => {
+  const server = await serve((request, response) => {
+    if (request.url === '/old') {
+      response.writeHead(302, { location: '/new?token=abc' });
+      response.end();
+    } else if (request.url === '/empty') {
+      response.writeHead(204);
+      response.end();
+    } else {
+      response.writeHead(200, { 'content-type': 'text/html; charset=big5', 'x-check': 'kept' });
+      response.end(Buffer.from([0xa4, 0xa4, 0xa4, 0xe5])); // 中文 in Big5
+    }
+  });
+  t.after(server.close);
+  const http = new HttpClient({ delayMs: 0 });
+  const response = await http.fetch(`${server.origin}/old`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-check'), 'kept');
+  assert.equal(new URL(response.url).search, '?token=abc');
+  assert.equal(response.redirected, true);
+  await response.body?.cancel(); // what FCU does; harmless on a buffered body
+  assert.equal(await http.text(`${server.origin}/new`), '中文');
+  assert.equal((await http.fetch(`${server.origin}/empty`)).status, 204);
+});
