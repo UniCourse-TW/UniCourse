@@ -126,7 +126,7 @@ export class HttpClient {
           // `arrayBuffer()`/`json()` with a TimeoutError that no retry ever saw. Draining a clone buffers the body
           // in the original (a tee), which is returned untouched: native status, statusText, url and redirected,
           // where `new Response(...)` would reject a non-ByteString reason phrase or a status outside 200-599.
-          // Callers that cancel the body (FCU's redirect probe) now download it first.
+          // Callers that cancel the body (FCU's redirect probe, NCHU's non-2xx branch) now download it first.
           await response.clone().arrayBuffer();
           return response;
         } catch (error) {

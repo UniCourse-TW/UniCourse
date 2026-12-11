@@ -67,15 +67,19 @@ test('a body that always stalls fails with the timeout after every retry', async
 });
 
 test('a body read after the timeout has elapsed is still intact', async (t) => {
+  // Over 1 MB in 16 KB writes, so the buffered (tee) branch really queues many chunks before the timeout fires.
+  const large = Buffer.from(Array.from({ length: 200_000 }, (_, i) => `${i},`).join(''));
   const server = await serve((_request, response) => {
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(body);
+    response.writeHead(200, { 'content-type': 'text/plain' });
+    for (let offset = 0; offset < large.length; offset += 16_384) response.write(large.subarray(offset, offset + 16_384));
+    response.end();
   });
   t.after(server.close);
-  const http = new HttpClient({ timeoutMs: 100, delayMs: 0, retries: 0 });
-  const response = await http.fetch(`${server.origin}/late.json`);
-  await new Promise((resolve) => setTimeout(resolve, 250)); // the attempt's timeout fires before the caller reads
-  assert.deepEqual(await response.json(), JSON.parse(body));
+  const http = new HttpClient({ timeoutMs: 300, delayMs: 0, retries: 0 });
+  const response = await http.fetch(`${server.origin}/late.txt`);
+  await new Promise((resolve) => setTimeout(resolve, 500)); // the attempt's timeout fires before the caller reads
+  assert.ok(large.length > 1_000_000);
+  assert.ok(Buffer.from(await response.arrayBuffer()).equals(large));
 });
 
 test('a non-ASCII reason phrase and an unusual status pass through as native fetch returns them', async (t) => {
