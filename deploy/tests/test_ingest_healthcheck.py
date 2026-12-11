@@ -144,7 +144,8 @@ class DeploymentContract(unittest.TestCase):
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, start_new_session=True,
                                 cwd=ROOT / "deploy",
-                                env={**os.environ, "PATH": directory.name + ":" + os.environ["PATH"],
+                                env={**{k: v for k, v in os.environ.items() if k != "UNICOURSE_ENV_FILE"},
+                                     "PATH": directory.name + ":" + os.environ["PATH"],
                                      "FIXTURE_CRAWL_EXIT": str(crawl_exit),
                                      "FIXTURE_RECORD": str(record), "FIXTURE_EXIT": str(exit_code),
                                      "FIXTURE_MISSING": str(int(missing)), "FIXTURE_WAIT": str(int(wait))})

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer as createTcpServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { HttpClient } from './index.ts';
@@ -63,6 +64,38 @@ test('a body that always stalls fails with the timeout after every retry', async
   const http = new HttpClient({ timeoutMs: 200, delayMs: 0, retries: 1 });
   await assert.rejects(http.json(`${server.origin}/stuck.json`), { name: 'TimeoutError' });
   assert.equal(server.hits('/stuck.json'), 2);
+});
+
+test('a body read after the timeout has elapsed is still intact', async (t) => {
+  const server = await serve((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(body);
+  });
+  t.after(server.close);
+  const http = new HttpClient({ timeoutMs: 100, delayMs: 0, retries: 0 });
+  const response = await http.fetch(`${server.origin}/late.json`);
+  await new Promise((resolve) => setTimeout(resolve, 250)); // the attempt's timeout fires before the caller reads
+  assert.deepEqual(await response.json(), JSON.parse(body));
+});
+
+test('a non-ASCII reason phrase and an unusual status pass through as native fetch returns them', async (t) => {
+  // Raw TCP: node:http cannot send a UTF-8 reason phrase. Old IIS/Java servers do (`200 成功`).
+  const lines: Record<string, string> = { '/zh': 'HTTP/1.1 200 成功', '/odd': 'HTTP/1.1 600 Weird' };
+  const server = createTcpServer((socket) => {
+    socket.once('data', (data) => {
+      const path = data.toString('latin1').split(' ')[1];
+      const payload = Buffer.from('ok');
+      socket.end(Buffer.concat([Buffer.from(`${lines[path]}\r\ncontent-length: 2\r\nconnection: close\r\n\r\n`, 'utf8'), payload]));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const http = new HttpClient({ delayMs: 0, retries: 0 });
+  const zh = await http.fetch(`${origin}/zh`);
+  assert.equal(zh.status, 200);
+  assert.equal(await zh.text(), 'ok');
+  assert.equal((await http.fetch(`${origin}/odd`)).status, 600);
 });
 
 test('the buffered response keeps status, headers, final URL and charset decoding', async (t) => {
