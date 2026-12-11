@@ -111,7 +111,7 @@ class DeploymentContract(unittest.TestCase):
     def test_api_probe_rejects_failed_schools_response(self):
         self.assertEqual(self.run_http_probe(500), 1)
 
-    def job_fixture(self, variant, exit_code, missing=False, wait=False):
+    def job_fixture(self, variant, exit_code, missing=False, wait=False, crawl_exit=0):
         unit = "unicourse-refresh-tvc.service" if variant == "ingest-tvc" else "unicourse-refresh.service"
         line = next(line for line in (ROOT / "deploy/systemd" / unit).read_text().splitlines()
                     if line.startswith("ExecStart="))
@@ -127,7 +127,9 @@ class DeploymentContract(unittest.TestCase):
             "assert args[:-1] == expected, args\n"
             "name=args[-1]\n"
             "assert name in ['crawl','crawl-tvc','ingest','ingest-tvc'], name\n"
-            "if name.startswith('crawl'): sys.exit(0)\n"
+            "if name.startswith('crawl'):\n"
+            "    pathlib.Path(os.environ['FIXTURE_RECORD']).with_suffix('.crawl').write_text(name)\n"
+            "    sys.exit(int(os.environ['FIXTURE_CRAWL_EXIT']))\n"
             "if os.environ['FIXTURE_MISSING'] == '1': sys.exit(125)\n"
             "record=pathlib.Path(os.environ['FIXTURE_RECORD'])\n"
             "record.write_text(json.dumps({'Status':'running','Healthcheck':'disabled'}))\n"
@@ -138,9 +140,13 @@ class DeploymentContract(unittest.TestCase):
             "sys.exit(int(os.environ['FIXTURE_EXIT']))\n")
         fixture.chmod(0o700)
         record = path / "state.json"
+        # The unit runs from WorkingDirectory (the deploy directory); its scripts are relative to it.
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, start_new_session=True,
-                                env={**os.environ, "PATH": directory.name + ":" + os.environ["PATH"],
+                                cwd=ROOT / "deploy",
+                                env={**{k: v for k, v in os.environ.items() if k != "UNICOURSE_ENV_FILE"},
+                                     "PATH": directory.name + ":" + os.environ["PATH"],
+                                     "FIXTURE_CRAWL_EXIT": str(crawl_exit),
                                      "FIXTURE_RECORD": str(record), "FIXTURE_EXIT": str(exit_code),
                                      "FIXTURE_MISSING": str(int(missing)), "FIXTURE_WAIT": str(int(wait))})
         def cleanup():
@@ -173,6 +179,23 @@ class DeploymentContract(unittest.TestCase):
                 proc.communicate(timeout=5)
                 self.assertEqual(proc.returncode, 125)
                 self.assertFalse(record.exists())
+
+    def test_partial_crawl_still_ingests_but_fails_the_unit(self):
+        for job in JOBS:
+            with self.subTest(job=job):
+                proc, record = self.job_fixture(job, 0, crawl_exit=1)
+                out, _ = proc.communicate(timeout=5)
+                self.assertEqual(proc.returncode, 1)
+                self.assertTrue(record.with_suffix(".crawl").exists(), "crawl did not run")
+                self.assertIn("exited 1", out)
+                self.assertIn(f"{job} exited 0", out, "ingest did not run after the failed crawl")
+
+    def test_failed_ingest_status_wins_over_failed_crawl(self):
+        for job in JOBS:
+            with self.subTest(job=job):
+                proc, _ = self.job_fixture(job, 17, crawl_exit=1)
+                proc.communicate(timeout=5)
+                self.assertEqual(proc.returncode, 17)
 
     def test_disabled_health_is_not_completed_job(self):
         for job in JOBS:

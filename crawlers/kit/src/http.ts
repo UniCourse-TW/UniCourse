@@ -13,7 +13,10 @@ export interface HttpOptions {
   delayMs?: number;
   /** Retries on network error / 429 / 5xx (default 3). */
   retries?: number;
-  /** Per-request timeout in ms (default 30000). */
+  /**
+   * Per-attempt timeout in ms, covering the response headers and the whole body (default 30000). A timeout is retried
+   * like a network error, POSTs included, so the worst case is about (retries + 1) × timeoutMs plus backoff.
+   */
   timeoutMs?: number;
   headers?: Record<string, string>;
 }
@@ -114,9 +117,17 @@ export class HttpClient {
             if (eq > 0) this.cookies.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
           }
           if ((response.status === 429 || response.status >= 500) && attempt <= this.options.retries) {
+            await response.body?.cancel().catch(() => {});
             await sleep(1000 * 2 ** attempt);
             continue;
           }
+          // Receive the whole body here, inside the retry loop and under the same timeout signal: a server that sends
+          // its headers and then stalls mid-body (NTHU's 3.5 MB JSON, 2026-12-11) used to abort the caller's later
+          // `arrayBuffer()`/`json()` with a TimeoutError that no retry ever saw. Draining a clone buffers the body
+          // in the original (a tee), which is returned untouched: native status, statusText, url and redirected,
+          // where `new Response(...)` would reject a non-ByteString reason phrase or a status outside 200-599.
+          // Callers that cancel the body (FCU's redirect probe, NCHU's non-2xx branch) now download it first.
+          await response.clone().arrayBuffer();
           return response;
         } catch (error) {
           if (attempt > this.options.retries) throw error;

@@ -8,5 +8,6 @@ WorkingDirectory=/srv/unicourse/source/deploy
 EnvironmentFile=/srv/unicourse/secrets/compose.env
 # Restore pruned job images from their archives and refuse `latest`; see deploy/ensure-images.sh.
 ExecStartPre=/bin/bash ensure-images.sh crawl ingest
-ExecStart=/bin/bash -c 'docker compose --env-file /srv/unicourse/secrets/compose.env run --rm crawl; docker compose --env-file /srv/unicourse/secrets/compose.env run --rm ingest'
+# Ingest runs even after a partial crawl; the unit fails if either job failed. See deploy/refresh.sh.
+ExecStart=/bin/bash refresh.sh crawl ingest
 TimeoutStartSec=4h

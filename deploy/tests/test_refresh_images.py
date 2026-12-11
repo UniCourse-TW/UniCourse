@@ -95,10 +95,8 @@ class UnitContract(unittest.TestCase):
                 lines = (ROOT / "deploy/systemd" / unit).read_text().splitlines()
                 pre = [line.split("=", 1)[1] for line in lines if line.startswith("ExecStartPre=")]
                 self.assertEqual(pre, ["/bin/bash ensure-images.sh " + " ".join(services)])
-                start = next(line for line in lines if line.startswith("ExecStart="))
-                script = shlex.split(start.split("=", 1)[1])[-1]
-                run = [command.split()[-1] for command in script.split(";")]
-                self.assertEqual(tuple(run), services)
+                start = [line.split("=", 1)[1] for line in lines if line.startswith("ExecStart=")]
+                self.assertEqual(start, ["/bin/bash refresh.sh " + " ".join(services)])
 
 
 class DockerCleanupContract(unittest.TestCase):

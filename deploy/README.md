@@ -90,9 +90,12 @@ exit status (or the exact container's terminal state/exit before removal).
 A nonzero exit is a failed job, a running job is not complete, and an absent
 `--rm` container with no retained terminal result is **unknown**, not success.
 This change does not add durable job-result storage or repair earlier missing
-completion evidence. The existing refresh units separate crawl and ingest with
-`;`, so the shell attempts ingest even if crawl exits nonzero. The shell reports
-the ingest exit status. Check the crawl result separately.
+completion evidence. The refresh units run `refresh.sh`, which runs ingest even
+when the crawl exits nonzero (one failed school still leaves the others'
+snapshots to import), prints both statuses (`refresh: crawl exited N, ingest
+exited M`) and exits with the ingest status if that failed, else the crawl
+status. A partial crawl therefore shows as a failed unit in `systemctl` and the
+journal. Notification on failure (e.g. `OnFailure=`) is not set up.
 
 Run the deployment regression suite with Python 3, Docker Compose, and curl:
 
@@ -104,6 +107,6 @@ The test renders real effective Compose with synthetic substitutions and models
 its override of the Dockerfile healthcheck. It executes the original probe
 against a synthetic loopback HTTP fixture (only its URL is remapped), and runs
 the refresh shell commands with a task-local fake Docker executable to check
-successful, failed, missing and still-running job outcomes. The suite also runs
+successful, failed, partial-crawl, missing and still-running job outcomes. The suite also runs
 as part of `just check`, without a Docker daemon, database, or production
 environment file.
