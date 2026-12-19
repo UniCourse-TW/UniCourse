@@ -59,6 +59,12 @@
     }
   });
 
+  function fullSemester() {
+    settings.minCredits = 18;
+    settings.maxCredits = 21;
+    document.getElementById('min-credits')?.focus();
+  }
+
   function reset() {
     resetCount++;
     settings = defaults();
@@ -138,7 +144,7 @@
           </div>
           {#if !settings.minCredits}
             <p class="help">最低設為 0 時，只有一班也可能排在前面。</p>
-            <button type="button" class="quiet" onclick={() => { settings.minCredits = 18; settings.maxCredits = 21; }}>設定為 18–21 學分</button>
+            <button type="button" class="quiet" onclick={fullSemester}>設定為 18–21 學分</button>
           {/if}
           <label>跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" bind:value={settings.travelMinutes} /></label>
           <p class="help">跨校或已知校區不同時，兩堂課至少間隔這麼久。請依實際路程設定。</p>

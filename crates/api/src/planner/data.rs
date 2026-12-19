@@ -210,8 +210,9 @@ fn special_timing(text: &str, notes: bool) -> bool {
     // Use English word boundaries so "basketball" does not imply "TBA".
     if text
         .split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|word| word == "tba")
+        .any(|word| matches!(word, "tba" | "tbd"))
         || text.contains("t.b.a")
+        || text.contains("t.b.d")
     {
         return true;
     }
@@ -271,7 +272,21 @@ fn special_timing(text: &str, notes: bool) -> bool {
         "每二週",
         "every other week",
         "recitation",
+        "tutorial",
+        "discussion section",
+        "to be announced",
+        "to be determined",
         "演習課",
+        "習題課",
+        "討論課",
+        "助教課",
+        "上課時間另",
+        "上課時段另",
+        "上課地點及時間另",
+        "時間另行通知",
+        "另排上課",
+        "另行通知上課",
+        "尚未排課",
         "單雙",
         "odd week",
         "even week",
