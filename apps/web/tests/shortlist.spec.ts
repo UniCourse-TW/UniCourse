@@ -1,6 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
+import { clashTags } from '../src/lib/shortlist-format';
 import { API, WEB } from './servers';
 const SEARCH = '/?q=線性&school=nthu&term=all';
+
+test('identical clash labels keep separate offering keys, grouping multiple days per section', () => {
+  const notes = ['22', '33'].flatMap((id) => [3, 5].map((day) => ({
+    kind: 'schedule_overlap' as const, offeringIds: ['11', id], day, periods: ['3'], terms: []
+  })));
+  const tags = clashTags(notes, '11', () => '線性代數');
+  expect(tags.map((tag) => tag.id)).toEqual(['22', '33']);
+  expect(tags[0].text).toBe(tags[1].text);
+  expect(tags[0].text).toContain('週三 3 節、週五 3 節');
+});
 
 /** The two 線性代數 sections in the fixtures: DEMO201 in 115-1 and in 114-2 (same course, two terms). */
 async function linearIds(page: Page) {
