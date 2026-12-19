@@ -107,7 +107,7 @@ export function legendNames(offerings: Pick<Offering, 'title' | 'schoolName' | '
  * The shortlist's clash tags: for one saved section, every `schedule_overlap` note (decided in Rust: same
  * school and term only) naming it, as 「與〈線性代數 班次 02〉同時段：週三 3、4 節」. `name` labels the other one.
  */
-export function clashTexts(notes: readonly CompareNote[], id: string, name: (id: string) => string | undefined) {
+export function clashTags(notes: readonly CompareNote[], id: string, name: (id: string) => string | undefined) {
   const byOther = new Map<string, string[]>();
   for (const note of notes) {
     if (note.kind !== 'schedule_overlap' || !note.offeringIds.includes(id)) continue;
@@ -117,9 +117,11 @@ export function clashTexts(notes: readonly CompareNote[], id: string, name: (id:
       byOther.set(other, [...(byOther.get(other) ?? []), slot]);
     }
   }
+  // Different sections can have identical titles, no class code and the same hours.
+  // Retain the offering identity through rendering, even when the text matches.
   return [...byOther].flatMap(([other, slots]) => {
     const label = name(other);
-    return label ? [`與〈${label}〉同時段：${slots.join('、')}`] : [];
+    return label ? [{ id: other, text: `與〈${label}〉同時段：${slots.join('、')}` }] : [];
   });
 }
 

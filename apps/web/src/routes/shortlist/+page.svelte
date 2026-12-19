@@ -8,7 +8,7 @@
   import { compareTerms } from '$lib/course-history';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SectionSummary from '$lib/section-summary.svelte';
-  import { clashTexts, offeringLabel } from '$lib/shortlist-format';
+  import { clashTags, offeringLabel } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { messageOf, shortlistUi } from '$lib/shortlist-ui.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -222,7 +222,7 @@
               {@const latest = newer(item)}
               {@const checked = chosen.includes(offering.id)}
               {@const next = neighbour(offering.id)}
-              {@const clashes = clashTexts(data.clashes, offering.id, nameOf)}
+              {@const clashes = clashTags(data.clashes, offering.id, nameOf)}
               <li class="item" class:picked={checked} id={`item-${offering.id}`}>
                 <SectionSummary {offering} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
@@ -241,7 +241,9 @@
                     <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
                   {/snippet}
                   {#snippet tags()}
-                    {#each clashes as text (text)}<span class="clash"><span aria-hidden="true">⚠</span> {text}</span>{/each}
+                    {#each clashes as clash (clash.id)}
+                      <span class="clash"><span aria-hidden="true">⚠</span> {clash.text}（ID {clash.id}）</span>
+                    {/each}
                   {/snippet}
                   {#snippet extra()}
                     {#if latest}<p class="newer">這門課在 <span class="mono">{latest}</span> 也有開課：<a href={`/courses/${item.course.latestActiveOfferingId}`}>看最新學期的班次 →</a></p>{/if}
