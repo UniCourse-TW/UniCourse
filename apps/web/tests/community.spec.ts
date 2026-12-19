@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-
-const API = 'http://127.0.0.1:3001';
+import { API } from './servers';
 
 /** The rating count shown in the course's 課程評價 summary. */
 async function ratingCount(page: Page) {

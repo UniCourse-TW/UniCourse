@@ -2,7 +2,7 @@
   import { PRIVATE_REPORT_URL, PUBLIC_REPORT_URL } from '$lib/legal-contact';
   import LegalDoc, { type GistPoint } from '$lib/legal-doc.svelte';
 
-  const UPDATED = '2026-12-10';
+  const UPDATED = '2026-12-20';
   const sections = [
     { id: 'browse', title: '查課與登入' },
     { id: 'account', title: '帳號資料' },
@@ -45,7 +45,7 @@
         <tr role="row"><td role="cell">學校、自我介紹<span class="opt">選填</span></td><td role="cell" data-label="公開範圍"><span class="scope public">公開</span></td><td role="cell" data-label="用途">個人頁面</td></tr>
         <tr role="row"><td role="cell">評分、心得、文章與回覆</td><td role="cell" data-label="公開範圍"><span class="scope public">公開</span></td><td role="cell" data-label="用途">社群內容</td></tr>
         <tr role="row"><td role="cell">個人投票</td><td role="cell" data-label="公開範圍"><span class="scope private">公開總分</span></td><td role="cell" data-label="用途">計算分數</td></tr>
-        <tr role="row"><td role="cell">候選清單（收藏的班次）</td><td role="cell" data-label="公開範圍"><span class="scope private">不公開</span></td><td role="cell" data-label="用途">只有你看得到，用來並排比較</td></tr>
+        <tr role="row"><td role="cell">候選清單（收藏的班次）</td><td role="cell" data-label="公開範圍"><span class="scope private">不公開</span></td><td role="cell" data-label="用途">只有你看得到，用來並排比較與排課</td></tr>
       </tbody>
     </table>
   </section>
@@ -86,6 +86,7 @@
       <li><strong>登入：</strong>Cookie 維持 30 天，登出時結束。</li>
       <li><strong>主題偏好：</strong>Cookie 保存一年。</li>
       <li><strong>未登入的候選清單：</strong>Cookie 保存一年，只含班次編號，存在你的瀏覽器。</li>
+      <li><strong>智慧排課：</strong>本站以班次編號與排課條件計算方案，伺服器不另存條件或結果。這個分頁會暫存條件、班次編號和登入時的帳號名稱，用於重新整理後復原。行事曆在瀏覽器內產生。</li>
       <li><strong>伺服器記錄：</strong>保留到排除故障與防止濫用所需為止。</li>
     </ul>
     <details class="doc-fold">

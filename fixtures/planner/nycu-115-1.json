@@ -1,0 +1,75 @@
+{
+  "school": "nycu",
+  "schoolName": "國立陽明交通大學",
+  "term": "115-1",
+  "isDemo": true,
+  "offerings": [
+    {
+      "sourceId": "Y101-01",
+      "courseCode": "Y101",
+      "classCode": "01",
+      "title": "通訊原理",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 1, "periods": ["n"], "location": "教室 101"}],
+      "campus": "新竹光復校區",
+      "sourceUrl": "https://www.nycu.edu.tw/"
+    },
+    {
+      "sourceId": "Y102-01",
+      "courseCode": "Y102",
+      "classCode": "01",
+      "title": "密碼學概論",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 2, "periods": ["5", "6"], "location": "教室 101"}],
+      "campus": "新竹光復校區",
+      "sourceUrl": "https://www.nycu.edu.tw/"
+    },
+    {
+      "sourceId": "Y103-01",
+      "courseCode": "Y103",
+      "classCode": "01",
+      "title": "經濟學",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 4, "periods": ["3", "4"], "location": "教室 101"}],
+      "campus": "新竹光復校區",
+      "sourceUrl": "https://www.nycu.edu.tw/"
+    },
+    {
+      "sourceId": "Y104-01",
+      "courseCode": "Y104",
+      "classCode": "01",
+      "title": "環境生態",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 4, "periods": ["8", "9"], "location": "教室 101"}],
+      "campus": "新竹光復校區",
+      "sourceUrl": "https://www.nycu.edu.tw/"
+    },
+    {
+      "sourceId": "Y105-01",
+      "courseCode": "Y105",
+      "classCode": "01",
+      "title": "創新實驗",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 2, "periods": ["7", "8"], "location": "教室 101"}],
+      "notes": "雙週",
+      "campus": "新竹光復校區",
+      "sourceUrl": "https://www.nycu.edu.tw/"
+    },
+    {
+      "sourceId": "Y106-01",
+      "courseCode": "Y106",
+      "classCode": "01",
+      "title": "數位設計",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 1, "periods": ["a", "b"], "location": "教室 101"}],
+      "campus": "新竹光復校區",
+      "sourceUrl": "https://www.nycu.edu.tw/"
+    }
+  ]
+}

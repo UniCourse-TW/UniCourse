@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-
-const API = 'http://127.0.0.1:3001';
+import { API, WEB } from './servers';
 const SEARCH = '/?q=線性&school=nthu&term=all';
 
 /** The two 線性代數 sections in the fixtures: DEMO201 in 115-1 and in 114-2 (same course, two terms). */
@@ -126,7 +125,7 @@ test('a signed-in list follows the account to another browser, and a browser lis
   const other = await browser.newContext({ ...test.info().project.use });
   await other.addCookies([{ name: 'uc_session', value: token, domain: '127.0.0.1', path: '/' }]);
   const phone = await other.newPage();
-  await phone.goto('http://127.0.0.1:5173/shortlist');
+  await phone.goto(`${WEB}/shortlist`);
   await expect(phone.getByRole('listitem').filter({ has: phone.getByRole('checkbox') })).toHaveCount(2);
   await other.close();
 });

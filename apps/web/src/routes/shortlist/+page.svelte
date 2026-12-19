@@ -191,11 +191,17 @@
   {:else if !items.length}
     <div class="empty">
       <h2>還沒有候選班次</h2>
-      <p>在搜尋結果或課程頁按「加入」，存 2–{COMPARE_LIMIT} 班就能在這裡並排比較。</p>
+      <p>在搜尋結果或課程頁按「加入」，存 2–{COMPARE_LIMIT} 班就能在這裡並排比較。清大和陽明交大的班次也能用來排課。</p>
       <a class="button primary" href="/#course-search">去查課</a>
       <p class="empty-note">{#if signedIn}加入的班次會存到帳號 @{data.user?.username}，換裝置登入也看得到。{:else}未登入時清單只存在這個瀏覽器；<a href={loginHref('/shortlist')}>登入</a>後加入的班次會存到帳號。{/if}</p>
     </div>
   {:else}
+    {#if items.some(({ offering }) => offering.school === 'nthu' || offering.school === 'nycu')}
+      <section class="storage plan-link">
+        <p><strong>想把候選排成課表？</strong>可另選同學期的清大、陽明交大班次，設定必留課、空堂和跨校緩衝，再下載行事曆。不限下方勾選的 4 班。</p>
+        <a class="button primary" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
+      </section>
+    {/if}
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-bar" class:capped={enhanced && full} action="/shortlist/compare" method="GET" onsubmit={compare}>
@@ -264,6 +270,7 @@
   .storage p { margin: 0; flex: 1 1 18rem; color: var(--ink-2); }
   .storage strong { color: var(--ink); }
   .storage.pending { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--warn-wash); }
+  .plan-link { background: var(--brand-wash); border-color: color-mix(in srgb, var(--brand) 25%, var(--line)); }
   .storage-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .storage-actions form { margin: 0; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }

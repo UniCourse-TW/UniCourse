@@ -1655,6 +1655,66 @@
         ]
       }
     },
+    "/api/planner": {
+      "post": {
+        "tags": [
+          "planner"
+        ],
+        "operationId": "planSchedules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/posts": {
       "get": {
         "tags": [
@@ -2770,6 +2830,80 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "BlockedTime": {
+        "type": "object",
+        "description": "Recurring weekly block in Asia/Taipei. Half-open interval in minutes from midnight.",
+        "required": [
+          "day",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "day": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 7,
+            "minimum": 1
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1440,
+            "minimum": 1
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1439,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Candidate": {
+        "type": "object",
+        "required": [
+          "id",
+          "school",
+          "courseCode",
+          "slots",
+          "uncertain",
+          "warnings"
+        ],
+        "properties": {
+          "courseCode": {
+            "type": "string"
+          },
+          "credits": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "id": {
+            "type": "string"
+          },
+          "school": {
+            "type": "string"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeSlot"
+            }
+          },
+          "uncertain": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4266,6 +4400,109 @@
           "private"
         ]
       },
+      "PlanRequest": {
+        "type": "object",
+        "required": [
+          "offeringIds",
+          "requiredIds",
+          "minCredits",
+          "maxCredits",
+          "unavailable",
+          "avoidEarly",
+          "travelMinutes"
+        ],
+        "properties": {
+          "avoidEarly": {
+            "type": "boolean",
+            "description": "Prefer fewer days with a class starting before 09:00."
+          },
+          "maxCredits": {
+            "type": "number",
+            "format": "double",
+            "multipleOf": 0.01,
+            "maximum": 60,
+            "minimum": 0
+          },
+          "minCredits": {
+            "type": "number",
+            "format": "double",
+            "multipleOf": 0.01,
+            "maximum": 60,
+            "minimum": 0
+          },
+          "offeringIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Unique active NTHU/NYCU offering IDs in a single term.",
+            "maxItems": 50,
+            "minItems": 1
+          },
+          "requiredIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Unique subset of offeringIds, always included."
+          },
+          "travelMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minimum gap when switching schools or known campuses.",
+            "maximum": 240,
+            "minimum": 0
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockedTime"
+            },
+            "maxItems": 32
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlanResponse": {
+        "type": "object",
+        "required": [
+          "candidates",
+          "plans",
+          "complete",
+          "examined",
+          "reasons"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            }
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False means search was truncated. Neither optimality nor infeasibility is proven."
+          },
+          "examined": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchedulePlan"
+            },
+            "description": "At most five distinct schedules. Check uncertain before reporting feasibility."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "PostDetail": {
         "type": "object",
         "description": "A top-level post with its non-deleted replies, oldest first.",
@@ -4800,6 +5037,42 @@
           }
         }
       },
+      "SchedulePlan": {
+        "type": "object",
+        "required": [
+          "offeringIds",
+          "credits",
+          "score",
+          "explanations",
+          "uncertain"
+        ],
+        "properties": {
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "explanations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "offeringIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uncertain": {
+            "type": "boolean",
+            "description": "Some time information is incomplete. This plan requires manual verification."
+          }
+        }
+      },
       "School": {
         "type": "object",
         "required": [
@@ -5061,6 +5334,62 @@
           },
           "term": {
             "type": "string"
+          }
+        }
+      },
+      "TimeSlot": {
+        "type": "object",
+        "description": "ISO day of week and [start, end) minutes since midnight in Asia/Taipei.",
+        "required": [
+          "day",
+          "start",
+          "end",
+          "weeks",
+          "dates"
+        ],
+        "properties": {
+          "campus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Known local meeting dates (YYYY-MM-DD). Never extrapolate missing dates."
+          },
+          "day": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Academic weeks, starting at 1. Empty if no week restriction is known."
           }
         }
       },

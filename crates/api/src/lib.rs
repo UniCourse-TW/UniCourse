@@ -33,6 +33,7 @@ mod auth;
 mod external_reviews;
 mod forum;
 mod history;
+mod planner;
 mod ratings;
 mod shortlist;
 mod text;
@@ -48,7 +49,7 @@ mod text;
         ratings::list, ratings::stats, ratings::batch_stats, ratings::mine, ratings::put_mine, ratings::delete_mine,
         forum::list, forum::create, forum::detail, forum::reply, forum::update, forum::delete,
         forum::vote, external_reviews::course, external_reviews::instructor,
-        shortlist::compare, shortlist::mine, shortlist::save, shortlist::unsave, shortlist::import,
+        planner::plan, shortlist::compare, shortlist::mine, shortlist::save, shortlist::unsave, shortlist::import,
     ),
     components(schemas(
         School, Offering, Meeting, Requirement, ExtraValue, ErrorBody, CourseRanking, Overview,
@@ -387,6 +388,10 @@ pub fn router_with(pool: PgPool, config: Config) -> Router {
             get(ratings::mine)
                 .put(ratings::put_mine)
                 .delete(ratings::delete_mine),
+        )
+        .route(
+            "/api/planner",
+            post(planner::plan).layer(axum::extract::DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/api/compare", get(shortlist::compare))
         .route(

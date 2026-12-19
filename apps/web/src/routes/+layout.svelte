@@ -2,6 +2,7 @@
   import { afterNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import { onMount } from 'svelte';
+  import { clearOtherDraft } from '$lib/planner-draft';
   import { initial } from '$lib/community-format';
   import { loginHref, profileHref } from '$lib/community-paths';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
@@ -16,6 +17,9 @@
   let accountOpen = $state(false);
   let shortlistCount = $derived(data.shortlist.ids.length);
   let notice = $derived(shortlistUi.notice);
+
+  // Discard this tab’s planner preferences on sign-in, sign-out or an account change.
+  $effect(() => clearOtherDraft(data.user?.username ?? null));
 
   /**
    * One chrome rule for every page. Tablets and desktops keep a sticky header, and page-level sticky bars
