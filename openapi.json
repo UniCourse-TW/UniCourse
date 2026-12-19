@@ -2871,6 +2871,7 @@
           "courseCode",
           "slots",
           "uncertain",
+          "partialDates",
           "warnings"
         ],
         "properties": {
@@ -2887,6 +2888,10 @@
           "id": {
             "type": "string"
           },
+          "partialDates": {
+            "type": "boolean",
+            "description": "A known weekly time has a conditional closure omitted from the export."
+          },
           "school": {
             "type": "string"
           },
@@ -2897,7 +2902,8 @@
             }
           },
           "uncertain": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Some weekly meeting times are unknown or unverified."
           },
           "warnings": {
             "type": "array",

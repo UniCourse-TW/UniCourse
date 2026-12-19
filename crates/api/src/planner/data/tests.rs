@@ -166,6 +166,10 @@ fn parity_counts_holidays_and_rejects_ambiguous_notes() {
         "單週甲班、雙週乙班",
         "密集課程",
         "每週一 18:00 演習",
+        "Recitation Wed 7–9 PM",
+        "Recitation on Tuesdays",
+        "演習課另行通知",
+        "Evening tutorial 6～8 PM",
         "3/17、3/31 面授",
         "3月17日面授",
         "第 2 至 8 週上課",
@@ -190,6 +194,36 @@ fn parity_counts_holidays_and_rejects_ambiguous_notes() {
 }
 
 #[test]
+fn ordinary_restrictions_and_sports_do_not_suppress_dates() {
+    let mut o = offering("nthu", &[(2, "1", "")], "T1");
+    for text in [
+        "Basketball",
+        "football",
+        "Softball",
+        "限大學部1-2年級",
+        "03-5712121",
+        "GPA 3.5",
+        "2.5 學分",
+    ] {
+        o.notes = Some(text.into());
+        let c = normalize(&o);
+        assert!(!c.uncertain && !c.slots[0].dates.is_empty(), "{text}");
+    }
+    for text in [
+        "時間TBA",
+        "T.B.A.",
+        "上課 3.12",
+        "2027-03-12",
+        "3-12 上課",
+        "另有 2-4 節",
+    ] {
+        o.notes = Some(text.into());
+        let c = normalize(&o);
+        assert!(c.uncertain && c.slots[0].dates.is_empty(), "{text}");
+    }
+}
+
+#[test]
 fn conditional_plum_blossom_break_is_flagged_only_for_affected_slots() {
     let mut o = offering(
         "nycu",
@@ -198,7 +232,7 @@ fn conditional_plum_blossom_break_is_flagged_only_for_affected_slots() {
     );
     o.term = "115-2".into();
     let c = normalize(&o);
-    assert!(c.uncertain);
+    assert!(!c.uncertain && c.partial_dates);
     let scheduled = |i: usize| c.slots[i].dates.contains(&"2027-02-26".to_string());
     assert!(scheduled(0) && !scheduled(1) && scheduled(2));
 }

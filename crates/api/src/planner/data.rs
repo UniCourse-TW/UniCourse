@@ -207,19 +207,45 @@ fn check_raw(o: &Offering, raw: &str, meetings: &mut Meetings<'_>) -> bool {
 // exercises, intensive courses) in free text. A date might be a registration
 // deadline, but it is safer to flag that class than invent 16 occurrences.
 fn special_timing(text: &str, notes: bool) -> bool {
-    let mut chars = text.chars();
-    let mut prev = None;
-    let mut curr = chars.next();
-    for next in chars {
-        if matches!(prev, Some('0'..='9'))
-            && (matches!(curr, Some('/' | '月' | ':' | '：'))
-                || (notes && matches!(curr, Some('-' | '.'))))
-            && next.is_ascii_digit()
+    // Use English word boundaries so "basketball" does not imply "TBA".
+    if text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| word == "tba")
+        || text.contains("t.b.a")
+    {
+        return true;
+    }
+    for (index, sep) in text.char_indices() {
+        let before = &text[..index];
+        let after = &text[index + sep.len_utf8()..];
+        if !before.ends_with(|c: char| c.is_ascii_digit())
+            || !after.starts_with(|c: char| c.is_ascii_digit())
         {
+            continue;
+        }
+        if matches!(sep, '/' | '月' | ':' | '：') {
             return true;
         }
-        prev = curr;
-        curr = Some(next);
+        if notes && matches!(sep, '-' | '–' | '—' | '~' | '～' | '.') {
+            // Keep plausible dates and hours, but ignore telephone numbers,
+            // grade restrictions and decimal credits/GPAs.
+            let left = before.trim_end_matches(|c: char| c.is_ascii_digit());
+            let right = after.trim_start_matches(|c: char| c.is_ascii_digit());
+            let first = &before[left.len()..];
+            let last = &after[..after.len() - right.len()];
+            if right.trim_start().starts_with("年級")
+                || right.trim_start().starts_with("學分")
+                || left.trim_end().ends_with("gpa")
+            {
+                continue;
+            }
+            if first.len() <= 2
+                && last.len() <= 2
+                && (1..=31).contains(&last.parse::<u8>().unwrap_or(0))
+            {
+                return true;
+            }
+        }
     }
     // Free-text ranges such as 第 2 至 8 週 or 第十週另上課 are not
     // evidence for a full semester of weekly meetings.
@@ -244,6 +270,8 @@ fn special_timing(text: &str, notes: bool) -> bool {
         "每兩週",
         "每二週",
         "every other week",
+        "recitation",
+        "演習課",
         "單雙",
         "odd week",
         "even week",
@@ -259,7 +287,6 @@ fn special_timing(text: &str, notes: bool) -> bool {
         "未定",
         "待定",
         "未排定",
-        "tba",
         "另行公告上課",
         "另行安排上課",
         "提前上課",
@@ -421,7 +448,8 @@ pub(super) fn normalize(o: &Offering) -> Candidate {
         course_code: o.course_code.clone(),
         credits: o.credits,
         slots,
-        uncertain: !known_timing || plum_break,
+        uncertain: !known_timing,
+        partial_dates: plum_break,
         warnings,
     }
 }

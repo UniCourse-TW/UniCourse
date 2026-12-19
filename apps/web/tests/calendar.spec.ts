@@ -17,7 +17,7 @@ function section(slots: TimeSlot[]): Section {
       sourceId: 'demo', sourceUrl: 'https://example.org/', importedAt: '2026-09-01T00:00:00Z',
       active: true, isDemo: true
     },
-    candidate: { ...course, slots, uncertain: true, warnings: [] }
+    candidate: { ...course, slots, uncertain: true, partialDates: false, warnings: [] }
   };
 }
 
@@ -41,4 +41,13 @@ test('neither a weekday nor an academic week number supplies a missing date', ()
   for (const course of [section([]), section([{ ...slot, dates: [] }])]) {
     expect(calendar([course])).toEqual({ events: [], partial: [course.offering] });
   }
+});
+
+test('a conditional closure marks a partial download without discrediting the weekly time', () => {
+  const course = section([slot]);
+  course.candidate.uncertain = false;
+  course.candidate.partialDates = true;
+  const { partial, events } = calendar([course]);
+  expect(partial).toEqual([course.offering]);
+  expect(events.map((event) => event.date)).toEqual(slot.dates);
 });

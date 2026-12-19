@@ -15,6 +15,15 @@
   <a href="/shortlist">← 候選清單</a>
   <h1>清交智慧排課</h1>
   <p>從清大與陽明交大的同學期候選中，找出最多五份週課表。排課結果不代表選課成功。</p>
+  {#if data.latest}
+    <p>本站最新匯入學期為
+      {#each data.latest as { school, term }, index}
+        {#if index}、{/if}{school === 'nthu' ? '清大' : '陽明交大'}
+        {#if term}<a href={`/?school=${school}&term=${encodeURIComponent(term)}`}>{term}</a>{:else}尚無資料{/if}
+      {/each}。尚未匯入的學期暫時無法排課。</p>
+  {:else}
+    <p>暫時無法查詢兩校最新匯入學期，請核對候選班次的學期。</p>
+  {/if}
 </header>
 
 {#if data.unavailable}
@@ -44,5 +53,5 @@
   p { margin-block-start: var(--space-1); color: var(--ink-2); }
   .skipped, noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }
   section { padding: var(--space-5); border-radius: var(--radius-panel); background: var(--panel); border: 1px solid var(--line); }
-  a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 650; }
+  section a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 650; }
 </style>

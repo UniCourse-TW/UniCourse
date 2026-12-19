@@ -136,7 +136,10 @@
             <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" bind:value={settings.minCredits} /></label>
             <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" bind:value={settings.maxCredits} /></label>
           </div>
-          {#if !settings.minCredits}<p class="help">最低設為 0 時，只有一班也可能排在前面。想排滿一學期，可先設 18 學分。</p>{/if}
+          {#if !settings.minCredits}
+            <p class="help">最低設為 0 時，只有一班也可能排在前面。</p>
+            <button type="button" class="quiet" onclick={() => { settings.minCredits = 18; settings.maxCredits = 21; }}>設定為 18–21 學分</button>
+          {/if}
           <label>跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" bind:value={settings.travelMinutes} /></label>
           <p class="help">跨校或已知校區不同時，兩堂課至少間隔這麼久。請依實際路程設定。</p>
           <label class="tick"><input type="checkbox" bind:checked={settings.avoidEarly} />希望避開早八</label>
@@ -150,7 +153,7 @@
             <h2 id="sections" tabindex="-1">候選班次 <span class="muted">{request.offeringIds.length} / {ids.length}</span></h2>
             <button type="button" class="quiet" onclick={() => excluded = excluded.filter((id) => !ids.includes(id))}>全部納入</button>
           </div>
-          <p class="help">從「納入」的班次中挑選，勾「必留」才會固定排入。同校同課號最多選一班。</p>
+          <p class="help">從「納入」的班次中挑選，勾「必留」才會固定排入。同校同課號最多選一班，即使專題名稱不同也會視為同一門課。</p>
           {#if current.length > 5}<a class="skip" href="#generate">跳到產生課表 ↓</a>{/if}
           <ul class="list">
             {#each current as o (o.id)}

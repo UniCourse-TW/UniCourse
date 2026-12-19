@@ -19,7 +19,7 @@ export function calendar(sections: Section[]) {
   const events = new Map<string, Occurrence>();
   const partial: Offering[] = [];
   for (const { offering, candidate } of sections) {
-    let missing = candidate.uncertain || !candidate.slots.length;
+    let missing = candidate.uncertain || candidate.partialDates || !candidate.slots.length;
     for (const slot of candidate.slots) {
       if (!slot.dates.length) missing = true;
       for (const date of slot.dates) {

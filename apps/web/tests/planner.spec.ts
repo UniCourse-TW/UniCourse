@@ -28,6 +28,11 @@ async function solve(page: Page) {
 
 test('anonymous planning restores conditions and the selected schedule, and exports Taipei dates', async ({ page }) => {
   const offerings = await shortlist(page);
+  await expect(page.locator('header').filter({ hasText: '本站最新匯入學期' })).toContainText('尚未匯入的學期暫時無法排課');
+  await expect(page.getByRole('link', { name: '115-1', exact: true }).first()).toHaveAttribute('href', '/?school=nthu&term=115-1');
+  await page.getByRole('button', { name: '設定為 18–21 學分' }).click();
+  await expect(page.getByLabel('最低學分')).toHaveValue('18');
+  await expect(page.getByLabel('最高學分')).toHaveValue('21');
   const id = offerings.find((o) => o.term === '115-1' && o.courseCode === 'DEMO201')!.id;
   await page.getByLabel('最低學分').fill('3');
   await page.getByLabel('跨校緩衝（分鐘）').fill('45');

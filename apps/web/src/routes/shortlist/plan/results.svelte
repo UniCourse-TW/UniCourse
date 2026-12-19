@@ -91,7 +91,7 @@
       <div>
         <h3>匯出行事曆</h3>
         {#if file.events.length}
-          <p>將下載 {file.events.length} 筆有日期的上課時段（Asia/Taipei），請以校方最新公告為準。</p>
+          <p>將下載本學期全部 {file.events.length} 筆已確認的上課時段，包含已過日期（Asia/Taipei），請以校方最新公告為準。</p>
           <details>
             <summary>核對上課日期</summary>
             {#each chosen as { offering, candidate }}

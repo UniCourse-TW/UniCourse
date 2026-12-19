@@ -66,7 +66,10 @@ struct Candidate {
     course_code: String,
     credits: Option<f64>,
     slots: Vec<TimeSlot>,
+    /// Some weekly meeting times are unknown or unverified.
     uncertain: bool,
+    /// A known weekly time has a conditional closure omitted from the export.
+    partial_dates: bool,
     warnings: Vec<String>,
 }
 
@@ -154,6 +157,13 @@ pub(crate) async fn plan(
     Body(request): Body<PlanRequest>,
 ) -> Result<Json<PlanResponse>, ApiError> {
     let ids = request.validate()?;
+    // Briefly queue bursts before using the pool. Keep the permit in the blocking
+    // job so a disconnected client cannot admit another concurrent search.
+    static SOLVERS: Semaphore = Semaphore::const_new(2);
+    let permit = tokio::time::timeout(std::time::Duration::from_secs(2), SOLVERS.acquire())
+        .await
+        .map_err(|_| error(StatusCode::TOO_MANY_REQUESTS, "排課忙碌中，請稍後重試。"))?
+        .expect("the planner semaphore is never closed");
     let offerings = offerings_by_id(&pool, &ids).await.map_err(database_error)?;
     if offerings.len() != ids.len() || offerings.iter().any(|o| !o.active) {
         return Err(bad_request("有班次已下架或不存在，請重新整理候選清單。"));
@@ -165,11 +175,6 @@ pub(crate) async fn plan(
         return Err(bad_request("請只選擇同一學期的清大與陽明交大班次。"));
     }
 
-    // Bound CPU work per process, including detached jobs after a client disconnects.
-    static SOLVERS: Semaphore = Semaphore::const_new(2);
-    let permit = SOLVERS
-        .try_acquire()
-        .map_err(|_| error(StatusCode::TOO_MANY_REQUESTS, "排課忙碌中，請稍後重試。"))?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         solver::solve(&request, offerings.iter().map(data::normalize).collect())

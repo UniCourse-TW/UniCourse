@@ -23,6 +23,7 @@ fn class(id: usize, school: &str, day: u8, start: u16) -> Candidate {
         credits: Some(3.0),
         slots: vec![slot(day, start)],
         uncertain: false,
+        partial_dates: false,
         warnings: vec![],
     }
 }

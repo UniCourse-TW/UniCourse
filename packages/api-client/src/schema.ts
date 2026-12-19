@@ -602,8 +602,11 @@ export interface components {
             /** Format: double */
             credits?: number | null;
             id: string;
+            /** @description A known weekly time has a conditional closure omitted from the export. */
+            partialDates: boolean;
             school: string;
             slots: components["schemas"]["TimeSlot"][];
+            /** @description Some weekly meeting times are unknown or unverified. */
             uncertain: boolean;
             warnings: string[];
         };
