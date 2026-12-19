@@ -221,10 +221,29 @@ fn special_timing(text: &str, notes: bool) -> bool {
         prev = curr;
         curr = Some(next);
     }
+    // Free-text ranges such as 第 2 至 8 週 or 第十週另上課 are not
+    // evidence for a full semester of weekly meetings.
+    if text.split('第').skip(1).any(|tail| {
+        tail.split_once('週').is_some_and(|(number, _)| {
+            !number.is_empty()
+                && number.chars().all(|c| {
+                    c.is_numeric()
+                        || c.is_whitespace()
+                        || "一二三四五六七八九十至到、~～-–".contains(c)
+                })
+        })
+    }) {
+        return true;
+    }
     const MARKERS: &[&str] = &[
         "單週",
         "雙週",
         "隔週",
+        "奇數週",
+        "偶數週",
+        "每兩週",
+        "每二週",
+        "every other week",
         "單雙",
         "odd week",
         "even week",
@@ -282,8 +301,12 @@ fn recurrence(o: &Offering) -> Option<Vec<u8>> {
             .replace('周', "週")
             .to_ascii_lowercase();
         let rule = match norm.as_str() {
-            "單週" | "單週上課" | "odd weeks" => Pattern::Odd,
-            "雙週" | "雙週上課" | "even weeks" => Pattern::Even,
+            "單週" | "單週上課" | "奇數週" | "奇數週上課" | "odd weeks" => {
+                Pattern::Odd
+            }
+            "雙週" | "雙週上課" | "偶數週" | "偶數週上課" | "even weeks" => {
+                Pattern::Even
+            }
             "每週" | "每週上課" | "weekly" => Pattern::Every,
             _ if explicit || special_timing(&norm, true) => return None,
             _ => continue,

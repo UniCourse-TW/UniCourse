@@ -72,6 +72,10 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   expect(programming).toHaveLength(2 * 14);
   expect(programming.some((e) => ['2026-09-28', '2026-10-26'].includes(e.startDate.toString().slice(0, 10)))).toBe(false);
 
+  // Text enlargement does not always change CSS viewport breakpoints.
+  await page.setViewportSize({ width: test.info().project.name === 'Pixel 7' ? 320 : 768, height: 850 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByLabel('最低學分').fill('18');
   await expect(page.getByRole('button', { name: /下載 ICS/ })).toHaveCount(0);
   expect((await solve(page)).plans).toHaveLength(0);
@@ -87,4 +91,17 @@ test('another term with unknown times cannot claim a conflict-free or downloadab
   expect(result.plans.every((plan) => plan.uncertain)).toBe(true);
   await expect(page.getByText(/待確認/).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /下載 ICS/, disabled: false })).toHaveCount(0);
+});
+
+test('a partial search with no results cannot be mistaken for a proof of infeasibility', async ({ page }) => {
+  await shortlist(page);
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({
+    headers: { 'cache-control': 'private, no-store' },
+    json: { complete: false, examined: 250000, candidates: [], plans: [], reasons: [] }
+  }));
+  await solve(page);
+  await expect(page.getByRole('heading', { name: '尚未找到課表，搜尋未完成' })).toBeVisible();
+  await expect(page.locator('#plan-results')).toContainText('仍可能有符合條件的組合');
+  await expect(page.getByText('找不到符合條件的課表')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /下載 ICS/ })).toHaveCount(0);
 });

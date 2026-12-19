@@ -168,11 +168,17 @@ fn parity_counts_holidays_and_rejects_ambiguous_notes() {
         "每週一 18:00 演習",
         "3/17、3/31 面授",
         "3月17日面授",
+        "第 2 至 8 週上課",
+        "第十週另上課",
+        "每兩週上課一次",
+        "every other week",
     ] {
         o.notes = Some(note.into());
         let c = normalize(&o);
         assert!(c.uncertain && c.slots[0].weeks.is_empty() && c.slots[0].dates.is_empty());
     }
+    o.notes = Some("奇數週上課".into());
+    assert_eq!(normalize(&o).slots[0].weeks, [1, 3, 5, 7, 9, 11, 13, 15]);
     o.notes = None;
     o.extra = Some(BTreeMap::from([(
         "週次".into(),

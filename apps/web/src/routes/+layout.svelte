@@ -187,6 +187,8 @@
   .tabs a { display: flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block-end: 2px solid transparent; color: var(--ink-2); font-weight: 650; white-space: nowrap; text-decoration: none; }
   .tabs a[aria-current] { border-block-end-color: var(--brand); color: var(--brand-ink); }
   .tools { min-width: 0; gap: var(--space-1); margin-inline-start: auto; }
+  /* Enlarged text can exhaust a row even above the phone viewport breakpoint. */
+  .bar, .tools, .tabs { flex-wrap: wrap; row-gap: 0; }
   .icon-action, .account summary { display: inline-grid; place-items: center; min-width: var(--target-min); min-height: var(--target-min); padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink-2); cursor: pointer; }
   .set-light { display: none; }
   /* Icons grow with the root text size (150 % text), like the labels next to them. */

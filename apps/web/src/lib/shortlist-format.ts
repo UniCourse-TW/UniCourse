@@ -61,7 +61,7 @@ function sentence(note: CompareNote, who: string) {
     case 'history_partial':
       return `${who} 的歷年修課人次只加總有公布人數的學期。`;
     case 'schedule_overlap':
-      return `${who} 同校同學期，都在週${weekdays[(note.day ?? 1) - 1]} 第 ${note.periods.join('、')} 節上課，不能同時修。`;
+      return `${who} 同校同學期，都在週${weekdays[(note.day ?? 1) - 1]} 第 ${note.periods.join('、')} 節上課，請核對上課週次與實際日期。`;
     case 'schedule_unknown':
       return `${who} 沒有可辨識的上課時段，無法檢查是否和其他班次重疊。`;
     case 'withdrawn':
