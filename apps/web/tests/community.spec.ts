@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-
-const API = 'http://127.0.0.1:3001';
+import { API } from './servers';
 
 /** The rating count shown in the course's 課程評價 summary. */
 async function ratingCount(page: Page) {
@@ -193,6 +192,8 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   // The URL changes before the client-side render swaps the profile for the thread, and
   // openAuthorTools only checks visibility once: wait for the thread so its menu is really opened.
   await expect(thread.getByRole('heading', { name: title })).toBeVisible();
+  // Hydration can close an already-open author menu. The empty reply button is disabled on mount.
+  await expect(send).toBeDisabled();
   await openAuthorTools(thread);
   await thread.locator('details.panel > summary', { hasText: '刪除' }).click();
   await thread.getByRole('button', { name: '確定刪除' }).click();

@@ -1,0 +1,120 @@
+{
+  "school": "nthu",
+  "schoolName": "國立清華大學",
+  "schoolNameEn": "National Tsing Hua University",
+  "term": "115-1",
+  "isDemo": true,
+  "offerings": [
+    {
+      "sourceId": "P101-01",
+      "courseCode": "P101",
+      "classCode": "01",
+      "title": "演算法與實作",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 1, "periods": ["3", "4", "7"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P101-02",
+      "courseCode": "P101",
+      "classCode": "02",
+      "title": "演算法與實作",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 2, "periods": ["4", "5", "6"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P102-01",
+      "courseCode": "P102",
+      "classCode": "01",
+      "title": "機率與統計",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 2, "periods": ["3", "4"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P103-01",
+      "courseCode": "P103",
+      "classCode": "01",
+      "title": "實驗設計",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 3, "periods": ["2", "3"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P104-01",
+      "courseCode": "P104",
+      "classCode": "01",
+      "title": "人工智慧",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 4, "periods": ["5", "6"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P105-01",
+      "courseCode": "P105",
+      "classCode": "01",
+      "title": "音樂欣賞",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 5, "periods": ["3", "4"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P106-01",
+      "courseCode": "P106",
+      "classCode": "01",
+      "title": "光學",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 3, "periods": ["6", "7"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P107-01",
+      "courseCode": "P107",
+      "classCode": "01",
+      "title": "專題討論",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 2, "periods": ["?"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P108-01",
+      "courseCode": "P108",
+      "classCode": "01",
+      "title": "設計思考",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 4, "periods": ["1", "2"], "location": "教室 101"}],
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    },
+    {
+      "sourceId": "P109-01",
+      "courseCode": "P109",
+      "classCode": "01",
+      "title": "跨域工作坊",
+      "credits": 3,
+      "instructors": [],
+      "schedule": [{"day": 2, "periods": ["7", "8"], "location": "教室 101"}],
+      "notes": "單週",
+      "campus": "校本部",
+      "sourceUrl": "https://www.nthu.edu.tw/"
+    }
+  ]
+}

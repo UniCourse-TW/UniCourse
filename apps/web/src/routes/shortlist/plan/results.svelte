@@ -1,0 +1,149 @@
+<script lang="ts">
+  import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
+  import { schoolShort, sectionCode } from '$lib/shortlist-format';
+  import { calendar, clock, download, weekdays, type Section } from './calendar';
+  import Week from './week.svelte';
+
+  let { result, request, current, term, index = $bindable() }: {
+    result: PlanResponse;
+    request: PlanRequest;
+    current: Offering[];
+    term: string;
+    index: number;
+  } = $props();
+
+  let plan = $derived(result.plans[index]);
+  let sections = $derived<Section[]>(result.candidates.map((candidate) => ({
+    candidate, offering: current.find((o) => o.id === candidate.id)!
+  })));
+  let chosen = $derived(sections.filter(({ offering }) => plan?.offeringIds.includes(offering.id)));
+  let otherWarnings = $derived(sections.filter((s) => !chosen.includes(s) && s.candidate.warnings.length));
+  let file = $derived(calendar(chosen));
+</script>
+
+{#snippet warnings(items: Section[])}
+  <ul class="warnings">
+    {#each items as { offering, candidate }}
+      {#if candidate.warnings.length || candidate.uncertain}
+        <li><a href={`/courses/${offering.id}`}>{offering.title}（{schoolShort(offering.schoolName)} · {sectionCode(offering)}）</a>
+          {candidate.warnings.join(' ') || '時間待確認，請向開課單位核對。'}
+        </li>
+      {/if}
+    {/each}
+  </ul>
+{/snippet}
+
+<section id="plan-results" tabindex="-1" aria-labelledby="result-heading">
+  <div class="bar">
+    <h2 id="result-heading">
+      {#if plan}{term} 學期 · {result.plans.length} 份週課表
+      {:else if result.complete}找不到符合條件的課表
+      {:else}尚未找到課表，搜尋未完成{/if}
+    </h2>
+    <a href="#plan-settings">修改排課條件 ↑</a>
+  </div>
+  <p class="help">{result.candidates.length} 班候選 · 已檢查 {result.examined.toLocaleString('zh-TW')} 個搜尋節點 · {result.complete ? '搜尋完成' : '搜尋未完成'}</p>
+  {#if !result.complete && !result.reasons.length}
+    <p class="note">已達運算上限。{plan ? '目前列出已找到的方案，仍可能有更合適的組合。' : '仍可能有符合條件的組合。'}請減少候選班次後再試。</p>
+  {/if}
+
+  {#if result.reasons.length}
+    <ul class="note">
+      {#each result.reasons as reason}<li>{reason}</li>{/each}
+    </ul>
+  {/if}
+
+  {#if !plan}
+    <div class="relax">
+      <a href="#min-credits">調整學分範圍</a>
+      <a href="#sections">更換候選或必留班次</a>
+      {#if request.unavailable.length}<a href="#blocks">調整保留時段</a>{/if}
+      {#if request.travelMinutes}<a href="#travel">檢查跨校緩衝</a>{/if}
+    </div>
+  {:else}
+    <p class="help">時間已確認者優先，再按分數與學分由高到低排序。{result.complete ? '已列出排名最前的方案。' : ''}</p>
+    <div class="options" role="group" aria-label="切換方案">
+      {#each result.plans as option, i}
+        <button type="button" aria-label={`方案 ${i + 1}`} aria-describedby={`summary-${i}`} aria-pressed={i === index} onclick={() => index = i}>
+          方案 {i + 1}
+          <span id={`summary-${i}`}>{option.credits} 學分 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}</span>
+        </button>
+      {/each}
+    </div>
+
+    <section class="score" aria-live="polite" aria-atomic="true">
+      <h3>方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分</h3>
+      <p>{plan.explanations.join(' ')}</p>
+      {#if plan.uncertain}<p class="note"><strong>時間待確認，仍可能衝堂。</strong>保留時段和通勤緩衝也須自行核對。</p>{/if}
+    </section>
+    {#if chosen.some(({ candidate }) => candidate.uncertain || candidate.warnings.length)}
+      <div class="note">{@render warnings(chosen)}</div>
+    {/if}
+
+    <div class="bar">
+      <h3>每週上課時段</h3>
+      <span class="muted">台北時間 · 按各校節次分列</span>
+      <a href="#export">前往匯出 ↓</a>
+    </div>
+    <Week sections={chosen} blocks={request.unavailable} />
+
+    <section id="export" class="export" tabindex="-1">
+      <div>
+        <h3>匯出行事曆</h3>
+        {#if file.events.length}
+          <p>將下載本學期全部 {file.events.length} 筆已確認的上課時段，包含已過日期（Asia/Taipei），請以校方最新公告為準。</p>
+          <details>
+            <summary>核對上課日期</summary>
+            {#each chosen as { offering, candidate }}
+              {#if candidate.slots.some((slot) => slot.dates.length)}
+                <strong>{offering.title} · {sectionCode(offering)}</strong>
+                <ul>
+                  {#each candidate.slots as slot}
+                    {#if slot.dates.length}
+                      <li>{weekdays[slot.day - 1]} {clock(slot.start)}–{clock(slot.end)} · {slot.dates.join('、')}</li>
+                    {/if}
+                  {/each}
+                </ul>
+              {/if}
+            {/each}
+          </details>
+        {:else}
+          <p>缺少可確認的日期或時間，暫時無法下載行事曆。</p>
+        {/if}
+        {#if file.partial.length}
+          <p class="note"><strong>{file.events.length ? '僅部分匯出' : '未匯出'}</strong> · {file.partial.map((o) => o.title).join('、')} 有時間、週次或校曆待確認，未確定的時段不會寫入。</p>
+        {/if}
+      </div>
+      <button type="button" class="primary" disabled={!file.events.length} onclick={() => download(file.events, term, index)}>下載 ICS</button>
+    </section>
+    {#if result.plans.length > 1}<a class="skip" href="#plan-results">回到方案選擇 ↑</a>{/if}
+  {/if}
+
+  {#if otherWarnings.length}
+    <details>
+      <summary>{plan ? '其他候選' : '候選'}的資料提醒（{otherWarnings.length} 班）</summary>
+      {@render warnings(otherWarnings)}
+    </details>
+  {/if}
+</section>
+
+<style>
+  #plan-results { margin-block-start: var(--space-6); }
+  #plan-results:focus { outline: none; }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); margin-block: var(--space-4); gap: var(--space-2); }
+  .options button { text-align: start; padding: var(--space-2) var(--space-3); font-size: var(--t-md); }
+  .options span { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
+  .score p { margin-block-start: var(--space-1); }
+  h3 { font-size: var(--t-lg); }
+  .score { margin-block-end: var(--space-4); }
+  .bar { margin-block-end: var(--space-2); }
+  .bar a, .relax a { display: inline-flex; align-items: center; min-height: var(--target-min); font-weight: 650; }
+  .relax { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+  .export { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-4); margin-block-start: var(--space-4); border-radius: var(--radius-card); background: var(--panel); border: 1px solid var(--line); }
+  .export div { flex: 1 1 18rem; }
+  .warnings, ul.note { list-style-position: inside; padding-inline-start: var(--space-3); }
+  .warnings { margin: 0; padding-inline-start: 0; }
+  details { margin-block-start: var(--space-2); }
+  details > ul { margin-block: 0 var(--space-3); padding-inline-start: var(--space-5); }
+  summary { padding-block: var(--space-3); min-height: var(--target-min); cursor: pointer; font-weight: 650; }
+</style>

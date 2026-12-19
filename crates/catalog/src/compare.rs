@@ -187,8 +187,9 @@ struct ExternalRow {
     count: i64,
 }
 
-/// Offerings by ID with their course summaries, ratings and indexed posts, plus the notes that apply.
-pub async fn compare(pool: &PgPool, ids: &[i64]) -> Result<Comparison, sqlx::Error> {
+/// Single snapshot of the named sections, including inactive ones, in first-seen order.
+/// Omit missing IDs. Callers that require a complete set must check the result length.
+pub async fn offerings_by_id(pool: &PgPool, ids: &[i64]) -> Result<Vec<Offering>, sqlx::Error> {
     let mut seen = BTreeSet::new();
     let ids: Vec<i64> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
     let rows: Vec<Offering> = sqlx::query_as(&format!("{OFFERINGS} WHERE offering.id = ANY($1)"))
@@ -199,11 +200,15 @@ pub async fn compare(pool: &PgPool, ids: &[i64]) -> Result<Comparison, sqlx::Err
         .into_iter()
         .map(|offering| (offering.id.clone(), offering))
         .collect();
-    let offerings: Vec<Offering> = ids
+    Ok(ids
         .iter()
         .filter_map(|id| by_id.remove(&id.to_string()))
-        .collect();
+        .collect())
+}
 
+/// Offerings by ID with their course summaries, ratings and indexed posts, plus the notes that apply.
+pub async fn compare(pool: &PgPool, ids: &[i64]) -> Result<Comparison, sqlx::Error> {
+    let offerings = offerings_by_id(pool, ids).await?;
     let mut keys: Vec<(String, String)> = Vec::new();
     for offering in &offerings {
         let key = (offering.school.clone(), offering.course_code.clone());

@@ -6,6 +6,12 @@ UniCourse 查課是臺灣大學跨校課程搜尋平台，可依課名、教師�
 - [回報問題或提出建議](https://github.com/UniCourse-TW/UniCourse/issues)
 - [舊 roadmap](docs/roadmap.md)
 
+## 清交智慧排課
+
+在查課結果加入清大或陽明交大班次，再從[候選清單](https://unicourse.observe.tw/shortlist)進入「清交智慧排課」。未登入也能使用。選學期後勾選可用班次與必留班次，輸入學分上下限、保留時段、跨校移動分鐘數，可選擇優先避開早八。按「產生課表」比較最多五份方案。排課結果不能取代校方選課，請自行確認名額、擋修、特殊上課日期及實際路程。
+
+日期與節次已核對 115-1 和 115-2。其他學期僅供試排。時間待確認的班次仍可能衝堂，下載的 ICS 只含有可靠日期的時段。詳見[排課介面與驗證方式](docs/shortlist.md#智慧排課)、[兩校官方來源](docs/planner-sources.md)及[求解規則](docs/planner-solver.md)。
+
 ## 開發
 
 需要 Rustup（版本見 `rust-toolchain.toml`）、Node（版本見 `.node-version`）、Corepack、`just` 和 Docker Compose。Rust 的原生依賴需要 C toolchain，例如 Debian/Ubuntu 的 `build-essential`。

@@ -1,6 +1,6 @@
 # 候選清單與並排比較
 
-查課流程的最後一步：把幾個班次存下來，之後回來並排比較。第一輪只做收藏與比較，不做排課、衝堂引擎或課表匯出。
+可從查課結果收藏班次，之後回來並排比較。清大及陽明交大的班次也能用來排課、檢查衝堂及匯出行事曆。
 
 ## 兩種身份
 
@@ -49,3 +49,35 @@
 
 - `node scripts/ui-shortlist-fixtures.mjs` 產生合成的三校多學期資料（`snapshots/ui-shortlist/`，git 忽略，全部 `isDemo: true`、教師名皆為虛構），用 `unicourse-ingest` 匯入**本機**資料庫。不要匯入正式 DB。
 - `node scripts/ui-shortlist-shots.mjs --base … --api … --out docs/ui-climb/shots/<round> [--down <API 不可用的網頁>]` 依固定清單擷取搜尋、篩選、分頁閱讀位置、空結果、無效條件、載入中、大字體、課程頁、教師頁、候選清單（空／未登入／登入）、比較（含大字體）與 API 不可用狀態，手機 390 px 與桌機 1280 px、淺色與深色。
+
+## 智慧排課
+
+`/shortlist/plan` 只列出仍在開課的清大、陽明交大班次。選同學期的班次，勾「必留」指定一定要選的班次，其餘納入的班次由系統取捨。比較頁沿用同校節次提示，雙校排課另依[真實鐘點與校曆](planner-sources.md)檢查，詳見[求解規則與限制](planner-solver.md)。
+
+瀏覽器只在當前分頁的 sessionStorage 暫存帳號名稱（若已登入）、學期、班次 ID、設定與選中的方案 ID 集合。重新整理會重新取得候選清單，同一組班次才會自動重算。更換帳號或登出後清除先前帳號的排課設定。計算只傳班次 ID 與條件，經由網站的 `POST /shortlist/plan/solve` 呼叫公開的 `POST /api/planner`，不轉送登入憑證。伺服器不保存排課設定或結果。
+
+以下為請求範例。請用當前目錄的班次 ID 取代範例值。
+
+```json
+{
+  "offeringIds": ["123", "456", "789"],
+  "requiredIds": ["123"],
+  "minCredits": 3,
+  "maxCredits": 9,
+  "unavailable": [{"day": 5, "start": 0, "end": 1440}, {"day": 3, "start": 720, "end": 1080}],
+  "avoidEarly": true,
+  "travelMinutes": 30
+}
+```
+
+- 班次 ID 為不重複的正整數字串，限 1–50 班。必留班次為其中不重複的子集。學分範圍 0–60，最多兩位小數。移動緩衝 0–240 分鐘。不可上課時段最多 32 段，週一至日為 1–7，起訖為午夜起算的分鐘數，跨日請拆成兩段。
+- API 以一次查詢讀取班次。無效、下架、不同學期或其他學校回 400。每個 API 程序最多同時執行兩次求解，忙碌時回 429。無解仍回 200，請檢查 `complete`、`plans` 與 `reasons`。完整型別見 [OpenAPI](../openapi.json)。
+- `candidates` 為已換算的時段與警告，`plans` 列出所選班次、總學分、分數與理由。若 `uncertain` 為真，只能說已知時段符合條件。若班次只有單次停課待核對，`partialDates` 為真，已知每週時段仍照常計分。下載在瀏覽器完成，每個有確定日期的節次各一個 Asia/Taipei 事件，沒有可匯出的事件時停用下載。
+
+### 本機驗證
+
+在獨立測試資料庫執行 `just db`、`just check`。多個工作區並行時可指定獨立的 `COMPOSE_PROJECT_NAME`、`POSTGRES_PORT`、對應的 `DATABASE_URL`、`API_BIND`、`API_ORIGIN`、`E2E_PORT` 與 `E2E_DOWN_PORT`。預設值仍供 CI 使用。
+
+- `cargo test --locked -p unicourse-api --test stage2 planner_ -- --nocapture` 會在 SQLx 專用測試資料庫匯入 [16 班合成快照](../fixtures/planner)，驗證必留、18–21 學分、週五全空、週三 12:00–18:00 保留、避早八與 30 分鐘通勤。此案例含同課多班、同日多段、未知節次、單雙週和跨校緊接。勿將這組快照覆蓋到正式資料庫或日常開發的完整快照。
+- `just test-e2e` 使用一般 `just seed` 合成資料，手機與桌機會操作排課、切換學期與方案、重新整理、下載 ICS，再用 ical.js 解析日期、時區、事件數和假日。
+- 在另一個只含上述 16 班快照的本機資料庫啟動 API 與網站後，執行 `node scripts/planner-smoke.mjs http://127.0.0.1:<web-port>`。腳本以訪客身分從查課結果取班次 ID，檢查候選比較、排課和 ICS 每一筆的日期與起訖。正式站使用 `node scripts/planner-smoke.mjs https://unicourse.observe.tw --public`，只讀取公開課程並用暫時的瀏覽器清單驗證，不執行匯入。

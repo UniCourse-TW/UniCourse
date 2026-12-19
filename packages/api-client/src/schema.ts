@@ -340,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["planSchedules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts": {
         parameters: {
             query?: never;
@@ -571,6 +587,28 @@ export interface components {
         Author: {
             displayName?: string | null;
             username: string;
+        };
+        /** @description Recurring weekly block in Asia/Taipei. Half-open interval in minutes from midnight. */
+        BlockedTime: {
+            /** Format: int32 */
+            day: number;
+            /** Format: int32 */
+            end: number;
+            /** Format: int32 */
+            start: number;
+        };
+        Candidate: {
+            courseCode: string;
+            /** Format: double */
+            credits?: number | null;
+            id: string;
+            /** @description A known weekly time has a conditional closure omitted from the export. */
+            partialDates: boolean;
+            school: string;
+            slots: components["schemas"]["TimeSlot"][];
+            /** @description Some weekly meeting times are unknown or unverified. */
+            uncertain: boolean;
+            warnings: string[];
         };
         CompareItem: {
             course: components["schemas"]["CourseSummary"];
@@ -1052,6 +1090,34 @@ export interface components {
         };
         /** @enum {string} */
         Ownership: "public" | "private";
+        PlanRequest: {
+            /** @description Prefer fewer days with a class starting before 09:00. */
+            avoidEarly: boolean;
+            /** Format: double */
+            maxCredits: number;
+            /** Format: double */
+            minCredits: number;
+            /** @description Unique active NTHU/NYCU offering IDs in a single term. */
+            offeringIds: string[];
+            /** @description Unique subset of offeringIds, always included. */
+            requiredIds: string[];
+            /**
+             * Format: int32
+             * @description Minimum gap when switching schools or known campuses.
+             */
+            travelMinutes: number;
+            unavailable: components["schemas"]["BlockedTime"][];
+        };
+        PlanResponse: {
+            candidates: components["schemas"]["Candidate"][];
+            /** @description False means search was truncated. Neither optimality nor infeasibility is proven. */
+            complete: boolean;
+            /** Format: int32 */
+            examined: number;
+            /** @description At most five distinct schedules. Check uncertain before reporting feasibility. */
+            plans: components["schemas"]["SchedulePlan"][];
+            reasons: string[];
+        };
         /** @description A top-level post with its non-deleted replies, oldest first. */
         PostDetail: {
             author: components["schemas"]["Author"];
@@ -1236,6 +1302,16 @@ export interface components {
             offeringId: string;
             savedAt: string;
         };
+        SchedulePlan: {
+            /** Format: double */
+            credits: number;
+            explanations: string[];
+            offeringIds: string[];
+            /** Format: int32 */
+            score: number;
+            /** @description Some time information is incomplete. This plan requires manual verification. */
+            uncertain: boolean;
+        };
         School: {
             name: string;
             nameEn?: string | null;
@@ -1332,6 +1408,21 @@ export interface components {
             /** Format: int64 */
             offerings: number;
             term: string;
+        };
+        /** @description ISO day of week and [start, end) minutes since midnight in Asia/Taipei. */
+        TimeSlot: {
+            campus?: string | null;
+            /** @description Known local meeting dates (YYYY-MM-DD). Never extrapolate missing dates. */
+            dates: string[];
+            /** Format: int32 */
+            day: number;
+            /** Format: int32 */
+            end: number;
+            location?: string | null;
+            /** Format: int32 */
+            start: number;
+            /** @description Academic weeks, starting at 1. Empty if no week restriction is known. */
+            weeks: number[];
         };
         /** @enum {string} */
         TopLevelPostType: "announcement" | "article" | "question";
@@ -2556,6 +2647,53 @@ export interface operations {
             };
             /** @description Not an offering ID */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    planSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

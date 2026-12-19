@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-
-const API = 'http://127.0.0.1:3001';
+import { API, WEB } from './servers';
 
 test('keeps sign-in and error pages neutral and shows progress during client navigation', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: '主要導覽' });
@@ -252,7 +251,7 @@ test('derives directory coverage from crawler status and imported offerings', as
 });
 
 test('keeps school and department navigation usable without JavaScript', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, baseURL: 'http://127.0.0.1:5173' });
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL: WEB });
   try {
     const page = await context.newPage();
     await page.goto('/schools');

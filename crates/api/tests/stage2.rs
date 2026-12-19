@@ -1852,3 +1852,143 @@ async fn saved_offerings_stop_at_the_limit(pool: PgPool) {
     .await;
     assert_eq!(kept.status, StatusCode::OK);
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn planner_rejects_invalid_or_stale_selections(pool: PgPool) {
+    seed(&pool).await;
+    let app = unicourse_api::router(pool.clone());
+    let ids = offering_ids(&app).await;
+    let id = &ids["nthu:115-1:demo-11510-001"];
+    let older = &ids["nthu:114-2:demo-11420-001"];
+    let other = &ids["ntnu:115-1:demo-001"];
+    let base = json!({
+        "offeringIds": [id], "requiredIds": [], "minCredits": 0.0, "maxCredits": 3.01,
+        "avoidEarly": false, "travelMinutes": 0, "unavailable": []
+    });
+    for patch in [
+        json!({"offeringIds": []}),
+        json!({"offeringIds": [id, id]}),
+        json!({"offeringIds": [format!("0{id}")]}),
+        json!({"offeringIds": [id, older]}),
+        json!({"offeringIds": [other]}),
+        json!({"offeringIds": ["99999999999"]}),
+        json!({"offeringIds": (1..=51).map(|i| i.to_string()).collect::<Vec<_>>()}),
+        json!({"requiredIds": [older]}),
+        json!({"requiredIds": [id, id]}),
+        json!({"minCredits": 3.02}),
+        json!({"minCredits": -1}),
+        json!({"maxCredits": 60.01}),
+        json!({"maxCredits": 3.001}),
+        json!({"travelMinutes": 241}),
+        json!({"unavailable": [{"day": 0, "start": 0, "end": 1440}]}),
+        json!({"unavailable": [{"day": 3, "start": 100, "end": 100}]}),
+        json!({"unavailable": [{"day": 5, "start": 0, "end": 1441}]}),
+        json!({"unavailable": vec![json!({"day":1,"start":0,"end":1}); 33]}),
+        json!({"school": "nthu", "credits": 3}),
+        json!({"ignored": "x".repeat(16384)}),
+    ] {
+        let mut input = base.clone();
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        let r = call(&app, "POST", "/api/planner", None, Some(input)).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{patch}");
+        assert!(r.body["code"].is_string() && r.body["message"].is_string());
+    }
+    let r = call(&app, "POST", "/api/planner", None, Some(base.clone())).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.cookie.is_none());
+    assert_eq!(r.body["plans"][0]["credits"], 3.0);
+
+    import_offerings(&pool, NTHU, vec![synthetic_offering("NEW", "新課", 1)]).await;
+    let r = call(&app, "POST", "/api/planner", None, Some(base)).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body["message"].as_str().unwrap().contains("下架"));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn planner_from_dual_school_snapshots(pool: PgPool) {
+    for fixture in [
+        include_bytes!("../../../fixtures/planner/nthu-115-1.json").as_slice(),
+        include_bytes!("../../../fixtures/planner/nycu-115-1.json").as_slice(),
+    ] {
+        import(&pool, &parse_snapshot(fixture).unwrap())
+            .await
+            .unwrap();
+    }
+    let app = unicourse_api::router(pool);
+    let ids = offering_ids(&app).await;
+    assert_eq!(ids.len(), 16);
+    let n = |code: &str| &ids[&format!("nthu:115-1:{code}")];
+    let y = |code: &str| &ids[&format!("nycu:115-1:{code}")];
+    let pinned = n("P101-01");
+    let mut input = json!({
+        "offeringIds": ids.values().collect::<Vec<_>>(), "requiredIds": [pinned],
+        "minCredits": 18, "maxCredits": 21, "travelMinutes": 30, "avoidEarly": true,
+        "unavailable": [{"day": 5, "start": 0, "end": 1440}, {"day": 3, "start": 720, "end": 1080}]
+    });
+    let start = std::time::Instant::now();
+    let r = call(&app, "POST", "/api/planner", None, Some(input.clone())).await;
+    eprintln!(
+        "16 candidates, {} nodes in {:?}",
+        r.body["examined"],
+        start.elapsed()
+    );
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.body["complete"], true);
+    let plans = r.body["plans"].as_array().unwrap();
+    assert_eq!(plans.len(), 5);
+    let mut seen = std::collections::HashSet::new();
+    for plan in plans {
+        let mut chosen = plan["offeringIds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect::<Vec<_>>();
+        chosen.sort_unstable();
+        assert!(chosen.contains(&pinned.as_str()));
+        for excluded in [
+            n("P101-02"),
+            n("P105-01"),
+            n("P106-01"),
+            n("P107-01"),
+            n("P108-01"),
+            y("Y101-01"),
+        ] {
+            assert!(!chosen.contains(&excluded.as_str()), "{plan}");
+        }
+        assert!((6..=7).contains(&chosen.len()));
+        assert_eq!(plan["credits"], chosen.len() as f64 * 3.0);
+        assert_eq!(plan["uncertain"], false);
+        assert!(!plan["explanations"].as_array().unwrap().is_empty());
+        assert!(seen.insert(chosen));
+    }
+    let candidates = r.body["candidates"].as_array().unwrap();
+    let candidate = |id: &str| candidates.iter().find(|c| c["id"] == id).unwrap();
+    assert_eq!(candidate(pinned)["slots"].as_array().unwrap().len(), 3);
+    assert_eq!(candidate(y("Y101-01"))["slots"][0]["start"], 740);
+    assert_eq!(candidate(n("P107-01"))["uncertain"], true);
+    assert_eq!(
+        candidate(n("P109-01"))["slots"][0]["dates"][0],
+        "2026-09-08"
+    );
+    assert_eq!(
+        candidate(y("Y105-01"))["slots"][0]["dates"][0],
+        "2026-09-15"
+    );
+
+    input["minCredits"] = json!(0);
+    input["requiredIds"] = json!([pinned, y("Y101-01")]);
+    let r = call(&app, "POST", "/api/planner", None, Some(input.clone())).await;
+    assert_eq!(r.body["plans"], json!([]));
+    assert!(r.body["reasons"].to_string().contains("30 分鐘"));
+    // M4 ends at noon. NYCU Mn starts at 12:20, twenty minutes later.
+    input["travelMinutes"] = json!(20);
+    let r = call(&app, "POST", "/api/planner", None, Some(input.clone())).await;
+    assert!(!r.body["plans"].as_array().unwrap().is_empty());
+    input["requiredIds"] = json!([n("P107-01")]);
+    let r = call(&app, "POST", "/api/planner", None, Some(input)).await;
+    assert_eq!(r.body["plans"][0]["uncertain"], true);
+}

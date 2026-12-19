@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-
-const API = 'http://127.0.0.1:3001';
+import { API } from './servers';
 
 test('course page lists external reviews from the demo index and outbound search links', async ({ page, request }) => {
   // The fixture's 115-1 線性代數 offering at nthu (DEMO201); fixtures/external-reviews/ptt-demo.json has one

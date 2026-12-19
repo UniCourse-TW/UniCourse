@@ -1,0 +1,210 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from 'svelte';
+  import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
+  import { credits } from '$lib/format';
+  import { loadDraft, saveDraft } from '$lib/planner-draft';
+  import { meetingLines, offeringLabel, schoolShort, sectionCode, teachers } from '$lib/shortlist-format';
+  import Blocks from './blocks.svelte';
+  import Results from './results.svelte';
+  import './planner.css';
+
+  let { offerings, terms, owner }: { offerings: Offering[]; terms: string[]; owner: string | null } = $props();
+  const defaults = () => ({ minCredits: 0, maxCredits: 21, travelMinutes: 30, avoidEarly: false, unavailable: [] as PlanRequest['unavailable'] });
+  let ready = $state(false);
+  let resetCount = $state(0);
+  let canSave = $state(true);
+  let changed = $state(false);
+  let term = $state(untrack(() => terms[0]));
+  let current = $derived(offerings.filter((o) => o.term === term));
+  let ids = $derived(current.map((o) => o.id));
+  let settings = $state(defaults());
+  let excluded = $state<string[]>([]);
+  let required = $state<string[]>([]);
+  let request = $derived<PlanRequest>({
+    ...settings,
+    offeringIds: ids.filter((id) => !excluded.includes(id)),
+    requiredIds: ids.filter((id) => required.includes(id))
+  });
+  let problem = $derived(!request.offeringIds.length ? '請至少納入一個班次。'
+    : settings.minCredits > settings.maxCredits ? '最低學分不能超過最高學分。' : '');
+
+  // Never present results (or a download) for a different set of constraints.
+  let signature = $derived(JSON.stringify(request));
+  let completed = $state.raw<{ signature: string; result?: PlanResponse; error?: string }>();
+  let result = $derived(completed?.signature === signature ? completed.result : undefined);
+  let error = $derived(completed?.signature === signature ? completed.error : undefined);
+  let index = $state(0);
+  let pending = $state(false);
+  let controller: AbortController | undefined;
+
+  onMount(() => {
+    const kept = loadDraft(owner, terms);
+    if (kept) {
+      term = kept.term;
+      const { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable, offeringIds, requiredIds } = kept.request;
+      settings = { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable: unavailable.map(({ day, start, end }) => ({ day, start, end })) };
+      required = requiredIds.filter((id) => ids.includes(id));
+      excluded = kept.ids.filter((id) => ids.includes(id) && !offeringIds.includes(id));
+      changed = ids.length !== kept.ids.length || ids.some((id) => !kept.ids.includes(id));
+      if (!changed && kept.selected && !problem) void solve(kept.selected);
+    }
+    ready = true;
+    return () => controller?.abort();
+  });
+
+  $effect(() => {
+    if (ready && !pending) {
+      const selected = result ? result.plans[index]?.offeringIds ?? [] : null;
+      canSave = saveDraft({ owner, term, ids, request, selected });
+    }
+  });
+
+  function fullSemester() {
+    settings.minCredits = 18;
+    settings.maxCredits = 21;
+    document.getElementById('min-credits')?.focus();
+  }
+
+  function reset() {
+    resetCount++;
+    settings = defaults();
+    excluded = [];
+    required = [];
+    completed = undefined;
+    changed = false;
+  }
+
+  function toggle(list: string[], id: string, on: boolean) {
+    const rest = list.filter((n) => n !== id);
+    return on ? [...rest, id] : rest;
+  }
+
+  async function solve(restore?: string[]) {
+    if (pending || problem) return;
+    pending = true;
+    changed = false;
+    completed = undefined;
+    const sent = signature;
+    controller = new AbortController();
+    try {
+      const response = await fetch('/shortlist/plan/solve', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'omit',
+        body: sent, signal: controller.signal
+      });
+      if (!response.ok) {
+        const { message } = await response.json();
+        completed = { signature: sent, error: message || '排課服務暫時無法使用，請稍後再試。' };
+      } else {
+        const result: PlanResponse = await response.json();
+        index = restore ? Math.max(0, result.plans.findIndex(({ offeringIds }) =>
+          offeringIds.length === restore.length && offeringIds.every((id) => restore.includes(id)))) : 0;
+        completed = { signature: sent, result };
+      }
+    } catch {
+      if (controller.signal.aborted) return;
+      completed = { signature: sent, error: '無法連線到排課服務，請稍後再試。' };
+    } finally {
+      pending = false;
+    }
+    if (!restore) {
+      await tick();
+      const heading = document.querySelector<HTMLElement>('#plan-results');
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: 'start' });
+    }
+  }
+</script>
+
+<div class="uc-plan">
+  <form id="plan-settings" tabindex="-1" onsubmit={(event) => { event.preventDefault(); void solve(); }}>
+    <fieldset disabled={!ready || pending}>
+      <div class="bar">
+        <label class="term">排課學期
+          <select bind:value={term}>
+            {#each terms as option}<option value={option}>{option} 學期（{offerings.filter((o) => o.term === option).length} 班）</option>{/each}
+          </select>
+        </label>
+        <div class="add">
+          <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>找清大課程</a>
+          <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>找陽明交大課程</a>
+        </div>
+      </div>
+      {#if changed}<p class="note">候選清單有異動。新班次已納入，已移除的班次不再必留，請確認後重新產生課表。</p>{/if}
+      {#if current.some((o) => o.isDemo)}<p class="note">包含示範資料，請勿當作校方實際開課紀錄。</p>{/if}
+
+      <div class="editor">
+        <section class="panel settings" aria-labelledby="conditions">
+          <div class="bar">
+            <h2 id="conditions">排課條件</h2>
+            <button type="button" class="quiet" onclick={reset}>重設條件</button>
+          </div>
+          <div class="limits">
+            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" bind:value={settings.minCredits} /></label>
+            <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" bind:value={settings.maxCredits} /></label>
+          </div>
+          {#if !settings.minCredits}
+            <p class="help">最低設為 0 時，只有一班也可能排在前面。</p>
+            <button type="button" class="quiet" onclick={fullSemester}>設定為 18–21 學分</button>
+          {/if}
+          <label>跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" bind:value={settings.travelMinutes} /></label>
+          <p class="help">跨校或已知校區不同時，兩堂課至少間隔這麼久。請依實際路程設定。</p>
+          <label class="tick"><input type="checkbox" bind:checked={settings.avoidEarly} />希望避開早八</label>
+          <p class="help">09:00 前開始的課會扣分。要完全避開，請保留相應時段。</p>
+          <hr />
+          {#key resetCount}<Blocks bind:blocks={settings.unavailable} />{/key}
+        </section>
+
+        <section class="panel choices" aria-labelledby="sections">
+          <div class="bar">
+            <h2 id="sections" tabindex="-1">候選班次 <span class="muted">{request.offeringIds.length} / {ids.length}</span></h2>
+            <button type="button" class="quiet" onclick={() => excluded = excluded.filter((id) => !ids.includes(id))}>全部納入</button>
+          </div>
+          <p class="help">從「納入」的班次中挑選，勾「必留」才會固定排入。同校同課號最多選一班，即使專題名稱不同也會視為同一門課。</p>
+          {#if current.length > 5}<a class="skip" href="#generate">跳到產生課表 ↓</a>{/if}
+          <ul class="list">
+            {#each current as o (o.id)}
+              {@const included = request.offeringIds.includes(o.id)}
+              {@const pinned = request.requiredIds.includes(o.id)}
+              {@const label = `${offeringLabel(o)} ID ${o.id}`}
+              {@const meetings = meetingLines(o)}
+              <li class:pinned>
+                <div class="course">
+                  <a href={`/courses/${o.id}`}>{o.title}</a>
+                  <p>{schoolShort(o.schoolName)} · {sectionCode(o)} · ID {o.id} · {credits(o.credits) ?? '學分未公布'}</p>
+                  <p>{teachers(o) ?? '教師未公布'} · {meetings.length ? meetings.join('；') : '時間待確認'}</p>
+                </div>
+                <div class="switches">
+                  <label class="tick"><input type="checkbox" aria-label={`納入 ${label}`} checked={included}
+                    onchange={(e) => {
+                      excluded = toggle(excluded, o.id, !e.currentTarget.checked);
+                      if (!e.currentTarget.checked) required = toggle(required, o.id, false);
+                    }} />納入</label>
+                  <label class="tick"><input type="checkbox" aria-label={`必留 ${label}`} checked={pinned}
+                    onchange={(e) => {
+                      required = toggle(required, o.id, e.currentTarget.checked);
+                      if (e.currentTarget.checked) excluded = toggle(excluded, o.id, false);
+                    }} />必留</label>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      </div>
+    </fieldset>
+
+    <div id="generate" class="submit" tabindex="-1">
+      <div>
+        <strong aria-live="polite">{term} 學期 · 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班</strong>
+        <p class="help">{canSave ? '條件只暫存在這個分頁，重新整理後會重新計算已產生的課表。' : '這個瀏覽器無法暫存條件，重新整理後請再設定一次。'}</p>
+        {#if problem}<p role="alert">{problem}</p>{/if}
+      </div>
+      <button type="submit" class="primary" disabled={!ready || pending || !!problem} aria-busy={pending}>{pending ? '排課中…' : '產生課表'}</button>
+    </div>
+  </form>
+
+  {#if error}
+    <p id="plan-results" role="alert" tabindex="-1">{error} <a href="/shortlist">回候選清單</a></p>
+  {:else if result}
+    <Results {result} {request} {current} {term} bind:index />
+  {/if}
+</div>

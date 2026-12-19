@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { summarize } from '../src/lib/offline-cache';
 
-/** Same app, catalog API unreachable (see playwright.config.ts). */
-const DOWN = 'http://127.0.0.1:5175';
+import { DOWN } from './servers';
 
 /** Synthetic sections whose rooms start with a weekday letter followed by digits (R312, M12, F203). */
 const sections = [
