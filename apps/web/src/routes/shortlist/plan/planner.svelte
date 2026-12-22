@@ -178,15 +178,18 @@
           {/if}
           <p class="help" id="credit-help">
             {#if settings.minCredits === 0}<strong>最低 0 學分，單班也可能排第一。</strong>{/if}
-            上課天數少，扣分也少。想多修幾門，可提高最低學分。
+            想少跑幾天可保留低門檻，想多修幾門請提高最低學分。
           </p>
           {#if !empty}
             <p class="help">納入班次每門取最高學分，共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
           {/if}
-          <div class="targets">
+          <div class="targets" role="group" aria-label="快速設定學分目標">
+            {#if settings.minCredits !== 0}
+              <button type="button" onclick={() => setTarget(0)}>不限最低學分</button>
+            {/if}
             {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
               {@const target = creditGuide.pair}
-              <button type="button" onclick={() => setTarget(target)}>至少 {target} 學分</button>
+              <button type="button" onclick={() => setTarget(target)}>多修幾門 · 至少 {target} 學分</button>
             {/if}
             <button type="button" aria-label="設定為 18–21 學分" onclick={() => setTarget(18, 21)}>18–21 學分</button>
           </div>

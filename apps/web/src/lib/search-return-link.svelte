@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { lastSearch, requestRestore, searchLabel, type LastSearch } from './search-return';
+  import { page } from '$app/state';
+  import { recentSearch } from './offline-cache';
+  import { rememberSearch, lastSearch, requestRestore, searchLabel, type LastSearch } from './search-return';
 
   interface Props {
     /** Shown instead when this tab has no search to return to (e.g. opened from a shared link). */
@@ -10,13 +12,24 @@
 
   /** Shown only after hydration, when this tab has a search to return to. */
   let last = $state<LastSearch | null>(null);
-  onMount(() => { last = lastSearch(); });
+  let recent = $state<LastSearch | null>(null);
+  onMount(() => {
+    last = lastSearch();
+    const list = page.data.shortlist;
+    if (!last && page.url.pathname === '/shortlist' && list?.source === 'local' && list.ids.length) {
+      recent = recentSearch(list.ids);
+    }
+  });
 </script>
 
 {#if last}
   <a class="return" href={last.href} data-sveltekit-noscroll onclick={requestRestore}>
     <span aria-hidden="true">←</span> 回到搜尋結果<span class="what">：{searchLabel(last)}</span>
   </a>
+{:else if recent}
+  <a class="return" href={recent.href} onclick={() => {
+    if (recent) { rememberSearch(recent); requestRestore(); }
+  }}>接續這個瀏覽器上次查到候選的搜尋</a>
 {:else if fallback}
   <!-- No search to return to: a quiet secondary link, not a heading-weight one competing with the title. -->
   <a class="return fallback" href={fallback.href}>

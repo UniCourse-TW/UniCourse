@@ -21,9 +21,10 @@
     /** Where 取消 and the backdrop go without JavaScript (the forum without `compose=1`). */
     closeHref: string;
     message?: string;
+    courseError?: boolean;
   }
 
-  let { draft, schools, isAdmin, open: initiallyOpen, closeHref, message }: Props = $props();
+  let { draft, schools, isAdmin, open: initiallyOpen, closeHref, message, courseError }: Props = $props();
 
   const MAX_TAGS = 5;
   const id = $props.id();
@@ -50,6 +51,7 @@
   let contentLength = $derived([...draft.content].length);
   let school = $derived(draft.school);
   let courseCode = $derived(draft.courseCode);
+  let invalidCourse = $derived(courseError && !disconnected && school === draft.school && courseCode === draft.courseCode);
   let tags = $derived(parseTags(draft.tags).slice(0, MAX_TAGS));
   let tagText = $state('');
   let course = $state<{ status: 'idle' | 'checking' | 'found' | 'missing' | 'unavailable'; title?: string }>({ status: 'idle' });
@@ -62,7 +64,8 @@
 
   async function focusTitle() {
     await tick();
-    titleInput?.focus();
+    if (invalidCourse) dialog.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus();
+    else titleInput?.focus();
   }
 
   async function close(event?: Event) {
@@ -156,6 +159,7 @@
           submitting = false;
           if (result.type === 'failure' || result.type === 'error') {
             await tick();
+            dialog.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus();
             dialog.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' });
           }
         };
@@ -201,9 +205,10 @@
         <div class="cm-field">
           <div class="cm-label"><label for="{id}-k">相關課號</label><span class="cm-hint">選填，需先選學校</span></div>
           <input id="{id}-k" class="cm-input mono-input" name="courseCode" maxlength="100" bind:value={courseCode}
-            autocapitalize="characters" spellcheck="false" aria-describedby="{id}-kc" />
+            autocapitalize="characters" spellcheck="false" aria-invalid={invalidCourse ? 'true' : undefined} aria-describedby="{id}-kc" />
           <p id="{id}-kc" class="course-check" data-status={course.status} aria-live="polite">
-            {#if course.status === 'checking'}查詢課號中…
+            {#if invalidCourse}<span class="cm-alert" role="alert">{message}</span>
+            {:else if course.status === 'checking'}查詢課號中…
             {:else if course.status === 'found'}<span aria-hidden="true">✓</span> {course.title}
             {:else if course.status === 'missing'}這所學校查不到這個課號，送出時會再確認。
             {:else if course.status === 'unavailable'}暫時無法查詢課號，送出時會再確認。
@@ -232,7 +237,7 @@
       </div>
 
       {#if disconnected}<p class="cm-alert" role="alert">連線中斷，草稿仍在這裡。請先確認文章是否已發表，再重試。</p>
-      {:else if message}<p class="cm-alert" role="alert">{message}</p>{/if}
+      {:else if message && !courseError}<p class="cm-alert" role="alert">{message}</p>{/if}
       <div class="submit">
         <button class="cm-btn" aria-busy={submitting} disabled={submitting}>{submitting ? '發表中…' : '發表'}</button>
         <a class="cm-btn quiet" href={closeHref} onclick={close}>取消</a>
@@ -361,6 +366,8 @@
   }
   .submit { position: sticky; inset-block-end: calc(-1 * var(--space-8)); z-index: 1; display: flex; gap: var(--space-2); align-items: center; padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); border-block-start: 1px solid var(--line); background: var(--bg); }
   .drawer { scroll-padding-block: 4rem 6rem; }
+  .cm-input[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
+  .course-check .cm-alert { display: block; }
   .cm-alert { scroll-margin-block-end: 1rem; }
   @media (max-height: 30rem) { header, .submit { position: static; } }
 

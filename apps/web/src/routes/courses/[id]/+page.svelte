@@ -10,8 +10,9 @@
   import { labelledExtra } from '$lib/course-extra';
   import { englishTitle } from '$lib/course-title';
   import { shortDateTime } from '$lib/community-format';
-  import { importedAt, isHttpUrl, meeting, requirement } from '$lib/format';
+  import { importedAt, isHttpUrl, requirement } from '$lib/format';
   import { departmentHref, instructorHref, overviewSearchHref, schoolHref } from '$lib/overview-paths';
+  import { scheduleSlots } from '$lib/schedule';
   import Badge from '$lib/ui/Badge.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import SearchReturnLink from '$lib/search-return-link.svelte';
@@ -52,8 +53,7 @@
   let span = $derived(history.rows.length > 1 ? `${history.rows.at(-1)?.term}–${history.rows[0]?.term}` : undefined);
   let hasAbout = $derived(Boolean(course.description || course.notes || extra.length || requirementDetail));
   // When and where is what a student checks first: the head lists every slot, once, on the page.
-  let slots = $derived(course.schedule ?? []);
-  let scheduleText = $derived(slots.length ? undefined : course.scheduleText?.trim() || undefined);
+  let slots = $derived(scheduleSlots(course));
   // A term of the current academic year (August to July) is still running: its numbers are a snapshot of
   // the last import. Anything older is a finished class whose numbers are its final selection result,
   // even when it is the newest term UniCourse has for this school.
@@ -198,9 +198,9 @@
         <div><dt>教師</dt><dd class="people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={`${instructorHref(course.school, name)}?from=${course.id}`}>{name}</a>{:else}<span class="muted">校方未公布</span>{/each}</dd></div>
         <div><dt>時間地點</dt><dd>
           {#each slots as slot, index (index)}
-            <span class="slot"><span class="when">{meeting(slot)}</span>{#if slot.location}<span class="room">{slot.location}</span>{/if}</span>
+            <span class="slot"><span class="when">{slot.time}</span>{#if slot.location}<span class="room">{slot.location}</span>{/if}</span>
           {:else}
-            {#if scheduleText}<span class="slot"><span class="when">{scheduleText}</span></span>{:else}<span class="slot muted">校方未公布上課時間</span>{/if}
+            <span class="slot muted">校方未公布上課時間</span>
           {/each}
         </dd></div>
         <div><dt>學分</dt><dd>{#if course.credits != null}<span><span class="num">{credits(course.credits)}</span> 學分</span>{:else}<span class="muted">未公布</span>{/if}<span class="sep" aria-hidden="true">・</span>{#if requirementLabel}<span>{requirementLabel}</span>{#if requirementDetail}<a class="detail" href="#requirement-detail" title={`校方原文：「${requirementDetail}」`} aria-label="必選修的校方原文">ⓘ</a>{/if}{:else}<span class="muted">必選修未公布</span>{/if}</dd></div>
@@ -257,7 +257,7 @@
           {@const status = ratio > 1 ? '超額' : ratio >= 1 ? '額滿' : full ? '接近額滿' : null}
           {@const scale = Math.max(ratio, 1)}
           <!-- Drawn like every list's seat figure: brand fill, a tick at the quota, the status as a chip. -->
-          <dd class="meter" aria-hidden="true"><span class="fill" class:over={ratio > 1} style:inline-size={`${(100 * ratio) / scale}%`}></span><span class="tick" style:inset-inline-start={`${100 / scale}%`}></span></dd>
+          <dd class="meter" aria-hidden="true"><span class="fill" style:--quota={ratio && ratio > 1 ? `${100 / ratio}%` : undefined} class:over={ratio > 1} style:inline-size={`${(100 * ratio) / scale}%`}></span><span class="tick" style:inset-inline-start={`${100 / scale}%`}></span></dd>
           <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
           <dd class="note" title={latestTerm ? 'UniCourse 匯入校方資料當時的快照，即時名額以校方為準' : undefined}>{latestTerm ? `${course.term} 修課占名額` : '修課人數占名額'} <span class="ui-tabular">{share}%</span>{#if status}{' '}<span class="status" class:over={status === '超額'}>{status}</span>{/if}</dd>
         {:else}
@@ -527,7 +527,7 @@
   /* Same marks as seat-figure.svelte (fill, quota tick, status chip), at tile size. */
   .meter { position: relative; display: block !important; block-size: 6px; margin-block: var(--space-2) 0 !important; border-radius: 3px; background: color-mix(in srgb, var(--axis, var(--line)) 55%, transparent); }
   .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 3px; background: var(--brand); }
-  .meter .fill.over { background: var(--warn); }
+  .meter .fill.over { background: linear-gradient(to right, var(--brand) var(--quota), var(--warn) var(--quota)); }
   .meter .tick { position: absolute; inset-block: -4px; inline-size: 2px; margin-inline-start: -1px; background: var(--ink-2); }
   .seats .status { padding-inline: 0.35rem; border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-xs); font-weight: 650; white-space: nowrap; }
   .seats .status.over { background: color-mix(in srgb, var(--down) 14%, transparent); }

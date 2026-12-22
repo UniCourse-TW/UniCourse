@@ -160,6 +160,7 @@ test('same-day plan summaries name every class and only shared dates show a gap'
       ] },
       { ...candidate, id: b.id, school: b.school, courseCode: b.courseCode, slots: [
         afternoon, { ...afternoon, start: 990, end: 1040 },
+        { ...afternoon, start: 780, end: 830, weeks: [3], dates: ['2026-09-23'] },
         { ...afternoon, day: 5, dates: ['2026-09-11'] }
       ] }
     ],
@@ -181,9 +182,11 @@ test('same-day plan summaries name every class and only shared dates show a gap'
   await expect(first).toHaveAccessibleDescription(new RegExp(b.title));
   await expect(second).toContainText(a.title);
   await expect(second).not.toContainText(b.title);
+  await expect(second).toContainText('比方案 1　減 1 班');
   const week = page.locator('.week');
   await expect(week.locator('.interval strong')).toHaveText('間隔 3 小時 30 分鐘');
-  await expect(week).toContainText('已確認同日上課 1 天');
+  // A 13:00 class meeting only on the 23rd cannot hide the gap on the 9th.
+  await expect(week).toContainText('12:00–15:30 · 已確認同日上課 1 天');
   await expect(week).toContainText('已知上課日期不重疊');
   await expect(week).toContainText('南大校區');
   await expect(week).toContainText('雙週 第 2 週');
@@ -195,6 +198,7 @@ test('same-day plan summaries name every class and only shared dates show a gap'
     await expect(week.getByText('間隔 3 小時 30 分鐘')).toBeVisible();
   }
   await second.click();
+  await expect(first).toContainText('比方案 2　增 1 班');
   await expect(week.locator('.interval')).toHaveCount(0);
 });
 

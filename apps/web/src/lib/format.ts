@@ -37,8 +37,12 @@ export function credits(value: number | null | undefined) {
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
+export function weekday(day: number) {
+  return `週${weekdays[day - 1] ?? day}`;
+}
+
 export function meeting(value: Meeting) {
-  return `週${weekdays[value.day - 1] ?? value.day} 第 ${value.periods.join('、')} 節`;
+  return `${weekday(value.day)} 第 ${value.periods.join('、')} 節`;
 }
 
 export function extraValue(value: ExtraValue) {

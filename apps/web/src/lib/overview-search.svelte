@@ -268,16 +268,16 @@
 {/snippet}
 
 {#snippet sortLink(sort: 'title' | 'enrolled', label: string)}
-  {@const active = groupMode === 'none' && filters.sort === sort}
-  <a class="sort-link" class:active href={overviewSearchHref({ ...filters, sort, group: undefined })} data-sveltekit-keepfocus
-    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數排序')}`}>{label} <span aria-hidden="true">{active ? (sort === 'title' ? '↑' : '↓') : '↕'}</span></a>
+  {@const active = filters.sort === sort}
+  <a class="sort-link" class:active href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus
+    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數由多到少排序')}`}>{label} <span aria-hidden="true">{sort === 'title' ? '↑' : '↓'}</span></a>
 {/snippet}
 
 {#snippet meterKey()}
   <p class="meter-key">
     {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（限本頁）</span>{/if}
     {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
-    {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘＝超額</span>{/if}
+    {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘色段＝超額</span>{/if}
   </p>
 {/snippet}
 
@@ -336,7 +336,9 @@
   {:else if !result.total}
     <div class="empty-recovery">
       <OverviewSearchForm {schools} {terms} {filters} {departments} empty
-        keywordHint="可改用較短的課名、完整課號或教師姓名。" />
+        keywordHint={search.wider.withoutExtra
+          ? `有 ${displayValue(search.wider.withoutExtra)} 班符合基本條件，但沒有一班符合「${extraLabels.map(({ label }) => label).join('、')}」。${filters.period ? '請確認學校使用的節次代號。' : ''}`
+          : '可改用較短的課名、完整課號或教師姓名。'} />
       {#if hasFilters}
         <div class="empty-actions">
           <strong>放寬條件</strong>
@@ -350,13 +352,13 @@
           {#if relaxed !== allTerms && (!extraLabels.length || relaxed !== withoutExtra)}{@render widen(relaxed, filters.query ? '保留關鍵字，清除篩選' : '清除篩選', search.wider.everywhere)}{/if}
         </div>
       {/if}
-      {#if !search.suggestions.length && shorterQuery}
+      {#if !search.wider.withoutExtra && !search.suggestions.length && shorterQuery}
         <nav class="empty-examples" aria-label="較短的關鍵字">
           <strong>試試較短的關鍵字</strong>
           <a class="button secondary" href={overviewSearchHref({ ...filters, query: shorterQuery })}>{shorterQuery}</a>
         </nav>
       {/if}
-      {#if search.suggestions.length || search.exampleQueries.length}
+      {#if !search.wider.withoutExtra && (search.suggestions.length || search.exampleQueries.length)}
         <nav class="empty-examples" aria-label="搜尋建議">
           <strong>{search.suggestions.length ? '相近的關鍵字' : '跨學期搜尋範例'}</strong>
           {#each search.suggestions as query (query)}
@@ -434,7 +436,7 @@
           <span aria-hidden="true">教師</span>
           <span aria-hidden="true">時間地點</span>
           <span aria-hidden="true">學分</span>
-          <span>{@render sortLink('enrolled', '修課／名額')}</span>
+          <span>{@render sortLink('enrolled', '修課／名額')}{#if hasEnrollment && enrollmentMax > 1}<small class="head-scale">滿格 {displayValue(enrollmentMax)} 人</small>{/if}</span>
         </span>
         <span class="head-save">{#if totalPages > 1}<a class="head-page ui-tabular" href="#search-pagination" aria-label={`第 ${search.page}/${totalPages} 頁：跳到分頁`}>第 {search.page}/{totalPages} 頁 <span aria-hidden="true">↓</span></a>{:else}<span aria-hidden="true">候選</span>{/if}</span>
       </div>
@@ -487,6 +489,7 @@
   /* A very long query must not push the results (or an error about it) below the fold. */
   .key-item { white-space: nowrap; }
   .search-header h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .head-scale { display: block; color: var(--muted); font-weight: 500; font-size: var(--t-xs); }
   .toolbar { container-type: inline-size; }
   /* While new results load, the old ones stay readable but clearly stale. */
   /* Stale results lose their colour, not their contrast: text stays readable while the new page loads. */

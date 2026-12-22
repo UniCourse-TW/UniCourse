@@ -90,9 +90,9 @@
 
   function availability(school: Institution) {
     switch (directoryStatus(school)) {
-      case 'pending_import': return '課程整理中，尚無班次可查';
+      case 'pending_import': return '課程整理中';
       case 'blocked': return '暫時無法取得校方課表';
-      case 'planned': return '已規劃收錄，尚無班次可查';
+      case 'planned': return '已規劃收錄';
       default: return '尚未收錄課程';
     }
   }

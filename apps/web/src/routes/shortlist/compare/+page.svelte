@@ -23,12 +23,16 @@
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
   let notes = $derived(data.comparison?.notes ?? []);
-  let frameWidth = $state(0);
-  let tableWidth = $state(0);
+  let differencesOnly = $state(false);
+  let changeHref = $derived(items.length >= 2 ? `/shortlist?pick=${items.map(({ offering }) => offering.id).join('.')}` : '/shortlist');
   let warnings = $derived(notes.filter((note) => noteTone(note) === 'warn'));
   let info = $derived(notes.filter((note) => noteTone(note) === 'info'));
   let notesOpen = $state(false);
-  onMount(() => { notesOpen = !candList?.offsetWidth; });
+  let enhanced = $state(false);
+  onMount(() => {
+    enhanced = true;
+    notesOpen = !candList?.offsetWidth;
+  });
   let missing = $derived(data.comparison ? data.ids.length - items.length : 0);
   let unsaved = $derived(items.flatMap(({ offering }, index) => data.shortlist.ids.includes(offering.id) ? [] : [letters[index]]));
   /**
@@ -120,7 +124,7 @@
     matchLabel?: string;
     /** A short caveat under the row name. */
     hint?: string;
-    /** The cell is a chart on the shared term axis: every column gets the same width for it. */
+    /** Equal widths keep seat meters and history charts on their respective shared scales. */
     chart?: boolean;
   }
   /** Course-wide rows are equal for sections of the same course (same school and 課號). */
@@ -137,10 +141,10 @@
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
         { key: 'schedule', label: '上課時間地點', hint: schools > 1 ? '各校節次的鐘點不同，跨校不標同時段' : undefined, cell: scheduleCell, value: (item) => { const text = scheduleValue(item); return text === '—' ? text : `${item.offering.school}|${text}`; } },
+        { key: 'seats', label: '修課人數／名額', hint: scaleMax && items.some(({ seats }) => seats.capacity != null) ? `修課人數長條滿格＝${scaleMax} 人（本次比較）・刻線＝名額` : undefined, chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
-        { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' },
-        { key: 'seats', label: '修課人數／名額', hint: scaleMax && items.some(({ seats }) => seats.capacity != null) ? `修課人數長條滿格＝${scaleMax} 人（本次比較）・刻線＝名額` : undefined, cell: seatsCell, value: seatsValue }
+        { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' }
       ]
     },
     {
@@ -229,10 +233,12 @@
    * column stay as rows (their content is a chart, not a word).
    */
   function split(rows: Row[]) {
+    if (differencesOnly) return { shown: rows.filter((row) => !same(row)), folded: [] };
     const folded = rows.filter((row) => !row.matchLabel && same(row));
     return { shown: rows.filter((row) => !folded.includes(row)), folded };
   }
 
+  let hasMatches = $derived(groups.some((group) => group.rows.some(same)));
   // Use the same split as the rows below so a shortcut never points to a folded row.
   const shortcuts = new Map([['schedule', '時間'], ['teacher', '教師'], ['credits', '學分'], ['seats', '名額']]);
   let highlights = $derived(split(groups[0].rows).shown.filter((row) => shortcuts.has(row.key)));
@@ -401,11 +407,18 @@
 
 <div class="compare-page">
   <nav class="back" aria-label="返回">
-    <a href="/shortlist"><span aria-hidden="true">←</span> 候選清單</a>
+    <a href={changeHref}><span aria-hidden="true">←</span> 候選清單</a>
     <SearchReturnLink fallback={items.length >= 2 ? { href: '/#course-search', label: '去查課' } : undefined} />
   </nav>
   <header class="head">
-    <h1 tabindex="-1" bind:this={heading}>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
+    <div class="heading">
+      <h1 tabindex="-1" bind:this={heading}>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
+      {#if enhanced && hasMatches}
+        <button class="button filter" onclick={() => differencesOnly = !differencesOnly}>
+          {differencesOnly ? '顯示全部' : '只看差異'}
+        </button>
+      {/if}
+    </div>
     <p class="dek">班次看當學期，歷年資料彙整同校同課號的所有學期。</p>
     {#if !unsaved.length && !data.shortlist.unavailable}
       <p class="stored">{data.shortlist.source === 'account' ? `候選清單存在帳號 @${data.user?.username ?? ''}` : '候選清單存在這個瀏覽器（未登入）'}</p>
@@ -432,7 +445,7 @@
     {#if data.shortlist.unavailable}
       <p class="limit-note">暫時無法確認哪些班次已存到帳號，仍可查看這次比較。</p>
     {:else if unsaved.length}
-      <p class="limit-note">其中 {unsaved.length} 班未加入候選（{unsaved.join('、')}），可用各班的「加入」直接存到候選清單，這次比較不會變。</p>
+      <p class="limit-note">其中 {unsaved.length} 班未加入候選（{unsaved.join('、')}）。按「加入」可存到候選清單，不影響比較。</p>
     {:else if addedHere}
       <p class="limit-note done">這次比較的 {items.length} 班都已在候選清單。</p>
     {/if}
@@ -444,26 +457,23 @@
       <section class="notes" aria-label="比較前先看：資料口徑不同的地方">
         {#if warnings.length}
           <ul>
-            {#each warnings as note}<li class="warn">{noteText(note, named, items.length)}</li>{/each}
+            {#each warnings as note}<li class="warn">{noteText(note, named, items)}</li>{/each}
           </ul>
         {/if}
         {#if info.length}
           <details bind:open={notesOpen}>
             <summary><h2>比較資料說明<span class="notes-count">（{info.length} 項）</span></h2></summary>
             <ul>
-              {#each info as note}<li>{noteText(note, named, items.length)}</li>{/each}
+              {#each info as note}<li>{noteText(note, named, items)}</li>{/each}
             </ul>
           </details>
         {/if}
       </section>
     {/if}
 
-    <div class="desktop" class:four={items.length === 4} class:three={items.length === 3}>
-      <p class="scroll-hint">左右捲動表格可查看其他班次。</p>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Native keyboard scrolling when the table exceeds its frame.) -->
-      <div class="table-scroll" role="region" aria-label="班次比較表" bind:clientWidth={frameWidth}
-        tabindex={!frameWidth || tableWidth > frameWidth ? 0 : undefined}>
-        <table class="grid" style:--cols={items.length} bind:clientWidth={tableWidth}>
+    <div class="desktop">
+      <div class="table-scroll" role="region" aria-label="班次比較表">
+        <table class="grid">
           <caption class="sr-only">並排比較 {items.length} 個班次；欄是班次，列是比較項目</caption>
           <thead>
             <tr>
@@ -475,6 +485,9 @@
             {@const parts = split(group.rows)}
             <tbody>
               <tr class="group"><th scope="rowgroup" colspan={items.length + 1}>{group.title}{#if courseTag(group.rows)}<span class="match-tag">{courseTag(group.rows)}</span>{/if}<span class="group-note">{group.note}</span></th></tr>
+              {#if !parts.shown.length && !parts.folded.length}
+                <tr class="same-line"><td colspan={items.length + 1}>這組項目全部相同</td></tr>
+              {/if}
               {#each parts.shown as row (row.key)}
                 {@const allSame = same(row)}
                 {@const pairs = matches(row)}
@@ -509,10 +522,13 @@
         {@const parts = split(group.rows)}
         <section class="p-group" aria-labelledby={`p-${group.key}`}>
           <h2 tabindex="-1" id={`p-${group.key}`}>{group.title}{#if courseTag(group.rows)}<span class="match-tag">{courseTag(group.rows)}</span>{/if}<span class="group-note">{group.note}</span></h2>
+          {#if !parts.shown.length && !parts.folded.length}
+            <div class="p-row">這組項目全部相同</div>
+          {/if}
           {#each parts.shown as row (row.key)}
             {@const allSame = same(row)}
             {@const pairs = matches(row)}
-            <div class="p-row" class:same={allSame} id={`p-${row.key}`} tabindex="-1">
+            <div class="p-row" class:brief={['teacher', 'credits', 'requirement', 'language'].includes(row.key)} class:same={allSame} id={`p-${row.key}`} tabindex="-1">
               {#if shortcuts.has(row.key)}<a class="jump-back" href="#compare-jumps">回目錄 ↑</a>{/if}
               <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
               {#if allSame}
@@ -538,7 +554,7 @@
     </div>
     <!-- After a long comparison (phones especially) the next steps are here too, not only at the top. -->
     <nav class="back bottom" aria-label="比較完之後">
-      <a href="/shortlist"><span aria-hidden="true">←</span> 回候選清單換班</a>
+      <a href={changeHref}><span aria-hidden="true">←</span> 回候選清單換班</a>
       {#if canPlan}<a href="/shortlist/plan">用候選清單排課 →</a>{/if}
       <SearchReturnLink fallback={{ href: '/#course-search', label: '去查課' }} />
     </nav>
@@ -551,6 +567,8 @@
   .back > a { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
   .back > a:hover { text-decoration: underline; }
   .back.bottom { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
+  .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
+  .heading .filter { font-size: var(--t-sm); cursor: pointer; }
   .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .dek { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-base); }
   .limit-note { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--warn); color: var(--ink-2); font-size: var(--t-base); }
@@ -630,8 +648,7 @@
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   .table-scroll { border: 1px solid var(--line); border-radius: var(--radius-panel); }
-  .scroll-hint { display: none; margin: 0 0 var(--space-1); font-size: var(--t-sm); color: var(--muted); }
-  .grid { inline-size: 100%; min-inline-size: calc(10rem + var(--cols) * 13rem); border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--t-base); line-height: var(--leading-table); overflow-wrap: anywhere; }
+  .grid { inline-size: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--t-base); line-height: var(--leading-table); overflow-wrap: anywhere; }
   /* CJK names and rooms break at 、／spaces, not inside 「劉測試」 or 「綜合教學大樓」. */
   .grid td, .p-cell dd { word-break: keep-all; overflow-wrap: break-word; }
   .grid :is(th, td) { padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; }
@@ -640,15 +657,14 @@
   .grid tbody :is(a, summary) { scroll-margin-block-start: 13rem; }
   .grid tbody tr:not(.group):hover > :is(th, td) { background: var(--hover-row); }
   :global(html[data-large-text]) .grid thead th { position: static; }
+  /* At tablet widths four columns still fit if the label and cell gutters give way. Keep the
+     document as the scrolling ancestor so the column headers stay pinned below the shell. */
   @container comparison (max-width: 62.25rem) {
-    .four .table-scroll { overflow-x: auto; }
-    .four .scroll-hint { display: block; }
-    .four .grid thead th { position: static; }
-  }
-  @container comparison (max-width: 49.25rem) {
-    .three .table-scroll { overflow-x: auto; }
-    .three .scroll-hint { display: block; }
-    .three .grid thead th { position: static; }
+    .grid .corner { inline-size: 7.5rem; }
+    .grid :is(th, td) { padding-inline: var(--space-2); }
+    .grid .cand-box { column-gap: var(--space-1); }
+    .grid .cand-box .cand-actions { grid-column: 1 / -1; column-gap: 0; }
+    .grid .bar-top, .grid .series-data li, .grid :global(.seat-figure .nums) { white-space: normal; }
   }
   .grid thead .cand { font-weight: 450; }
   .grid tbody th[scope='row'] { overflow-wrap: normal; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
@@ -713,6 +729,19 @@
     .cands .cand-school { margin-inline-end: var(--space-1); }
     .cands .badges { margin-inline-start: var(--space-1); }
     .cands .letter { inline-size: 1.5rem; block-size: 1.5rem; font-size: var(--t-sm); }
+  }
+  @container comparison (21rem <= width < 48rem) {
+    .p-jump { display: flex; flex-wrap: wrap; column-gap: var(--space-1); }
+    .p-jump > a { flex: 1 0 var(--target-min); }
+    .highlights { display: contents; }
+    /* Short facts fit in pairs when the floating legend identifies each letter. */
+    :global(html:not([data-large-text])) .phone:not(.inline-labels) .brief dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    :global(html:not([data-large-text])) .phone:not(.inline-labels) .brief .p-cell { grid-column: auto; grid-template-columns: auto minmax(0, 1fr); }
+    .brief dd a { display: inline-flex; align-items: center; min-block-size: 2rem; }
+    .brief .p-cell { align-items: center; }
+  }
+  @container comparison (22rem <= width < 48rem) {
+    .cands .two-actions .cand-actions { grid-column: 3; column-gap: var(--space-1); }
   }
   /* Short answers can sit beside their labels. Longer values wrap onto their own line. */
   @container comparison (max-width: 18rem) {

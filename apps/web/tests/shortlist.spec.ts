@@ -11,7 +11,7 @@ test('identical clash labels keep separate offering keys, grouping multiple days
   const tags = clashTags(notes, '11', () => '線性代數');
   expect(tags.map((tag) => tag.id)).toEqual(['22', '33']);
   expect(tags[0].text).toBe(tags[1].text);
-  expect(tags[0].text).toContain('週三 3 節、週五 3 節');
+  expect(tags[0].text).toContain('週三 第 3 節、週五 第 3 節');
 });
 
 test('comparison charts share the union of terms and keep no record, unpublished and 0 apart', () => {
@@ -88,7 +88,7 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(page.locator(':focus')).toHaveAttribute('href', /^\/courses\/\d+$/);
   await expect(page.locator('article.returned')).toContainText('114-2');
 
-  // The list: both sections, stored in this browser, both ticked for comparison.
+  // Both sections are saved in this browser; only the latest term is preselected.
   await nav.getByRole('link', { name: /^候選清單/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: '候選清單' })).toBeVisible();
   await expect(page.getByText('存在這個瀏覽器（未登入）')).toBeVisible();
@@ -117,6 +117,34 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(page.getByRole('img', { name: /114-2 至 115-1 共 2 期/ }).first()).toBeVisible();
   await page.getByRole('link', { name: /回到搜尋結果/ }).first().click();
   await expect(page).toHaveURL(searchUrl);
+});
+
+test('a single newest section can opt into a cross-term comparison of that course only', async ({ page }) => {
+  const { current, older } = await linearIds(page);
+  const otherCourse = (await unevenIds(page))[2];
+  const saved = [current, otherCourse, older].join('.');
+  await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const checked = page.locator('.pick input:checked');
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveValue(current);
+  expect((await checked.boundingBox())?.y).toBeLessThan(500);
+  expect((await page.locator('.item h3 a').first().boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole('button', { name: '跨學期補選同課 1 班（114-2）' }).click();
+  await expect(page.locator('#compare-hint')).toContainText('跨學期');
+  await expect(checked).toHaveCount(2);
+  await expect(checked.last()).toHaveValue(older);
+  await page.getByRole('button', { name: '比較所選 2 班' }).click();
+  await expect(page).toHaveURL(`/shortlist/compare?ids=${current}.${older}`);
+  await page.getByRole('button', { name: '只看差異' }).click();
+  await expect(page.locator('.phone .p-same')).toHaveCount(0);
+  await expect(page.locator('#p-seats')).toBeVisible();
+  await expect(page.locator('#p-latest')).toContainText('看最新班次');
+  await page.getByRole('button', { name: '顯示全部' }).click();
+  await expect(page.locator('.phone .p-same')).toContainText('王示範');
+  await expect(page.locator('#p-trend .bars')).toBeVisible();
+  await expect(page.locator('#p-seats')).toContainText('刻線＝名額');
 });
 
 test('removes with undo, and explains an empty or single comparison', async ({ page }) => {
@@ -295,6 +323,74 @@ test('dropping a column from the comparison can be undone', async ({ page }) => 
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
 });
 
+test('returning to swap sections keeps the remaining comparison, without changing saved sections', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '4' } });
+  const ids = ((await response.json()) as { courses: { id: string }[] }).courses.map(({ id }) => id);
+  const saved = ids.slice(0, 3).join('.');
+  await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
+  await page.goto(`/shortlist/compare?ids=${saved}`, { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: /^不比這班：B/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('並排比較 2 個班次');
+  await page.getByRole('link', { name: /回候選清單換班/ }).click();
+  const checked = page.locator('.pick input:checked');
+  await expect(checked).toHaveCount(2);
+  await expect(page.locator(`.pick input[value="${ids[1]}"]`)).not.toBeChecked();
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(checked).toHaveCount(2);
+  await page.getByRole('button', { name: '恢復預選' }).click();
+  await expect(checked).toHaveCount(3);
+  // A shared link can include a section outside the list. Only the intersection should be checked.
+  await page.goto(`/shortlist/compare?ids=${ids[1]}.${ids[3]}`, { waitUntil: 'networkidle' });
+  await page.getByRole('navigation', { name: '返回' }).getByRole('link', { name: /候選清單/ }).click();
+  await expect(checked).toHaveCount(1);
+  await expect(checked).toHaveValue(ids[1]);
+  expect((await page.context().cookies()).find(({ name }) => name === 'uc_shortlist')?.value).toBe(saved);
+});
+
+test('four columns fit the document and table frame with pinned headers at tablet widths', async ({ page }) => {
+  const ids = [...await unevenIds(page), (await linearIds(page)).older];
+  await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
+  for (const width of [844, 900]) {
+    await page.setViewportSize({ width, height: 600 });
+    const frame = page.getByRole('region', { name: '班次比較表' });
+    await expect(frame).toBeVisible();
+    await expect(frame.locator('thead .cand')).toHaveCount(4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await frame.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    const header = frame.locator('thead .cand').first();
+    await expect(header).toHaveCSS('position', 'sticky');
+    await frame.evaluate((node) => window.scrollBy(0, node.getBoundingClientRect().top + 100));
+    expect((await header.boundingBox())?.y).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test('seat charts get equal space and use the same scale with narrow and inline labels', async ({ page }) => {
+  const ids = await unevenIds(page);
+  await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
+  for (const [width, largeText] of [[320, false], [390, true], [390, false]] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate((large) => document.documentElement.toggleAttribute('data-large-text', large), largeText);
+    const seats = page.locator('#p-seats');
+    // Only DEMO201 publishes a quota. Even shorter labels without a meter must get the same track space.
+    const figures = await seats.locator('.seat-figure').evaluateAll((nodes) => nodes.map((node) => {
+      const { x, width } = node.getBoundingClientRect();
+      return [x, width];
+    }));
+    expect(figures).toHaveLength(3);
+    expect(figures[1]).toEqual(figures[0]);
+    expect(figures[2]).toEqual(figures[0]);
+    const meter = seats.locator('.meter');
+    const scale = await meter.evaluate((node) => {
+      const track = node.getBoundingClientRect();
+      const fill = node.querySelector('.fill')!.getBoundingClientRect();
+      const tick = node.querySelector('.tick')!.getBoundingClientRect();
+      return [fill.width / track.width, (tick.x + tick.width / 2 - track.x) / track.width];
+    });
+    expect(scale[0]).toBeCloseTo(58 / 80);
+    expect(scale[1]).toBeCloseTo(60 / 80);
+  }
+});
+
 test('a shared comparison does not claim unsaved sections are in the shortlist', async ({ page }) => {
   const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '3' } });
   const ids = ((await response.json()) as { courses: { id: string }[] }).courses.slice(0, 3).map((o) => o.id);
@@ -455,6 +551,16 @@ test.describe('without JavaScript', () => {
     await expect(page.getByText(/其中 2 班未加入候選（A、B）/)).toBeVisible();
     await expect(candidates.getByRole('button', { name: /^加入候選：/ })).toHaveCount(2);
     await expect(page.locator('#p-trend .bar-top').first()).toHaveText('共同最高 80 人');
+  });
+
+  test('a return link with no saved matches checks nothing until defaults are restored', async ({ page }) => {
+    const [current, other, older] = await unevenIds(page);
+    await page.context().addCookies([{ name: 'uc_shortlist', value: current, domain: '127.0.0.1', path: '/' }]);
+    await page.goto(`/shortlist/compare?ids=${other}.${older}`);
+    await page.getByRole('link', { name: /回候選清單換班/ }).click();
+    await expect(page.getByRole('checkbox')).not.toBeChecked();
+    await page.getByRole('link', { name: '恢復預選' }).click();
+    await expect(page.getByRole('checkbox')).toBeChecked();
   });
 
   test('any saved section can be picked for comparison, not only the pre-ticked four', async ({ page }) => {

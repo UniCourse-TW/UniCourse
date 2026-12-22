@@ -5,7 +5,7 @@
   /** Applies a menu at once: the page neither scrolls nor takes the focus away from the menu being used. */
   export function applyMenu(select: HTMLSelectElement) {
     const { form } = select;
-    if (!form) return;
+    if (!form || form.hasAttribute('data-pending-filters')) return;
     changed = select.name;
     // SvelteKit reads these while handling the submit event; a keyword search keeps its usual reset to the top.
     form.dataset.sveltekitKeepfocus = '';
@@ -28,9 +28,11 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
   import { navigating } from '$app/state';
   import type { School } from '@unicourse/api-client';
   import { courseDays, searchSorts, type OverviewSearchFilters } from './overview-paths';
+  import { schoolShort } from './shortlist-format';
   import FilterSelect from './ui/FilterSelect.svelte';
 
   let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId, applied }: {
@@ -58,7 +60,7 @@
   let selectedTerm = $derived(filters?.term ?? defaultTerm ?? terms[0] ?? 'all');
   let schoolOptions = $derived([
     ...(selectedSchool && !schools.some(({ slug }) => slug === selectedSchool) ? [{ value: selectedSchool, label: selectedSchool }] : []),
-    ...schools.map(({ slug, name }) => ({ value: slug, label: name }))
+    ...schools.map(({ slug, name }) => ({ value: slug, label: slug === selectedSchool ? schoolShort(name) : name }))
   ]);
   let termOptions = $derived([{ value: 'all', label: '全部學期' }, ...terms.map((term) => ({ value: term, label: term }))]);
   let advancedCount = $derived([filters?.day, filters?.period, filters?.credits, filters?.openSeats].filter((value) => value != null).length
@@ -70,6 +72,9 @@
   /** One helper line: a keyword hint (empty or invalid search) replaces the note on how the menus apply. */
   let applyNote = $derived(Boolean(filters && !keywordHint));
 
+  // A half-edited advanced filter should never silently narrow a school or term change.
+  let pendingFilters = $state(false);
+  afterNavigate(() => { pendingFilters = false; });
   let keyword = $state<HTMLInputElement>();
   let ready = $state(false);
   $effect(() => { ready = true; });
@@ -114,7 +119,7 @@
   <button type="submit" class="submit" aria-busy={loading}>{loading ? '搜尋中…' : '搜尋'}</button>
 {/snippet}
 
-  <form id="course-search" action="/" method="GET" role="search" aria-label="課程搜尋" class:result-filters={filters && !empty} class:has-department={filters && selectedSchool && !empty} class:empty class:compact>
+  <form data-pending-filters={pendingFilters || undefined} id="course-search" action="/" method="GET" role="search" aria-label="課程搜尋" class:result-filters={filters && !empty} class:has-department={filters && selectedSchool && !empty} class:empty class:compact>
     <div class="keyword">
       <label for="course-keyword" class="keyword-label">關鍵字</label>
       <div class="keyword-controls">
@@ -133,13 +138,13 @@
     {@render searchButton()}
     {#if keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId)} id={hintId}>{keywordHint}{#if empty && ready && filters?.query}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">選學校、學期會立即更新；改關鍵字後按「搜尋」</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
+    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">{pendingFilters ? '條件尚未套用' : '選學校、學期會更新結果，改關鍵字後按「搜尋」'}</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
       <div class="form-foot">
-        <details class="advanced">
-          <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
+        <details class="advanced" oninput={() => pendingFilters = true}>
+          <summary>更多篩選{#if pendingFilters} <span>（尚未套用）</span>{:else if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
             {#if empty || !selectedSchool}{@render departmentField(filters.department)}{/if}
             {#key [filters.day, filters.period, filters.credits, filters.openSeats].join('|')}
@@ -153,7 +158,7 @@
                 <input name="period" defaultValue={filters.period ?? ''} placeholder="例如 3、A" maxlength="32" />
               </label>
               <label>學分
-                <input type="number" name="credits" inputmode="decimal" min="0" step="any" defaultValue={filters.credits} placeholder="不限" />
+                <input type="text" name="credits" inputmode="decimal" defaultValue={filters.credits ?? ''} placeholder="不限" />
               </label>
               <label class="available"><input type="checkbox" name="openSeats" value="true" checked={!!filters.openSeats} />匯入時尚有名額</label>
             {/key}
@@ -169,7 +174,11 @@
             <button type="submit" class="advanced-apply">套用進階條件</button>
           </div>
         </details>
-        {@render applied?.()}
+        {#if pendingFilters}
+          <p class="draft-note" role="status">結果尚未更新。按「搜尋」或「套用進階條件」一次套用所有修改。</p>
+        {:else}
+          {@render applied?.()}
+        {/if}
       </div>
     {/if}
   </form>
@@ -209,9 +218,16 @@
   .advanced-fields input { min-inline-size: 0; }
   .advanced-fields .available { display: flex; align-self: end; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; }
   .available input { accent-color: var(--brand); width: 1.2rem; height: 1.2rem; min-height: 0; flex: none; }
+  .draft-note { margin: 0; color: var(--brand-ink); font-size: var(--t-sm); align-self: center; }
   .guidance { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .advanced-fields > .department-field, .guidance, .advanced-apply { grid-column: 1 / -1; }
   .advanced-apply { width: fit-content; padding-inline: var(--space-4); }
+  @container (min-width: 48rem) {
+    .result-filters .advanced-fields { grid-template-columns: 2fr 1fr 1fr 1fr auto; max-width: none; align-items: end; }
+    .advanced-fields > .department-field { grid-column: auto; }
+    .advanced-fields .guidance { grid-column: 1 / -2; align-self: center; }
+    .advanced-fields .advanced-apply { grid-column: -2 / -1; justify-self: end; }
+  }
   @container (max-width: 34rem) { .examples { display: none; } }
   /* Below the wide layout: keyword + 搜尋 on the first row, school and term on the second. */
   @media (max-width: 53.99rem) {

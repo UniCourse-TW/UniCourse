@@ -137,6 +137,12 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   const reply = page.getByRole('article', { name: '測試同學 的回覆' });
   await openAuthorTools(reply);
   await reply.locator('details.panel > summary', { hasText: '編輯' }).click();
+  await reply.getByLabel('內容').fill('不送出');
+  await reply.getByRole('button', { name: '取消編輯' }).click();
+  const edit = reply.locator('details.panel > summary', { hasText: '編輯' });
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(reply.getByLabel('內容')).toHaveValue(`同問 ${username}`);
   await reply.getByLabel('內容').fill(`同問，補充 ${username}`);
   await reply.getByRole('button', { name: '儲存修改' }).click();
   await expect(reply.locator('.content')).toHaveText(`同問，補充 ${username}`);
@@ -378,6 +384,8 @@ test('forum course prefill is rechecked after navigation and failed posts reveal
   await drawer.getByLabel('內容', { exact: true }).fill('保留文字');
   await drawer.locator('.drawer').evaluate((el) => el.scrollTop = 0);
   await drawer.getByRole('button', { name: '發表', exact: true }).click();
+  await expect(drawer.getByLabel('相關課號')).toHaveAttribute('aria-invalid', 'true');
+  await expect(drawer.getByLabel('相關課號')).toBeFocused();
   await expect(drawer.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(drawer.getByLabel('內容', { exact: true })).toHaveValue('保留文字');
 });

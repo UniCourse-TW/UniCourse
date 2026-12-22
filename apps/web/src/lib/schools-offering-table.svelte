@@ -339,13 +339,15 @@
   .instructor-list, .sections { margin: 0; padding: 0; list-style: none; }
   .instructor-list { display: grid; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); overflow: hidden; }
   .instructor-list > li + li { border-block-start: 1px solid var(--line); }
-  .single, .sections > li { padding: var(--space-2) var(--space-3); }
+  .single, .sections > li { padding: var(--space-1) var(--space-3) var(--space-2); }
   .sections > li { border-block-start: 1px solid var(--line); }
   .sections > li:hover, .single:hover { background: var(--hover-row); }
   .group-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); background: var(--panel); }
   .group-title { margin: 0; color: var(--ink); font-size: var(--t-md); font-weight: 700; line-height: var(--leading-tight); text-wrap: pretty; }
   .group-title .offer-code { color: var(--ink-2); }
   .group-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .12rem .65rem; margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
+  /* The section link is a full touch target; the row's own padding gives back part of the added height. */
+  .instructor-list :global(.section-summary .title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   .instructor-list .rating-sample { min-block-size: var(--target-min); }
   .more-sections > summary { inline-size: 100%; padding-inline: var(--space-3); border-block-start: 1px solid var(--line); font-weight: 650; }
   .more-sections > summary:hover { background: var(--brand-wash); }

@@ -1,6 +1,6 @@
 import type { CompareItem, CompareNote, Offering } from '@unicourse/api-client';
 import { meeting } from './format';
-import { scheduleLines } from './schedule';
+import { periodText, scheduleLines } from './schedule';
 import { displayValue } from './ui/format';
 
 /** One scale across the visible set, just as on the search page. */
@@ -47,13 +47,14 @@ function names(ids: readonly string[], letter: (id: string) => string, all: numb
 
 /**
  * One sentence per comparability note. `letter` names a candidate (「A」 in a comparison, the title in a
- * list); `all` is how many offerings are being compared.
+ * list). Overlaps are within a school, so their period labels can use its timetable.
  */
-export function noteText(note: CompareNote, letter: (id: string) => string, all: number) {
-  return sentence(note, names(note.offeringIds, letter, all)).replace('全部班次 ', '全部班次');
+export function noteText(note: CompareNote, letter: (id: string) => string, items: CompareItem[]) {
+  const school = items.find(({ offering }) => offering.id === note.offeringIds[0])?.offering.school;
+  return sentence(note, names(note.offeringIds, letter, items.length), school).replace('全部班次 ', '全部班次');
 }
 
-function sentence(note: CompareNote, who: string) {
+function sentence(note: CompareNote, who: string, school?: string) {
   switch (note.kind) {
     case 'different_terms':
       return `班次來自不同學期（${note.terms.join('、')}）：修課人數與名額是各學期匯入當時的數字，不是同一時間點。`;
@@ -66,7 +67,7 @@ function sentence(note: CompareNote, who: string) {
     case 'history_partial':
       return `${who} 的歷年修課人次只加總有公布人數的學期。`;
     case 'schedule_overlap':
-      return `${who} 同校同學期，都在週${weekdays[(note.day ?? 1) - 1]} 第 ${note.periods.join('、')} 節上課，若上課日期相同便會衝堂，不能同時修，請核對週次。`;
+      return `${who} 同校同學期，都在週${weekdays[(note.day ?? 1) - 1]} ${periodText(school, note.periods)}上課，若上課日期相同便會衝堂，不能同時修，請核對週次。`;
     case 'schedule_unknown':
       return `${who} 沒有可辨識的上課時段，無法檢查是否和其他班次重疊。`;
     case 'withdrawn':
@@ -112,13 +113,13 @@ export function legendNames(offerings: Pick<Offering, 'title' | 'schoolName' | '
  * The shortlist's clash tags: for one saved section, every `schedule_overlap` note (decided in Rust: same
  * school and term only) naming it, as 「與〈線性代數 班次 02〉同時段：週三 3、4 節」. `name` labels the other one.
  */
-export function clashTags(notes: readonly CompareNote[], id: string, name: (id: string) => string | undefined) {
+export function clashTags(notes: readonly CompareNote[], id: string, name: (id: string) => string | undefined, school?: string) {
   const byOther = new Map<string, string[]>();
   for (const note of notes) {
     if (note.kind !== 'schedule_overlap' || !note.offeringIds.includes(id)) continue;
     for (const other of note.offeringIds) {
       if (other === id) continue;
-      const slot = `週${weekdays[(note.day ?? 1) - 1]} ${note.periods.join('、')} 節`;
+      const slot = `週${weekdays[(note.day ?? 1) - 1]} ${periodText(school, note.periods)}`;
       byOther.set(other, [...(byOther.get(other) ?? []), slot]);
     }
   }

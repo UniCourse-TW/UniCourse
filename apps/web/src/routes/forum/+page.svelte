@@ -84,6 +84,7 @@
           isAdmin={data.user.isAdmin}
           {closeHref}
           message={created?.message}
+          courseError={Boolean(created && 'courseError' in created && created.courseError)}
         />
       {:else}
         <a class="cm-btn" href={composeOrLogin}><span aria-hidden="true">＋</span> 發表文章</a>

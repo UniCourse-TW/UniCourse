@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { scheduleLines } from '../src/lib/schedule';
 import { API, DOWN, WEB } from './servers';
 
 const teacher = `/instructors/nthu/${encodeURIComponent('王示範')}`;
@@ -153,4 +154,45 @@ test('narrow phones keep text at 200% without pushing the page past the viewport
     });
     expect(sizes, path).toEqual(['32px', 0]);
   }
+});
+
+test('meetings read from Monday to Sunday in each school\'s own period order', () => {
+  const lines = (school: string, ...schedule: [number, string][]) =>
+    scheduleLines({ school, scheduleText: null, schedule: schedule.map(([day, periods]) => ({ day, periods: periods.split(' ') })) });
+  // The noon period sits between 4 and 5, at a different time in each school.
+  expect(lines('nycu', [4, '5 n'], [1, 'n'])).toEqual(['週一 12:20–13:10', '週四 12:20–13:10、第 5 節']);
+  expect(lines('nthu', [4, 'n 4 3 5'])).toEqual(['週四 第 3、4 節、12:10–13:00、第 5 節']);
+  expect(lines('nycu', [7, '1'], [2, '7'], [2, 'z'])).toEqual(['週二 07:00–07:50', '週二 第 7 節', '週日 第 1 節']);
+  expect(lines('nccu', [3, '5 D'])).toEqual(['週三 第 D、5 節']);
+  expect(lines('ntu', [3, 'A 10'])).toEqual(['週三 第 10、A 節']);
+  // A label whose place in the day is unknown stays as published, in the published order.
+  expect(lines('nycu', [5, '5 X 3'])).toEqual(['週五 第 5、X、3 節']);
+  // Raw text agrees with the structured form; text in another form is not touched.
+  expect(scheduleLines({ school: 'nycu', schedule: null, scheduleText: 'R5n 示範館101;Mn' })).toEqual(['週一 12:20–13:10', '週四 12:20–13:10、第 5 節 · 示範館101']);
+  expect(scheduleLines({ school: 'nycu', schedule: null, scheduleText: '時間未定（另行公告）' })).toEqual(['時間未定（另行公告）']);
+});
+
+test('course, teacher and department pages word a meeting the same way, with full-size section links', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { courses } = await (await request.get(`${API}/api/courses/search`, { params: { q: 'DEMO202', school: 'nthu', term: '115-1' } })).json();
+  const when = '週一 18:30–19:20、19:30–20:20';
+  await page.goto(`/courses/${courses[0].id}`);
+  await expect(page.locator('.key-facts')).toContainText(when);
+  await page.goto(`/schools/nthu/departments/${encodeURIComponent('示範資訊工程學系')}?term=115-1&q=DEMO202`);
+  await expect(page.getByRole('list', { name: '115-1 學期開課班次' })).toContainText(when);
+  await page.goto(`/instructors/nthu/${encodeURIComponent('林範例')}`);
+  const sections = page.getByRole('list', { name: '授課班次' });
+  await expect(sections).toContainText(when);
+  const link = await sections.locator(`a[href="/courses/${courses[0].id}"]`).boundingBox();
+  expect(link!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('the department filter form may shrink to the phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(department);
+  const form = page.getByRole('form', { name: '課表篩選' });
+  // Firefox takes the automatic minimum from the unwrapped fields, so the rule itself is checked here.
+  await expect(form).toHaveCSS('min-width', '0px');
+  const box = await form.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 });

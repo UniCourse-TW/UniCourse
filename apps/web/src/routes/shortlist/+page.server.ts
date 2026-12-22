@@ -3,11 +3,11 @@ import { UNAVAILABLE } from '$lib/community-messages';
 import { safeNext } from '$lib/community-paths';
 import { catalog } from '$lib/server/catalog';
 import { field } from '$lib/server/community-forms';
-import { SHORTLIST_LIMIT, loadShortlist, parseIds, readLocal, writeLocal } from '$lib/server/shortlist';
+import { COMPARE_LIMIT, SHORTLIST_LIMIT, loadShortlist, parseIds, readLocal, writeLocal } from '$lib/server/shortlist';
 import { leftAfterImport } from '$lib/shortlist-import';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ fetch, parent }) => {
+export const load: PageServerLoad = async ({ fetch, parent, url }) => {
   const { shortlist } = await parent();
   if (!shortlist.ids.length) return { items: [], clashes: [], listError: false };
   const result = await catalog(fetch)
@@ -16,7 +16,10 @@ export const load: PageServerLoad = async ({ fetch, parent }) => {
   if (!result?.data) return { items: [], clashes: [], listError: true };
   // Time clashes are decided by the Rust comparison (same school and term only); the page just shows them.
   const clashes = result.data.notes.filter((note) => note.kind === 'schedule_overlap');
-  return { items: result.data.items, clashes, listError: false };
+  // An explicit return from comparison may have no overlap with this browser's saved sections.
+  const pick = url.searchParams.get('pick');
+  const compared = pick === null ? null : parseIds(pick, COMPARE_LIMIT).filter((id) => shortlist.ids.includes(id));
+  return { items: result.data.items, clashes, compared, listError: false };
 };
 
 type Action = 'add' | 'remove' | 'import' | 'discard';

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
-  import { goto, invalidate } from '$app/navigation';
+  import { goto, invalidate, replaceState } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
@@ -37,19 +37,28 @@
     }
     return [...byTerm].sort(([left], [right]) => compareTerms(right, left));
   });
+  const courseOf = (item: CompareItem) => `${item.offering.school}|${item.offering.courseCode}`;
   /** First visit: the newest term's sections, sections of the same course first (the usual comparison). */
   let defaultPicked = $derived.by(() => {
     const list = groups[0]?.[1] ?? [];
-    const courseOf = (item: (typeof list)[number]) => `${item.offering.school}|${item.offering.courseCode}`;
     const count = new Map<string, number>();
     for (const item of list) count.set(courseOf(item), (count.get(courseOf(item)) ?? 0) + 1);
     return [...list].sort((a, b) => count.get(courseOf(b))! - count.get(courseOf(a))!).slice(0, COMPARE_LIMIT).map((item) => item.offering.id);
   });
   /** Set when a fifth box was tried, so the cap note is emphasised once. */
   let capNudge = $state(false);
+  let enhanced = $state(false);
   let picked = $state<string[] | null>(null);
-  let chosen = $derived((picked ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
+  let selection = $derived(enhanced ? picked : data.compared ?? null);
+  let chosen = $derived((selection ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
   let ordered = $derived(groups.flatMap(([, list]) => list.map((item) => item.offering.id)).filter((id) => chosen.includes(id)));
+  let crossTerm = $derived(groups.filter(([, list]) => list.some(({ offering }) => chosen.includes(offering.id))).length > 1);
+  let otherTerms = $derived.by(() => {
+    const newest = groups[0]?.[1];
+    if (newest?.length !== 1 || chosen.length !== 1 || chosen[0] !== newest[0].offering.id) return [];
+    return groups.slice(1).flatMap(([, list]) => list.filter((item) => courseOf(item) === courseOf(newest[0])))
+      .slice(0, COMPARE_LIMIT - 1).map(({ offering }) => offering);
+  });
   let full = $derived(chosen.length >= COMPARE_LIMIT);
   let here = $derived(page.url.pathname + page.url.search);
   type LocalAction = 'import' | 'discard';
@@ -87,10 +96,16 @@
 
   /** The 4-班 cap and the 2-班 minimum are only enforced once JavaScript runs: a plain form post can
    *  tick any boxes, and the compare page keeps the first four (and explains a short pick). */
-  let enhanced = $state(false);
   onMount(() => {
     enhanced = true;
-    // Coming back from a comparison keeps the boxes the student ticked (this tab only).
+    // Consume the return link once, so a reload respects subsequent edits (including a restored default).
+    if (data.compared) {
+      setPicked(data.compared);
+      const url = new URL(page.url);
+      url.searchParams.delete('pick');
+      replaceState(url, page.state);
+      return;
+    }
     try {
       const kept = JSON.parse(sessionStorage.getItem(PICKED_KEY) ?? 'null');
       if (Array.isArray(kept)) {
@@ -114,11 +129,18 @@
   });
 
   const PICKED_KEY = 'uc:compare-picked';
-  function toggle(id: string, checked: boolean) {
+  function setPicked(ids: string[] | null) {
     capNudge = false;
+    picked = ids;
+    try {
+      if (ids === null) sessionStorage.removeItem(PICKED_KEY);
+      else sessionStorage.setItem(PICKED_KEY, JSON.stringify(ids));
+    } catch { /* Keep the in-page selection when storage is unavailable. */ }
+  }
+
+  function toggle(id: string, checked: boolean) {
     const current = chosen.filter((value) => value !== id);
-    picked = checked ? [...current, id].slice(0, COMPARE_LIMIT) : current;
-    try { sessionStorage.setItem(PICKED_KEY, JSON.stringify(picked)); } catch { /* the default pick is fine */ }
+    setPicked(checked ? [...current, id].slice(0, COMPARE_LIMIT) : current);
   }
 
   function compare(event: SubmitEvent) {
@@ -238,7 +260,7 @@
     {/if}
     {#if eligible.length}
       <section class="storage plan-link">
-        <p><strong>清大、陽明交大共 {eligible.length} 班可排課。</strong>另選同學期班次，設定必留與空堂。不限下方勾選。</p>
+        <p><strong>{eligible.length} 班可排課</strong>，另選同學期班次</p>
         <a class="button" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
       </section>
     {/if}
@@ -246,19 +268,28 @@
 
   {#if items.length}
     <p class="explain">
-      <strong>勾選 2–{COMPARE_LIMIT} 班並排比較</strong>，可跨學期查看班次與同校同課號的歷年資料。
+      <strong>勾選 2–{COMPARE_LIMIT} 班比較</strong>，可跨學期。
       {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
-      {:else if picked === null}預選最新學期 {defaultPicked.length} 班，同一門課優先。{/if}
+      {:else if selection === null}預選最新學期 {defaultPicked.length} 班{#if defaultPicked.length > 1}，同課優先{/if}。{/if}
+      {#if enhanced && otherTerms.length}
+        <button class="button" onclick={() => setPicked([...chosen, ...otherTerms.map(({ id }) => id)])}>
+          跨學期補選同課 {otherTerms.length} 班（{[...new Set(otherTerms.map(({ term }) => term))].join('、')}）
+        </button>
+      {/if}
+      {#if selection !== null}
+        {#if enhanced}<button class="restore" onclick={() => setPicked(null)}>恢復預選</button>
+        {:else}<a href="/shortlist">恢復預選</a>{/if}
+      {/if}
     </p>
     {#if scaleMax && items.some(({ seats }) => seats.capacity != null)}
-      <p class="scale">修課人數長條滿格＝{scaleMax} 人（本清單）・刻線＝名額</p>
+      <p class="scale">修課人數長條滿格＝{scaleMax} 人・刻線＝名額</p>
     {/if}
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
         <p class="hint" id="compare-hint" role="status" aria-atomic="true">
           {#if enhanced}
-            <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}</span>
+            <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}{#if crossTerm}（跨學期）{/if}</span>
             {#if full && items.length > COMPARE_LIMIT}
               <span class="hint-rest" class:nudge={capNudge}>{capNudge ? '請先取消一班' : '已達上限'}</span>
             {:else if chosen.length < 2}
@@ -282,7 +313,7 @@
               {@const latest = newer(item)}
               {@const checked = chosen.includes(offering.id)}
               {@const next = neighbour(offering.id)}
-              {@const clashes = clashTags(data.clashes, offering.id, nameOf)}
+              {@const clashes = clashTags(data.clashes, offering.id, nameOf, offering.school)}
               <li class="item" tabindex="-1" id={`item-${offering.id}`}>
                 <SectionSummary {offering} {scaleMax} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
@@ -330,6 +361,7 @@
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
   .explain { margin: 0 0 calc(-1 * var(--space-3)); color: var(--ink-2); font-size: var(--t-base); }
   .scale { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
+  .restore { min-block-size: var(--target-min); padding: 0 var(--space-1); border: 0; color: var(--brand-ink); background: none; font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
   .explain strong { color: var(--ink); font-weight: 650; }
   .notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); font-size: var(--t-base); }
   .notice.error { border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel-raised)); color: var(--ink); }
@@ -386,9 +418,13 @@
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 40rem) {
-    .shortlist-page { gap: var(--space-3); }
+    .shortlist-page { gap: var(--space-2); }
     .storage { padding: var(--space-2) var(--space-3); }
-    .explain { margin: 0; }
+    .storage.plan-link { gap: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--t-sm); }
+    .plan-link p { flex: 1 1 9rem; }
+    .plan-link .button { padding-inline: var(--space-2); }
+    .explain { margin: 0; font-size: var(--t-sm); }
+    .item :global(.title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }
     .item { padding-inline-end: var(--space-2); }
     /* On phones the compare action follows the reader at the bottom, so ticks lower down are one tap away. */
     .compare-bar { position: sticky; inset-block: auto max(0px, env(safe-area-inset-bottom)); order: 99; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); border-block: 1px solid var(--line) 0; box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3); }

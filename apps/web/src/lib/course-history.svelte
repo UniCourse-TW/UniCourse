@@ -158,6 +158,8 @@
     <span class="only partial-badge" class:phone title={`其他學期通常約 ${displayValue(row.usualSections)} 班`}>只收錄 {displayValue(row.offeringCount)} 班</span>
   {:else if ratio != null && ratio > 1}
     <span class="over" class:phone title={`修課人數是名額的 ${Math.round(ratio * 100)}%，超收 ${displayValue((row.enrolled ?? 0) - (row.capacity ?? 0))} 人`}>超額</span>
+  {:else if ratio != null && ratio >= nearlyFull}
+    <span class="only" class:phone>{ratio === 1 ? '額滿' : '接近額滿'}</span>
   {:else if hasEnrolled && row.enrolled == null && row.capacity != null}
     <span class="only" class:phone>只公布名額</span>
   {/if}
@@ -326,7 +328,7 @@
                 <td class="ratio">
                   <span class="cell-bar">
                     {#if ratio != null}
-                      <span class="track" class:warn={ratio >= nearlyFull && ratio <= 1} class:scaled={ratioMax > 1} style:--full={share(1)} aria-hidden="true">
+                      <span class="track" class:scaled={ratioMax > 1} style:--full={share(1)} aria-hidden="true">
                         <span class="fill" style:width={share(Math.min(1, ratio))}></span>
                         {#if ratio > 1}<span class="over-fill" class:capped={ratio > ratioMax} style:inset-inline-start={share(1)} style:width={`calc(${share(ratio)} - ${share(1)})`}></span>{/if}
                       </span>
@@ -495,7 +497,6 @@
   .track .over-fill.capped { -webkit-mask-image: linear-gradient(110deg, #000 calc(100% - 7px), transparent calc(100% - 7px) calc(100% - 4px), #000 calc(100% - 4px)); mask-image: linear-gradient(110deg, #000 calc(100% - 7px), transparent calc(100% - 7px) calc(100% - 4px), #000 calc(100% - 4px)); }
   .track > span { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; }
   .track .fill { background: var(--brand); }
-  .track.warn .fill { background: var(--warn); }
   .track .over-fill { background: var(--warn); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
   .track.scaled .fill { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
   .track.scaled { overflow: visible; }

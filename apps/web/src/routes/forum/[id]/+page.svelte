@@ -180,7 +180,16 @@
                 <div class="cm-label"><label for="edit-content-{item.id}">內容</label><span class="cm-hint">純文字，保留換行</span></div>
                 <textarea id="edit-content-{item.id}" class="cm-input" name="content" required rows="6" maxlength="20000" defaultValue={draft.content}></textarea>
               </div>
-              <div class="row"><button class="cm-btn">儲存修改</button></div>
+              <div class="row">
+                <button class="cm-btn">儲存修改</button>
+                {#if hydrated}
+                  <button type="button" class="cm-btn quiet" onclick={(event) => {
+                    const panel = event.currentTarget.closest('details');
+                    event.currentTarget.form?.reset();
+                    if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
+                  }}>取消編輯</button>
+                {/if}
+              </div>
             </form>
           </details>
         {/if}

@@ -253,7 +253,7 @@ test('derives directory coverage from crawler status and imported offerings', as
   const ntu = rows.filter({ hasText: '國立臺灣大學' });
   await expect(page.getByText(/本頁皆待收錄/)).toBeVisible();
   const ntuDetails = ntu.getByLabel('國立臺灣大學的收錄明細');
-  await expect(ntuDetails).toHaveAccessibleName(/國立臺灣大學的收錄明細.*課程整理中，尚無班次可查/);
+  await expect(ntuDetails).toHaveAccessibleName(/國立臺灣大學的收錄明細.*課程整理中/);
   await expect(ntu.getByText('爬蟲已接入，本站尚無匯入')).toBeHidden();
   await ntuDetails.click();
   await expect(ntu.getByText('爬蟲已接入，本站尚無匯入').filter({ visible: true })).toBeVisible();

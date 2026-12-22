@@ -61,6 +61,20 @@ function searchKeys(): string[] {
   }
 }
 
+/** Reuse a cached search that includes one of this browser's local candidates.
+ *  Only the search parameters are restored, never an arbitrary URL or fragment. */
+export function recentSearch(ids: string[]) {
+  for (const key of searchKeys()) {
+    if (!key.startsWith('search:?')) continue;
+    const list = recall(key);
+    const anchor = ids.find((id) => list?.items.some((item) => item?.id === id));
+    if (!anchor) continue;
+    const params = new URLSearchParams(key.slice('search:'.length));
+    return { href: `/?${params}`, query: params.get('q') ?? '', page: Number(params.get('page')) || 1, anchor, scrollY: 0 };
+  }
+  return null;
+}
+
 /** Drops per-URL search copies beyond `keep` (newest first), including ones written before the index existed. */
 function pruneSearches(current: string | null, keep: number) {
   const indexed = searchKeys().filter((key) => key !== current);

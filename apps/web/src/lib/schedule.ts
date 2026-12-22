@@ -1,48 +1,110 @@
 import type { Offering } from '@unicourse/api-client';
-import { meeting } from './format';
+import { weekday } from './format';
+
+/** One weekly meeting ready to read: 「週四 12:20–13:10、第 5 節」 and its room. */
+export interface ScheduleSlot { time: string; location?: string }
+
+type Source = Pick<Offering, 'schedule' | 'scheduleText'> & Partial<Pick<Offering, 'school'>>;
+interface Slot { day: number; periods: string[]; location?: string }
 
 const dayCodes = 'MTWRFSU';
 
-function decodeLine(line: string) {
+/** Each school's own order of period labels within a day (docs/planner-sources.md, crawlers/<school>/README.md). */
+const periodOrder: Readonly<Record<string, readonly string[]>> = Object.fromEntries(Object.entries({
+  nthu: '1 2 3 4 n 5 6 7 8 9 a b c d',
+  nycu: 'y z 1 2 3 4 n 5 6 7 8 9 a b c d',
+  ncku: '0 1 2 3 4 N 5 6 7 8 9 A B C D E',
+  nccu: 'A B 1 2 3 4 C D 5 6 7 8 E F G H',
+  nchu: '1 2 3 4 M 5 6 7 8 9 A B C D',
+  ntu: '0 1 2 3 4 5 6 7 8 9 10 A B C D',
+  ntnu: '0 1 2 3 4 5 6 7 8 9 10 A B C D'
+}).map(([school, order]) => [school, order.split(' ')]));
+
+/** Letter periods with a published clock time (docs/planner-sources.md); the noon period differs per school. */
+const evening = { a: '18:30–19:20', b: '19:30–20:20', c: '20:30–21:20', d: '21:30–22:20' };
+const clockTimes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  nthu: { n: '12:10–13:00', ...evening },
+  nycu: { y: '06:00–06:50', z: '07:00–07:50', n: '12:20–13:10', ...evening }
+};
+
+/** Position of a period in the school's day; undefined when its place is not known. */
+function rank(school: string | undefined, period: string) {
+  const order = school ? periodOrder[school] : undefined;
+  if (!order) return /^\d+$/.test(period) ? Number(period) : undefined;
+  const at = order.indexOf(period);
+  return at < 0 ? undefined : at;
+}
+
+/** Sorts by rank, but keeps the published order as soon as one item's place is not known. */
+function chronological<T>(items: T[], place: (item: T) => number | undefined) {
+  const ranked = items.map((item) => ({ item, at: place(item) }));
+  if (ranked.some(({ at }) => at === undefined)) return items;
+  return ranked.sort((left, right) => left.at! - right.at!).map(({ item }) => item);
+}
+
+/** 「第 3、4 節」; letters with a known clock time read as that time, any other label stays as published. */
+export function periodText(school: string | undefined, periods: string[]) {
+  const clocks = school ? clockTimes[school] : undefined;
+  const parts: (string | string[])[] = [];
+  for (const period of chronological([...new Set(periods)], (p) => rank(school, p))) {
+    const clock = clocks?.[period];
+    const last = parts.at(-1);
+    if (clock) parts.push(clock);
+    else if (Array.isArray(last)) last.push(period);
+    else parts.push([period]);
+  }
+  return parts.map((part) => Array.isArray(part) ? `第 ${part.join('、')} 節` : part).join('、');
+}
+
+/** Raw codes such as 「T3T4R3 示範館101」 → one slot per weekday; null when the line is not in that form. */
+function decodeLine(line: string): Slot[] | null {
   const pattern = '((?:[MTWRFSU][1-9nabcdzy]+)+)';
   const trailingRoom = line.match(new RegExp(`^${pattern}(?:(?:\\s+-?\\s*|\\s*-\\s*)(.+))?$`));
   const leadingRoom = trailingRoom ? null : line.match(new RegExp(`^(.+?)\\s+${pattern}$`));
   const code = trailingRoom?.[1] ?? leadingRoom?.[2];
-  if (!code) return line;
+  if (!code) return null;
 
-  const byDay = new Map<number, Set<string>>();
-  for (const [, weekday, periods] of code.matchAll(/([MTWRFSU])([1-9nabcdzy]+)/g)) {
-    const day = dayCodes.indexOf(weekday) + 1;
-    const existing = byDay.get(day) ?? new Set<string>();
-    for (const period of periods) existing.add(period);
-    byDay.set(day, existing);
-  }
-
-  const time = [...byDay].map(([day, periods]) => meeting({ day, periods: [...periods] })).join('；');
   const location = trailingRoom?.[2] ?? leadingRoom?.[1];
-  return location ? `${time} · ${location}` : time;
+  const byDay = new Map<number, string[]>();
+  for (const [, letter, periods] of code.matchAll(/([MTWRFSU])([1-9nabcdzy]+)/g)) {
+    const day = dayCodes.indexOf(letter) + 1;
+    byDay.set(day, [...(byDay.get(day) ?? []), ...periods]);
+  }
+  return [...byDay].map(([day, periods]) => ({ day, periods, location }));
 }
 
-export function scheduleLines(offering: Pick<Offering, 'schedule' | 'scheduleText'>) {
-  const slots = offering.schedule?.filter(({ day, periods }) => day >= 1 && day <= 7 && periods.length);
-  if (slots?.length) return slots.map((slot) => [meeting(slot), slot.location].filter(Boolean).join(' · '));
-  return offering.scheduleText?.split(/[;；\r\n]+/).map((line) => line.trim()).filter(Boolean).map(decodeLine) ?? [];
+/** Monday to Sunday, then by time of day. */
+function ordered(school: string | undefined, slots: Slot[]) {
+  const start = ({ periods }: Slot) => {
+    const ranks = periods.map((period) => rank(school, period));
+    return ranks.every((r) => r !== undefined) ? Math.min(...ranks) : undefined;
+  };
+  return [1, 2, 3, 4, 5, 6, 7].flatMap((day) =>
+    chronological(slots.filter((slot) => slot.day === day), start));
 }
-
-/** NYCU letter periods (y, z, n, a–d) read as clock times; numbered periods stay as they are. */
-const nycuPeriods: Readonly<Record<string, string>> = { y: '06:00–06:50', z: '07:00–07:50', n: '12:20–13:10', a: '18:30–19:20', b: '19:30–20:20', c: '20:30–21:20', d: '21:30–22:20' };
 
 /**
- * `scheduleLines` for reading: a period code a student cannot decode (NYCU's letters) becomes its clock
- * time, and an unknown code says 「節次未辨識」 instead of showing a bare letter.
+ * Every meeting of a section, the same wording and order on every page. Text the school published in a form
+ * we cannot decode is kept as it is, in its published order.
  */
-export function readableScheduleLines(offering: Pick<Offering, 'school' | 'schedule' | 'scheduleText'>) {
-  return scheduleLines(offering).map((line) => line.replace(/第 ([\da-z、]+) 節/gi, (slot, codes: string) => {
-    const tokens = codes.toLowerCase().split('、');
-    const periods = tokens.filter((code) => /^\d+$/.test(code));
-    if (periods.length === tokens.length) return slot;
-    const named = tokens.filter((code) => !/^\d+$/.test(code));
-    const readable = offering.school === 'nycu' ? named.flatMap((code) => nycuPeriods[code] ? [nycuPeriods[code]] : []) : [];
-    return [...(periods.length ? [`第 ${periods.join('、')} 節`] : []), ...readable, ...(readable.length < named.length ? ['節次未辨識'] : [])].join('、');
-  }));
+export function scheduleSlots({ school, schedule, scheduleText }: Source): ScheduleSlot[] {
+  const readable = (slot: Slot): ScheduleSlot => ({ time: `${weekday(slot.day)} ${periodText(school, slot.periods)}`, location: slot.location });
+  const slots = schedule?.filter(({ day, periods }) => day >= 1 && day <= 7 && periods.length);
+  if (slots?.length) return ordered(school, slots.map(({ day, periods, location }) => ({ day, periods, location: location ?? undefined }))).map(readable);
+
+  const lines = scheduleText?.split(/[;；\r\n]+/).map((line) => line.trim()).filter(Boolean) ?? [];
+  const decoded = lines.map(decodeLine);
+  if (decoded.every((line) => line !== null)) return ordered(school, decoded.flat()).map(readable);
+  return lines.flatMap((line, index) => {
+    const known = decoded[index];
+    return known ? ordered(school, known).map(readable) : [{ time: line }];
+  });
 }
+
+/** `scheduleSlots` as one line each: 「週二 第 3、4 節 · 示範館 101」. */
+export function scheduleLines(offering: Source) {
+  return scheduleSlots(offering).map(({ time, location }) => [time, location].filter(Boolean).join(' · '));
+}
+
+/** The same lines: raw and readable text no longer differ, so every caller agrees. */
+export const readableScheduleLines = scheduleLines;

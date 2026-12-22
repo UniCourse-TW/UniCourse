@@ -225,7 +225,8 @@
   .table-footer, .timetable-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
   .back-link { display: inline-grid; align-items: center; justify-self: start; min-block-size: var(--target-min); font-size: var(--t-base); }
   .timetable-toolbar { justify-content: start; }
-  .timetable-controls { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+  /* Firefox sizes the form to its unwrapped fields unless it may shrink. */
+  .timetable-controls { flex: 1 1 100%; min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
   .timetable-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .timetable-options button { display: inline-grid; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); text-align: center; }
   .term-links { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
@@ -289,6 +290,10 @@
   }
   @media (39rem < width <= 40rem) {
     .department-page :global(:is(#department-top, #offerings, #department-history)) { scroll-margin-block-start: 7.5rem; }
+  }
+  @container page (max-width: 21rem) {
+    .department-heading:has(.department-website) .browse-dek { grid-column: 1 / -1; }
+    .department-website { grid-area: 3 / 1 / 4 / -1; justify-self: start; }
   }
   @container page (max-width: 18rem) {
     .timetable-controls, .timetable-options { min-inline-size: 0; max-inline-size: 100%; }

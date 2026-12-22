@@ -38,22 +38,24 @@
     return `${o.title}（${schoolShort(o.schoolName)}${code}${section}${number}）`;
   }
 
-  // Keep short lists self-contained. For long, similar schedules only list changes
-  // against the fixed first plan, so switching plans never changes the comparison.
+  // Keep short lists self-contained. For long lists, name just the changed sections.
+  // Plan numbers always refer to the solver order, even when comparing by credits.
   let previews = $derived.by(() => {
-    const first = sections.filter(({ offering }) => result.plans[0]?.offeringIds.includes(offering.id));
     return result.plans.map(({ offeringIds }, i) => {
       const included = sections.filter(({ offering }) => offeringIds.includes(offering.id));
       const days = new Set(included.flatMap(({ candidate }) => candidate.slots.map((slot) => slot.day)));
       const when = weekdays.filter((_, i) => days.has(i + 1)).join('、') || '時段待確認';
-      const added = included.filter((s) => !first.includes(s));
-      const removed = first.filter((s) => !included.includes(s));
-      const compare = i > 0 && included.length > 3 && added.length + removed.length < included.length;
+      const added = included.filter((s) => !chosen.includes(s));
+      const removed = chosen.filter((s) => !included.includes(s));
+      const compare = i !== index && included.length > 3 && added.length + removed.length < included.length;
       const lines = compare ? [
         ...removed.map(({ offering }) => `少了 ${courseName(offering)}`),
         ...added.map(({ offering }) => `多了 ${courseName(offering)}`)
       ] : included.map(({ offering }) => courseName(offering));
-      return { when, compare, lines };
+      const difference = Math.round((result.plans[i].credits - plan.credits) * 100) / 100;
+      const delta = difference ? `${difference > 0 ? '+' : ''}${difference} 學分` : '學分相同';
+      const change = [added.length && `增 ${added.length} 班`, removed.length && `減 ${removed.length} 班`, delta].filter(Boolean).join(' · ');
+      return { when, lines, change, days: days.size };
     });
   });
 
@@ -115,7 +117,7 @@
       {#if request.travelMinutes}<a href="#travel">檢查跨校緩衝</a>{/if}
     </div>
   {:else}
-    <p class="help">時間已確認者優先，再按分數排序，同分才看學分。排課不會送出選課申請。</p>
+    <p class="help">排序依序看時間是否確認、分數、學分。排課不會送出選課申請。</p>
     {#if chosen.length === 1}
       <div class="single">
         <p><strong>方案 {index + 1} 只排了 1 班（{plan.credits} 學分）。</strong>已達最低 {request.minCredits} 學分。上課天數少，扣分也少，高分不代表學分最多。</p>
@@ -135,9 +137,9 @@
         <button type="button" aria-label={`方案 ${i + 1}`} aria-describedby={`summary-${i}`} aria-pressed={i === index} onclick={() => index = i}>
           <span>方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}</span>
           <span id={`summary-${i}`}>{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}
-            <span class="when">{preview.when}
+            <span class="when">{preview.days ? `已知 ${preview.days} 天 · ` : ''}{preview.when}
               <span class="courses">
-                {#if preview.compare}<strong>與方案 1 相比</strong>{/if}
+                {#if i !== index}<strong>比方案 {index + 1}　{preview.change}</strong>{/if}
                 {#each preview.lines as line}<span>{line}</span>{/each}
               </span>
             </span>

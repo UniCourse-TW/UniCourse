@@ -163,6 +163,10 @@ test('uses one result list with a sticky column header and keeps all parts insid
   await page.getByText('班次分組', { exact: true }).filter({ visible: true }).click();
   await page.getByRole('combobox', { name: '分組方式' }).selectOption('term');
   await expect(page.getByRole('heading', { level: 2, name: /^114-2 學期/ })).toContainText('本頁 1 班');
+  await header.getByRole('link', { name: /^課程/ }).click();
+  await expect(page.getByRole('combobox', { name: '組內排序' })).toHaveValue('title');
+  await expect(page).toHaveURL(/[?&]group=term(&|$)/);
+  await expect(page.getByRole('heading', { level: 2, name: /^114-2 學期/ })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(header).toBeHidden();
   await expect(page.getByRole('article')).toHaveCount(2);
@@ -302,9 +306,16 @@ test('enrolment bars share one track, so their lengths compare across rows', asy
     const figure = page.locator('.results-list .seat-figure').filter({ hasText: '接近額滿' }).first();
     const meter = figure.locator('.meter');
     await expect(meter).toBeVisible();
-    const widthWithStatus = (await meter.boundingBox())!.width;
-    await figure.locator('.status').evaluate((status) => status.remove());
-    expect((await meter.boundingBox())!.width).toBe(widthWithStatus);
+    // Capture both widths on the same DOM node. Removing the badge also
+    // removes the visible text used to locate this particular figure.
+    const [before, after] = await figure.evaluate((row) => {
+      const bar = row.querySelector('.meter')!;
+      const width = bar.getBoundingClientRect().width;
+      row.querySelector('.status')!.remove();
+      return [width, bar.getBoundingClientRect().width];
+    });
+    expect(before).toBeGreaterThan(0);
+    expect(after).toBe(before);
   }
 });
 
@@ -369,6 +380,8 @@ test('meeting, credits and availability use the full result set, including on a 
       await expect(page.getByRole('link', { name: '移除篩選：週二' })).toBeVisible();
       await page.goto('/?q=線性代數&term=all&school=nthu&day=4&period=4&openSeats=true');
       await expect(page.getByRole('heading', { level: 1 })).toContainText('查無');
+      await expect(form).toContainText('有 2 班符合基本條件');
+      await expect(form).toContainText('請確認學校使用的節次代號');
       const clear = page.getByRole('link', { name: '不限時段、學分與名額 2 班' });
       await clear.click();
       await expect(page.getByText('共 2 班次', { exact: true })).toBeVisible();
@@ -385,4 +398,58 @@ test('invalid optional filters have their own recovery action', async ({ page })
   await page.getByRole('link', { name: '清除時段、學分與名額條件' }).click();
   await expect(page.getByRole('searchbox')).toHaveValue('線性');
   await expect(page.getByRole('article').first()).toBeVisible();
+});
+
+test('a hidden invalid credit filter can be corrected after a keyword search', async ({ page }) => {
+  await page.goto('/?term=all', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  const advanced = form.locator('.advanced summary');
+  await advanced.click();
+  await form.getByLabel('學分', { exact: true }).fill('-1');
+  await advanced.click();
+  await form.getByRole('searchbox').fill('線性');
+  await form.getByRole('searchbox').press('Enter');
+  await expect(page.getByRole('heading', { name: '請檢查進階條件' })).toBeVisible();
+  await page.getByRole('link', { name: '清除時段、學分與名額條件' }).click();
+  await expect(form.getByRole('searchbox')).toHaveValue('線性');
+  await expect(page.getByRole('article').first()).toBeVisible();
+});
+
+test('arrowing through schools and editing advanced filters wait for confirmation', async ({ page }) => {
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  const school = form.getByLabel('學校', { exact: true });
+  const start = page.url();
+  await school.press('ArrowDown');
+  await school.press('ArrowDown');
+  await school.press('Escape');
+  await expect(school).toHaveValue('');
+  await expect(page).toHaveURL(start);
+  await school.press('ArrowDown');
+  const value = await school.inputValue();
+  await school.press('Enter');
+  await expect(page).toHaveURL(new RegExp('school=' + value));
+  await page.goto('/?school=nthu&term=115-1', { waitUntil: 'networkidle' });
+  await form.locator('.advanced summary').click();
+  await form.getByLabel('星期').selectOption('2');
+  await form.getByLabel('學期', { exact: true }).selectOption('all');
+  await expect(form.getByRole('status')).toContainText('結果尚未更新');
+  await expect(page).toHaveURL('/?school=nthu&term=115-1');
+  await form.getByRole('button', { name: '套用進階條件' }).click();
+  await expect(page).toHaveURL(/term=all.*day=2/);
+  await expect(form.getByRole('status')).toHaveCount(0);
+});
+
+test('a new tab can resume a cached search at a saved local section', async ({ page, context }) => {
+  await page.goto('/?q=線性&school=nthu&term=all', { waitUntil: 'networkidle' });
+  const card = page.getByRole('article').last();
+  const id = await card.locator('[data-offering]').getAttribute('data-offering');
+  await card.getByRole('button', { name: /^加入候選/ }).click();
+  await expect(card.getByRole('button', { name: /^已加入/ })).toBeVisible();
+  const next = await context.newPage();
+  await next.goto('/shortlist');
+  await next.getByRole('link', { name: /接續這個瀏覽器/ }).click();
+  await expect(next).toHaveURL(page.url());
+  await expect(next.locator(`[data-offering="${id}"]`)).toBeFocused();
+  await next.close();
 });

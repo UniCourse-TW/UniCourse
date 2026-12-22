@@ -43,7 +43,7 @@
   <!-- No quota, no bar: a fill with nothing to measure against would compete with the real fill levels. -->
   {#if meter && seats != null}
     <span class="meter" aria-hidden="true">
-      {#if count != null}<span class="fill" class:over={ratio != null && ratio > 1} style:inline-size={`${Math.min(100, (100 * count) / scale)}%`}></span>{/if}
+      {#if count != null}<span class="fill" style:--quota={ratio && ratio > 1 ? `${100 / ratio}%` : undefined} class:over={ratio != null && ratio > 1} style:inline-size={`${Math.min(100, (100 * count) / scale)}%`}></span>{/if}
       {#if seats != null}<span class="tick" style:inset-inline-start={`${Math.min(100, (100 * seats) / scale)}%`}></span>{/if}
     </span>
   {/if}
@@ -61,7 +61,7 @@
   .status.over { background: color-mix(in srgb, var(--down) 14%, transparent); }
   .meter { position: relative; display: block; inline-size: 100%; max-inline-size: 9rem; block-size: 4px; border-radius: 2px; background: color-mix(in srgb, var(--axis, var(--line)) 55%, transparent); }
   .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 2px; background: var(--brand); }
-  .fill.over { background: var(--warn); }
+  .fill.over { background: linear-gradient(to right, var(--brand) var(--quota), var(--warn) var(--quota)); }
   .tick { position: absolute; inset-block: -3px; inline-size: 2px; margin-inline-start: -1px; background: var(--ink-2); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

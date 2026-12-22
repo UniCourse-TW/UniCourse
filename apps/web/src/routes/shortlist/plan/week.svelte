@@ -7,28 +7,44 @@
 
   type Entry = { time: TimeSlot; section: Section } | { time: BlockedTime; section: null };
 
-  // Week numbers can start on different dates at different schools. Only count
-  // shared calendar dates, and measure from the last period to the next first one.
-  function interval(before: Entry | undefined, after: Entry) {
-    if (!before?.section || !after.section) return;
-    const a = before.time;
-    const b = after.time;
-    if (!a.dates.length || !b.dates.length) return { note: '是否同日上課待確認' };
-    const shared = a.dates.filter((date) => b.dates.includes(date)).length;
-    if (!shared) return { note: '已知上課日期不重疊' };
-    const minutes = b.start - a.end;
-    if (minutes <= 0) return;
-    const hours = Math.floor(minutes / 60);
-    const duration = [hours && `${hours} 小時`, minutes % 60 && `${minutes % 60} 分鐘`].filter(Boolean).join(' ');
-    return { note: `已確認同日上課 ${shared} 天`, duration, minutes };
+  type Gap = { note: string; duration?: string; minutes?: number };
+
+  // The merged weekday can interleave classes that never meet on the same date.
+  // Count each start/end pair only on dates when the two periods are adjacent.
+  function intervals(previous: Map<string, number>, before: Entry | undefined, after: Entry): Gap[] {
+    if (!after.section || !after.time.dates.length) {
+      // A reserved block or an undated class makes a free interval unverifiable.
+      previous.clear();
+      return after.section && before?.section ? [{ note: '是否同日上課待確認' }] : [];
+    }
+    const counts = new Map<number, number>();
+    for (const date of new Set(after.time.dates)) {
+      const end = previous.get(date);
+      if (end != null && end < after.time.start) counts.set(end, (counts.get(end) ?? 0) + 1);
+      previous.set(date, Math.max(end ?? 0, after.time.end));
+    }
+    if (!counts.size && before?.section) {
+      if (!before.time.dates.length) return [{ note: '是否同日上課待確認' }];
+      if (!before.time.dates.some((date) => after.time.dates.includes(date))) {
+        return [{ note: '已知上課日期不重疊' }];
+      }
+    }
+    return Array.from(counts, ([end, shared]) => {
+      const minutes = after.time.start - end;
+      const hours = Math.floor(minutes / 60);
+      const duration = [hours && `${hours} 小時`, minutes % 60 && `${minutes % 60} 分鐘`].filter(Boolean).join(' ');
+      return { note: `${clock(end)}–${clock(after.time.start)} · 已確認同日上課 ${shared} 天`, duration, minutes };
+    });
   }
 
   // Compact consecutive periods with the same room and dates. Keep every actual
   // time range visible so a break is never presented as teaching time.
   function group(entries: Entry[]) {
-    const grouped: (Entry & { times: string[]; gap: ReturnType<typeof interval> })[] = [];
+    const grouped: (Entry & { times: string[]; gaps: Gap[] })[] = [];
+    const previous = new Map<string, number>();
     for (const entry of entries) {
       const last = grouped.at(-1);
+      const gaps = intervals(previous, last, entry);
       const label = `${clock(entry.time.start)}–${clock(entry.time.end)}`;
       if (entry.section && last?.section === entry.section
         && entry.time.start - last.time.end <= 20
@@ -38,7 +54,7 @@
         last.times.push(label);
         last.time = entry.time;
       } else {
-        grouped.push({ ...entry, times: [label], gap: interval(last, entry) });
+        grouped.push({ ...entry, times: [label], gaps });
       }
     }
     return grouped;
@@ -66,12 +82,12 @@
     <section>
       <h4>{day.label}</h4>
       {#each day.items as entry}
-        {#if entry.gap}
-          <div class="interval" style:--minutes={entry.gap.minutes ?? 0}>
-            {#if entry.gap.duration}<strong class="ui-tabular">間隔 {entry.gap.duration}</strong>{/if}
-            <span>{entry.gap.note}</span>
+        {#each entry.gaps as gap}
+          <div class="interval" style:--minutes={gap.minutes ?? 0}>
+            {#if gap.duration}<strong class="ui-tabular">間隔 {gap.duration}</strong>{/if}
+            <span>{gap.note}</span>
           </div>
-        {/if}
+        {/each}
         {#if entry.section}
           {@const o = entry.section.offering}
           {@const slot = entry.time}
