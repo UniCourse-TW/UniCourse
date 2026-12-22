@@ -55,6 +55,8 @@
   let course = $state<{ status: 'idle' | 'checking' | 'found' | 'missing' | 'unavailable'; title?: string }>({ status: 'idle' });
 
   onMount(() => {
+    // Close the non-modal SSR fallback before calling showModal().
+    dialog.close();
     hydrated = true;
     if (courseCode) check();
     return () => { clearTimeout(timer); lookup?.abort(); };
@@ -132,7 +134,7 @@
 
 <details class="compose" bind:this={details} {open} ontoggle={onToggle}>
   <summary class="cm-btn"><span aria-hidden="true">＋</span> 發表文章</summary>
-  <dialog open={!hydrated} bind:this={dialog} aria-labelledby="{id}-title" oncancel={close}>
+  <dialog open bind:this={dialog} aria-labelledby="{id}-title" oncancel={close}>
   <a class="backdrop" href={closeHref} onclick={close} tabindex="-1" aria-hidden="true"></a>
   <section class="drawer" aria-labelledby="{id}-title">
     <header>
