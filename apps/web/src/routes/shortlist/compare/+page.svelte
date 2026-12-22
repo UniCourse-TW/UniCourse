@@ -421,11 +421,17 @@
 
 {#snippet candidate(item: CompareItem, index: number)}
   {@const id = item.offering.id}
+  {@const shortName = schoolShort(item.offering.schoolName)}
   <div class="cand-box" class:two-actions={canAdd(id) && items.length > 2}>
   <span class="letter" aria-hidden="true">{letters[index]}</span>
   <span class="cand-text">
     <a class="cand-title" href={`/courses/${item.offering.id}`}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
-    <span class="cand-school"><a href={schoolHref(item.offering.school)} aria-label={item.offering.schoolName}><span class="long-school">{item.offering.schoolName}</span><span class="short-school">{schoolShort(item.offering.schoolName)}</span></a></span>
+    <span class="cand-school">
+      <a href={schoolHref(item.offering.school)}>
+        <span class="long-school">{item.offering.schoolName}</span>
+        <span class="short-school">{shortName}{#if shortName !== item.offering.schoolName}<span class="sr-only">（{item.offering.schoolName}）</span>{/if}</span>
+      </a>
+    </span>
     <span class="cand-code"><span class:common-term={terms.length === 1}><span class="mono token">{item.offering.term}</span>・</span><span class="mono token">{item.offering.courseCode}</span>{#if item.offering.classCode}・<span class="token">班次 <span class="mono">{item.offering.classCode}</span></span>{/if}</span>
     {#if item.offering.isDemo || !item.offering.active}
       <span class="badges">{#if item.offering.isDemo}<Badge label="示範" tone="demo" />{/if}{#if !item.offering.active}<Badge label="已下架" tone="inactive" />{/if}</span>

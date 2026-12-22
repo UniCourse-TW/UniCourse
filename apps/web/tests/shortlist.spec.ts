@@ -501,6 +501,7 @@ test('sections of a shared comparison can be added one by one without leaving it
   expect(await saved()).toBe(other);
 
   const candidates = page.getByRole('list', { name: '比較的班次' });
+  await expect(candidates.getByRole('link', { name: /^清華（國立清華大學）$/ })).toHaveCount(3);
   await candidates.getByRole('button', { name: /^加入候選：B（/ }).click();
   const added = candidates.getByRole('button', { name: /^已加入 移出候選：B（/ });
   await expect(added).toBeFocused();
