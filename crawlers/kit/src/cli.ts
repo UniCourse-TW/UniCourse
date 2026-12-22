@@ -29,6 +29,25 @@ export function defineCrawler(definition: CrawlerDefinition) {
   return definition;
 }
 
+/**
+ * The school has not published (or no longer serves) the requested term. The nightly job crawls the current and the
+ * next term (scripts/crawl-all.sh), so this is an expected outcome rather than a failure; `runCrawler` exits with
+ * TERM_NOT_PUBLISHED_EXIT for it. Throw it only where the site positively shows the term is absent (missing from its
+ * term menu, an explicit zero count, data of another term). An empty crawl, layout or network problems stay errors.
+ */
+export class TermNotPublishedError extends Error {
+  override name = 'TermNotPublishedError';
+}
+
+/** Exit status of a crawler run whose term is not published; any other non-zero status is a failure. */
+export const TERM_NOT_PUBLISHED_EXIT = 3;
+
+/** The term after `term`: 115-1 -> 115-2, 115-2 -> 116-1 (summer sessions are skipped). */
+export function nextTerm(term: string): string {
+  const [year, semester] = term.split('-').map(Number);
+  return semester === 1 ? `${year}-2` : `${year + 1}-1`;
+}
+
 export function currentTerm(now = new Date()): string {
   // Taiwanese academic year = Gregorian year - 1911; term 1 runs Aug–Jan, term 2 Feb–Jul.
   const taipei = new Date(now.getTime() + 8 * 3600 * 1000);
@@ -60,14 +79,22 @@ export async function runCrawler(definition: CrawlerDefinition, argv = process.a
   const log = (message: string) => console.error(`[${definition.school} ${term}] ${message}`);
 
   const started = Date.now();
-  const offerings = await definition.crawl({
-    term,
-    year,
-    semester,
-    http: new HttpClient(definition.http),
-    limit,
-    log
-  });
+  let offerings: Offering[];
+  try {
+    offerings = await definition.crawl({
+      term,
+      year,
+      semester,
+      http: new HttpClient(definition.http),
+      limit,
+      log
+    });
+  } catch (error) {
+    if (!(error instanceof TermNotPublishedError)) throw error;
+    log(`term not published: ${error.message}`);
+    process.exitCode = TERM_NOT_PUBLISHED_EXIT;
+    return;
+  }
   const snapshot = buildSnapshot({
     school: definition.school,
     term,

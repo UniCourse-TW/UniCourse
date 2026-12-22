@@ -1,4 +1,4 @@
-import { defineCrawler, type CrawlContext, type Offering } from '@unicourse/crawler-kit';
+import { defineCrawler, type CrawlContext, type Offering, TermNotPublishedError } from '@unicourse/crawler-kit';
 import {
   BASE,
   isCancelled,
@@ -83,7 +83,9 @@ export const crawler = defineCrawler({
       { headers: XHR }
     );
     const all = parseDepartments(deptBody);
-    if (!all.length) throw new Error(`no departments for ${ctx.term}; term not published yet?`);
+    // An unpublished term answers exactly `[]`; an error page (e.g. 非法執行 Wrong Access) is a failure.
+    if (deptBody.trim() === '[]') throw new TermNotPublishedError(`no departments for ${ctx.term}; term not published yet`);
+    if (!all.length) throw new Error(`NTNU: unexpected department list for ${ctx.term}: ${deptBody.trim().slice(0, 80)}`);
     // 學分學程 codes mostly repeat departmental rows but own a few dozen offerings of their own.
     const includePrograms = process.env.NTNU_SKIP_PROGRAMS !== '1';
     const includeCrossSchool = process.env.NTNU_INCLUDE_CROSS_SCHOOL === '1';

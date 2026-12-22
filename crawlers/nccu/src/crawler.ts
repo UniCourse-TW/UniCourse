@@ -1,4 +1,4 @@
-import { defineCrawler, type CrawlContext, type Offering } from '@unicourse/crawler-kit';
+import { defineCrawler, type CrawlContext, type Offering, TermNotPublishedError } from '@unicourse/crawler-kit';
 import {
   ENTRY_URL,
   RESULT_CAP,
@@ -89,7 +89,7 @@ export const crawler = defineCrawler({
       }
     }
     ctx.log(`${rows.size} unique offerings from ${leaves.length} queries`);
-    if (rows.size === 0) throw new Error(`no offerings for ${sem}; is the term published?`);
+    if (rows.size === 0) throw new TermNotPublishedError(`no offerings for ${sem}; is the term published?`);
 
     // English titles: replay the same leaf queries against the English index, joined by subNum.
     const titleEn = new Map<string, string>();

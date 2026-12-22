@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { INSTITUTIONS, SCHOOLS, Snapshot, currentTerm, encodeForm, requirementFromText } from './index.ts';
+import { INSTITUTIONS, SCHOOLS, Snapshot, currentTerm, encodeForm, nextTerm, requirementFromText } from './index.ts';
 
 test('v1 fixtures still validate as v2 snapshots', async () => {
   for (const name of ['ntnu-115-1', 'nycu-115-1']) {
@@ -34,6 +34,8 @@ test('duplicate sourceId and unknown fields are rejected', () => {
 test('helpers', () => {
   assert.equal(currentTerm(new Date('2026-11-26T00:00:00Z')), '115-1');
   assert.equal(currentTerm(new Date('2027-03-01T00:00:00Z')), '115-2');
+  assert.equal(nextTerm('115-1'), '115-2');
+  assert.equal(nextTerm('115-2'), '116-1');
   assert.equal(requirementFromText('必修'), 'required');
   assert.equal(requirementFromText('通識選修'), 'general');
   assert.equal(requirementFromText(undefined), undefined);

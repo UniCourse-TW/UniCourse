@@ -1,4 +1,4 @@
-import { defineCrawler } from '@unicourse/crawler-kit';
+import { defineCrawler, TermNotPublishedError } from '@unicourse/crawler-kit';
 import { tidyOffering } from './tidy.ts';
 import { parseDescription, parseOfferings, preferredCourse, sourceUrl, type CourseCandidate } from './parse.ts';
 
@@ -64,7 +64,7 @@ export const crawler = defineCrawler({
       throw new Error('NYCU: term menu not found');
     }
     if (!terms.some(({ T }) => T === termCode)) {
-      throw new Error(`NYCU: term ${term} not published; latest listed term is ${terms[0].T}`);
+      throw new TermNotPublishedError(`NYCU: term ${term} not published; latest listed term is ${terms[0].T}`);
     }
 
     const courses = new Map<string, CourseCandidate>();
@@ -87,7 +87,7 @@ export const crawler = defineCrawler({
       }
       if (limit && courses.size >= limit) break;
     }
-    if (!courses.size) throw new Error(`NYCU: no public offerings found in ${term}`);
+    if (!courses.size) throw new TermNotPublishedError(`NYCU: no public offerings found in ${term}`);
     const offerings = [...courses.values()].map(({ offering }) => offering);
     const selected = limit === undefined ? offerings : offerings.slice(0, limit);
     if (details) {
