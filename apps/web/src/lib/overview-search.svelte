@@ -652,6 +652,10 @@
   .results-list[aria-busy='true'] { filter: saturate(0.35); transition: filter 120ms ease 150ms; }
   .list-head { display: none; }
   .result { position: relative; min-inline-size: 0; padding: var(--search-pad); overflow-wrap: anywhere; }
+  /* The shell already reserves its height. Leave room for the pinned page or column header too. */
+  :global(html:not([data-large-text])) .result :global(:is(a, button, summary, input, select)) {
+    scroll-margin-block-start: calc(var(--target-min) + var(--space-4));
+  }
   .result + .result, .course-group + .result, .course-group + .course-group, .result + .course-group, .list-head + .course-group { border-block-start: 1px solid var(--line); }
   .list-head + .result { border-block-start: 0; }
   .result:global(.returned) { background: var(--brand-wash); box-shadow: inset 3px 0 0 var(--brand); }

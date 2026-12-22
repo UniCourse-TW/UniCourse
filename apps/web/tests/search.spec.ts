@@ -1,6 +1,20 @@
 import { expect, test } from '@playwright/test';
 import { API } from './servers';
 
+test('focusing a partly scrolled-off save button clears the pinned result header', async ({ page }) => {
+  await page.goto('/?term=all', { waitUntil: 'networkidle' });
+  const save = page.locator('.result .shortlist-toggle button').nth(3);
+  await save.evaluate((button) => window.scrollBy(0, button.getBoundingClientRect().top + 18));
+  await save.focus();
+  await expect(save).toBeFocused();
+  await expect.poll(() => save.evaluate((button) => {
+    const top = Math.max(...Array.from(document.querySelectorAll('.page-pin, .list-head'),
+      (element) => element.getBoundingClientRect().bottom));
+    return button.getBoundingClientRect().top >= top;
+  })).toBe(true);
+  await save.click({ trial: true });
+});
+
 test('searches Chinese titles, filters by school and opens the mobile details page', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('combobox', { name: /^學期/ })).toHaveValue('115-1');
