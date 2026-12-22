@@ -26,6 +26,38 @@ async function solve(page: Page) {
   return await r.json() as PlanResponse;
 }
 
+test('credit targets follow included sections and a single-section plan can be recalculated in one action', async ({ page }) => {
+  await shortlist(page);
+  const min = page.getByLabel('最低學分', { exact: true });
+  const goal = page.getByRole('button', { name: '至少 5.5 學分' });
+  await expect(min).toHaveValue('0');
+  await expect(page.getByLabel('最高學分')).toHaveValue('21');
+  await expect(min).toHaveAccessibleDescription(/單班也可能排第一/);
+  await expect(page.locator('.settings')).toContainText('另有 1 班學分未公布');
+  await expect(goal).toBeVisible();
+  const algebra = page.getByRole('checkbox', { name: /^納入 線性代數/ });
+  await algebra.uncheck();
+  await expect(goal).toHaveCount(0);
+  await algebra.check();
+  await goal.click();
+  await expect(min).toHaveValue('5.5');
+  await page.getByRole('button', { name: '重設條件' }).click();
+  await expect(min).toHaveValue('0');
+  await page.getByLabel('跨校緩衝（分鐘）').fill('45');
+
+  const first = await solve(page);
+  expect(first.plans[0].offeringIds).toHaveLength(1);
+  const results = page.locator('#plan-results');
+  await expect(results).toContainText('高分不代表學分最多');
+  await expect(results).toContainText('排課不會送出選課申請');
+  const sent = page.waitForRequest('**/shortlist/plan/solve');
+  await results.getByRole('button', { name: '最低改為 5.5 學分並重排' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ minCredits: 5.5, maxCredits: 21, travelMinutes: 45 });
+  await expect(results.getByRole('heading', { name: /方案 1 · 5.5 學分 · 2 班/ })).toBeVisible();
+  await expect(results).toBeFocused();
+  await expect(min).toHaveValue('5.5');
+});
+
 test('anonymous planning restores conditions and the selected schedule, and exports Taipei dates', async ({ page }) => {
   const offerings = await shortlist(page);
   await expect(page.locator('header').filter({ hasText: '本站最新匯入學期' })).toContainText('尚未匯入的學期暫時無法排課');
@@ -47,6 +79,7 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   expect(result.plans.every((plan) => plan.offeringIds.includes(id))).toBe(true);
   expect(result.candidates).toHaveLength(3);
   const second = page.getByRole('button', { name: /^方案 2/ });
+  await expect(second.locator('.when')).toContainText('週');
   await second.click();
   const refresh = page.waitForResponse('**/shortlist/plan/solve');
   await page.reload();

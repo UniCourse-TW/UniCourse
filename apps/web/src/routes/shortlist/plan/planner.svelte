@@ -26,6 +26,23 @@
     offeringIds: ids.filter((id) => !excluded.includes(id)),
     requiredIds: ids.filter((id) => required.includes(id))
   });
+  // An estimate for choosing a minimum, not a feasibility check. Count one section per course.
+  let creditGuide = $derived.by(() => {
+    const byCourse = new Map<string, number>();
+    let unpublished = 0;
+    for (const o of current) {
+      if (!request.offeringIds.includes(o.id)) continue;
+      if (o.credits == null) { unpublished++; continue; }
+      const key = `${o.school}|${o.courseCode}`;
+      byCourse.set(key, Math.max(byCourse.get(key) ?? 0, Math.round(o.credits * 100)));
+    }
+    const amounts = [...byCourse.values()].filter((n) => n > 0).sort((a, b) => b - a);
+    const total = amounts.reduce((sum, n) => sum + n, 0) / 100;
+    const largest = (amounts[0] ?? 0) / 100;
+    // A minimum above every single section requires a combination. Timing still needs the solver.
+    const pair = amounts.length >= 2 ? (amounts[0] + amounts[amounts.length - 1]) / 100 : null;
+    return { total, largest, unpublished, pair: pair !== null && pair <= settings.maxCredits ? pair : null };
+  });
   let inverted = $derived(settings.minCredits > settings.maxCredits);
   let empty = $derived(!request.offeringIds.length);
   let problem = $derived(inverted || empty);
@@ -61,10 +78,15 @@
     }
   });
 
-  function fullSemester() {
-    settings.minCredits = 18;
-    settings.maxCredits = 21;
+  function setTarget(min: number, max = settings.maxCredits) {
+    settings.minCredits = min;
+    settings.maxCredits = max;
     document.getElementById('min-credits')?.focus();
+  }
+
+  function retryWithMinimum(min: number) {
+    settings.minCredits = min;
+    void solve();
   }
 
   function reset() {
@@ -148,15 +170,28 @@
             <button type="button" class="quiet" onclick={reset}>重設條件</button>
           </div>
           <div class="limits">
-            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.minCredits} /></label>
+            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : 'credit-help'} bind:value={settings.minCredits} /></label>
             <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
           </div>
           {#if inverted}
             <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
           {/if}
-          {#if settings.minCredits === 0}
-            <p class="help">最低設為 0 時，只有一班也可能排在前面。</p>
-            <button type="button" class="quiet" onclick={fullSemester}>設定為 18–21 學分</button>
+          <p class="help" id="credit-help">
+            {#if settings.minCredits === 0}<strong>最低 0 學分，單班也可能排第一。</strong>{/if}
+            上課天數少，扣分也少。想多修幾門，可提高最低學分。
+          </p>
+          {#if !empty}
+            <p class="help">納入班次每門取最高學分，共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
+          {/if}
+          <div class="targets">
+            {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
+              {@const target = creditGuide.pair}
+              <button type="button" onclick={() => setTarget(target)}>至少 {target} 學分</button>
+            {/if}
+            <button type="button" aria-label="設定為 18–21 學分" onclick={() => setTarget(18, 21)}>18–21 學分</button>
+          </div>
+          {#if !empty && !inverted && settings.minCredits > creditGuide.total}
+            <p class="note">已公布的學分不足，請再納入班次或降低最低學分。</p>
           {/if}
           <label>跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
           <p class="help" id="travel-help">跨校或已知校區不同時，兩堂課至少要間隔的時間。依路程設定 0–240 分鐘。</p>
@@ -210,7 +245,13 @@
       <div>
         <strong aria-live="polite">{term} 學期 · 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班</strong>
         <p class="help">{canSave ? '條件只暫存在這個分頁，重新整理後會重新計算已產生的課表。' : '這個瀏覽器無法暫存條件，重新整理後請再設定一次。'}</p>
-        {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>{/if}
+        {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>
+        {:else if settings.minCredits == null || settings.maxCredits == null}
+          <a href="#min-credits">填寫學分範圍 ↑</a>
+        {:else}
+          <a href="#min-credits">調整學分目標（{settings.minCredits}–{settings.maxCredits} 學分）↑</a>
+          {#if settings.minCredits === 0}<p>最低 0 學分，單班也符合條件。</p>{/if}
+        {/if}
         {#if empty}<a href="#sections">至少納入一班 ↑</a>{/if}
         {#if pending}<p role="status">正在檢查上課時間與排課條件…</p>
         {:else if completed?.result && !result}<p role="status">條件已變更，請重新產生課表。</p>{/if}
@@ -229,6 +270,6 @@
       </div>
     </div>
   {:else if result}
-    <Results {result} {request} {current} {term} bind:index />
+    <Results {result} {request} {current} {term} {creditGuide} {retryWithMinimum} bind:index />
   {/if}
 </div>

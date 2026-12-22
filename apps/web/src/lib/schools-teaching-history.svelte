@@ -53,11 +53,13 @@
       {@const point = row.points[year]}
       <td class:empty={!point}>
         {#if point}
-          {@const hint = `${row.label}，${year} 學年：${displayValue(point.offerings)} 班 · ${point.enrolled === null ? '人數未公布' : `${displayValue(point.enrolled)} 人次`}${point.partial ? ` · ${partialTermLabel}` : ''}`}
+          {@const enrollment = point.enrolled === null ? '未公布' : displayValue(point.enrolled)}
+          {@const count = `${displayValue(point.offerings)} 班`}
+          {@const hint = `${row.label}，${year} 學年，修課人次・班次：${enrollment}・${count}${point.partial ? ` · ${partialTermLabel}` : ''}`}
           {@const direct = point.offerings === 1 && point.href}
           {@const action = direct ? `查看最新班次（${point.destination ?? point.destinationTerm}）` : '查看該學年班次'}
           <a class="year-offerings ui-tabular" href={direct || yearOfferingsHref(row.id, year)} title={action} aria-label={`${hint}；${action}`}>
-            <span class="measurement">{point.enrolled === null ? '未公布' : displayValue(point.enrolled)}</span><span aria-hidden="true">・</span><span class="class-count">{displayValue(point.offerings)} 班</span>
+            <span class="measurement">{enrollment}</span><span aria-hidden="true">・</span><span class="class-count">{count}</span>
             {#if showBars && point.enrolled != null && point.enrolled > 0}
               <span class="meter" aria-hidden="true"><i class:partial={point.partial} style:inline-size={`${point.enrolled / maxEnrollment * 100}%`}></i></span>
             {:else if point.partial}<i class="partial-key" aria-hidden="true"></i>{/if}

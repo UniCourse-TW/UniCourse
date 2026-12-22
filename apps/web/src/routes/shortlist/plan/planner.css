@@ -47,6 +47,8 @@
 .uc-plan .settings hr { border: 0; border-block-start: 1px solid var(--line); margin-block: var(--space-4); }
 .uc-plan .settings .help { font-size: var(--t-sm); margin-block-end: var(--space-1); }
 .uc-plan .limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-block: var(--space-2) var(--space-3); }
+.uc-plan .targets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2) var(--space-3); font-size: var(--t-sm); }
+.uc-plan .targets button { padding-inline: var(--space-2); }
 .uc-plan .list { padding: 0; margin: var(--space-3) 0 0; list-style: none; }
 .uc-plan .list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
 .uc-plan .list li.excluded { background: var(--panel); }

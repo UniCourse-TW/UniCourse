@@ -156,7 +156,10 @@
 
 {#snippet rating(row: Offering, acrossSections = false)}
   {@const stats = ratings.get(row.courseCode)}
-  {#if stats?.average != null}<a class="rating-sample ui-tabular" href={`${courseHref(row)}#ratings`} aria-label={`${row.title}的跨班課程評價：${stats.average.toFixed(1)} 分，${displayValue(stats.count)} 則`}>★ {stats.average.toFixed(1)} · {displayValue(stats.count)} 則{acrossSections ? '跨班評價' : ''}</a>{/if}
+  {#if stats?.average != null}
+    {@const text = `★ ${stats.average.toFixed(1)} · ${displayValue(stats.count)} 則${acrossSections ? '跨班評價' : ''}`}
+    <a class="rating-sample ui-tabular" href={`${courseHref(row)}#ratings`} aria-label={`${text}，${row.title}的跨班課程評價`}>{text}</a>
+  {/if}
 {/snippet}
 
 {#snippet schedule(row: Offering)}
@@ -215,12 +218,13 @@
 
 {#snippet summary(row: Offering, grouped: boolean)}
   {@const stats = ratings.get(row.courseCode)}
-  {#snippet title()}{#if grouped}{row.term} 學期{row.classCode ? `・${row.classCode} 班` : ''}{:else}{row.title}{/if}{/snippet}
+  {@const section = `${row.term} 學期${row.classCode ? `・${row.classCode} 班` : ''}`}
+  {#snippet title()}{grouped ? section : row.title}{/snippet}
   {#snippet ratingTag()}{@render rating(row)}{/snippet}
   {#snippet save()}<ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" />{/snippet}
   <!-- The teacher is this page's subject, so names stay plain text (no link back to the same page). -->
   <SectionSummary offering={row} hideSchool hideTerm={!showTerm || grouped} hideClass={grouped} heading={grouped ? 'h4' : 'h3'} {selfName}
-    linkLabel={grouped ? `${row.title} ${row.term} ${row.classCode ? `${row.classCode} 班` : '班次'}` : undefined}
+    linkLabel={grouped ? `${section}，${row.title}（${row.courseCode}）${selfName ?? ''}` : undefined}
     seats={{ enrolled: row.enrolled, capacity: reportedCapacity(row) }} titleText={title}
     tags={!grouped && stats?.average != null ? ratingTag : undefined} actions={saveable && row.term === latestTerm ? save : undefined} />
 {/snippet}
@@ -255,33 +259,29 @@
 
 {#snippet card(row: Offering)}
   <div class="card-body">
-    <div class="card-title" class:with-term={showTerm} class:with-source={hasOfficialSources}>
-      {#if showTerm}<span class="card-semester offer-code">{row.term}</span>{/if}
+    <div class="card-title">
       <a class="card-course" href={courseHref(row)}>{row.title}</a>
       {@render enrollment(row)}
+    </div>
+    <div class="card-meta">
+      {#if showTerm}<span class="card-semester offer-code">{row.term}</span>{/if}
+      <span class="card-ids"><span class="offer-code">{row.courseCode}</span>{@render classIds(row, true, false)}</span>
+      {#if credits(row)}<span title={row.credits === 0 ? '校方列為 0 學分' : undefined}>{credits(row)}</span>{/if}
+      {#if category(row)}<span>{category(row)}</span>{/if}
+      {#if row.grade}<span>{row.grade} 年級</span>{/if}
+      {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
+      {#if sourceCode(row)}
+        <span class="source-code">選課代碼 <span class="ui-tabular">{sourceCode(row)}</span></span>
+      {/if}
+    </div>
+    <div class="people">
+      {@render teachers(row)}
       {#if hasOfficialSources}{@render officialSource(row)}{/if}
     </div>
-    <div class="card-details">
-      <div class="card-meta">
-        <span class="card-ids"><span class="offer-code">{row.courseCode}</span>{@render classIds(row, true, false)}</span>
-        {#if credits(row) || category(row) || row.grade || row.isDemo}
-          <span class="card-category">
-            {#if credits(row)}<span title={row.credits === 0 ? '校方列為 0 學分' : undefined}>{credits(row)}</span>{/if}
-            {#if category(row)}<span>{category(row)}</span>{/if}
-            {#if row.grade}<span>{row.grade} 年級</span>{/if}
-            {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
-          </span>
-        {/if}
-        {#if sourceCode(row)}
-          <span class="source-code">選課代碼 <span class="ui-tabular">{sourceCode(row)}</span></span>
-        {/if}
-      </div>
-      <div class="secondary-meta">
-        <div class="people">{@render teachers(row)}</div>
-        <div class="meeting" class:beside-save={saveable}>{@render schedule(row)}</div>
-        {#if saveable}<div class="card-save"><ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" /></div>{/if}
-        {@render rating(row)}
-      </div>
+    <div class="meeting">{@render schedule(row)}</div>
+    <div class="card-actions">
+      {@render rating(row)}
+      {#if saveable}<div class="card-save"><ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" /></div>{/if}
     </div>
   </div>
 {/snippet}
@@ -354,47 +354,29 @@
     .phone-only { display: block; }
     .card-view { display: grid; list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); }
     .card-view li { position: relative; min-inline-size: 0; padding: .25rem var(--space-3); overflow-wrap: anywhere; }
-    .department > li { padding-block: 0 .125rem; }
+    .department > li { padding-block: var(--space-1) var(--space-2); }
     .card-view li + li { border-block-start: 1px solid var(--line); }
-    .card-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
-    .card-course { display: flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); }
-    .card-body { position: relative; }
+    .card-body { position: relative; font-size: var(--t-base); color: var(--ink-2); line-height: var(--leading-table); }
+    .card-title { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(48%); align-items: center; gap: var(--space-2); }
+    .card-course { display: flex; align-items: center; min-block-size: var(--target-min); font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); }
     .card-course::after { content: ''; position: absolute; inset: 0; }
     .card-body:has(.card-course:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); z-index: 1; }
-    .card-view li:has(> .card-body .card-course:hover) > .card-body { background: var(--hover-row); }
-    .card-title.with-term { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .card-title.with-source { grid-template-columns: minmax(0, 1fr) var(--target-min) auto; }
-    .card-title.with-term.with-source { grid-template-columns: auto minmax(0, 1fr) var(--target-min) auto; }
-    .card-semester { padding: .15rem .3rem; border-radius: var(--radius-control); background: var(--chip); color: var(--ink-2); }
-    .card-meta, .secondary-meta { font-size: var(--t-sm); line-height: 1.38; }
-    .card-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); }
-    .card-meta { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: baseline; gap: .12rem .75rem; color: var(--ink-2); }
-    .card-ids, .card-category { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); }
-    .card-ids:empty { display: none; }
-    .card-ids { font-variant-numeric: tabular-nums; }
+    .card-view li:has(.card-course:hover) { background: var(--hover-row); }
+    .card-semester { padding: .15rem .3rem; border-radius: var(--radius-control); background: var(--chip); }
+    .card-meta, .card-ids, .people, .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
+    .card-meta { font-size: var(--t-sm); row-gap: var(--space-1); }
+    .card-ids { gap: 0 var(--space-1); font-variant-numeric: tabular-nums; }
     .card-meta .offer-code { color: var(--ink); }
-    .secondary-meta { display: flex; grid-column: 1; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); color: var(--ink-2); }
-    .card-view :is(.people a, .people summary, .official-source, .rating-sample) { position: relative; display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
-    .card-view .people summary { display: list-item; }
-    .track { inline-size: min(100%, 5.5rem); }
-    .department .track { inline-size: 6.5rem; }
-    .enrollment { max-width: 8rem; text-align: end; font-size: var(--t-sm); line-height: 1.3; }
-    .with-source .enrollment { grid-column: -2; grid-row: 1; }
-    .official-source { grid-column: -3; grid-row: 1; justify-content: center; background: transparent; font-size: var(--t-lg); }
+    .enrollment { min-inline-size: 0; text-align: end; font-size: var(--t-sm); line-height: 1.3; }
+    .enrollment-value { flex-wrap: wrap; color: var(--ink); }
+    .track { inline-size: min(100%, 6.5rem); }
+    .people { min-block-size: var(--target-min); }
+    .card-actions { margin-block-start: var(--space-1); }
+    .card-save { position: relative; margin-inline-start: auto; }
+    .card-view :is(.people a, .people summary, .official-source, .rating-sample) { position: relative; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
+    .official-source { margin-inline-start: auto; background: transparent; font-size: var(--t-lg); }
     .official-source span { display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-control); background: var(--chip); }
     .official-source:hover span { background: var(--brand-wash); }
-
-    .department .card-category { gap: 0 var(--space-2); }
-    .department .card-details { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-    .department .card-meta { grid-column: 1; align-content: center; min-block-size: var(--target-min); }
-    .department .secondary-meta { display: contents; }
-    .department .people { display: flex; flex-wrap: wrap; align-items: center; min-block-size: var(--target-min); grid-column: 2; }
-    .department .meeting { grid-column: 1 / -1; color: var(--ink-2); }
-    .department .meeting.beside-save { grid-column: 1; align-self: center; }
-    .card-save { position: relative; grid-column: 2; justify-self: end; align-self: end; padding-block-end: var(--space-1); }
-    .department .rating-sample { grid-column: 1 / -1; justify-self: start; }
-    .department .teacher-link { min-inline-size: var(--target-min); }
-    .department .people .publication-note { min-block-size: var(--target-min); align-content: center; }
     .source-code { display: none; }
     .source-codes[open] ~ .card-view .source-code { display: inline; }
   }

@@ -75,7 +75,7 @@
       {#if data.latest}<span>最新發文 <time class="num" datetime={data.latest}>{shortDateTime(data.latest)}</time></span>{/if}
     </p>
     <div class="cm-actions">
-      <a class="rules" href="/terms#account" aria-label="發文規則"><span aria-hidden="true">ⓘ</span>規則</a>
+      <a class="rules" href="/terms#account" aria-label="發文規則"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="8" /><path d="M10 9v5m0-8v.1" /></svg>規則</a>
       {#if data.user}
         <CommunityCompose
           open={composeOpen}

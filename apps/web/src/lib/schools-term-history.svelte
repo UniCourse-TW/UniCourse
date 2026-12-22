@@ -1,178 +1,223 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
+  import ChartValues from '$lib/ui/ChartValues.svelte';
   import { zeroBasedScale } from '$lib/ui/chart-scale';
   import { displayValue } from '$lib/ui/format';
-  import { partialTermLabel } from '$lib/ui/partial-terms';
-  import TrendChart from '$lib/ui/TrendChart.svelte';
-  import type { TrendPoint } from '$lib/ui/types';
+  import { partialTermLabel, partialTerms } from '$lib/ui/partial-terms';
+  import type { TableColumn } from '$lib/ui/types';
 
-  let { label, points, termHref, unit = '班', compact = false, termPairs = false, highlight, header, kind = 'column', yearsOnly = false, zeroBaseline = false, peak, conciseSchoolPlot = false }: { label: string; points: TrendPoint[]; termHref?: (term: string) => string; unit?: string; compact?: boolean; termPairs?: boolean; highlight?: string; header?: Snippet; kind?: 'column' | 'line'; yearsOnly?: boolean; zeroBaseline?: boolean; peak?: string; conciseSchoolPlot?: boolean } = $props();
-  let measured = $derived(points.filter(({ value }) => value !== null));
+  // Both pages use the same semester slots. Only the department also charts enrollment.
+  type Row = { term: string; offerings: number | null; enrolled: number | null };
+  let { rows, term, termHref, schoolLabel, header }: {
+    rows: Row[];
+    term?: string;
+    termHref: (term: string) => string;
+    schoolLabel?: string;
+    header?: Snippet;
+  } = $props();
+
+  const offerings = { key: 'offerings', label: '開課班次', unit: '班' } as const;
+  const enrolled = { key: 'enrolled', label: '已公布修課人次', unit: '人次' } as const;
+  let measures = $derived(schoolLabel ? [offerings] : [offerings, enrolled]);
+  let partial = $derived(partialTerms(rows.flatMap(({ term, offerings }) => offerings === null ? [] : [[term, offerings] as const])));
+  let missing = $derived(rows.some((row) => (schoolLabel ? row.offerings : row.enrolled) === null));
+  let selected = $derived(rows.find((row) => row.term === term));
+  let yearGroups = $derived.by(() => {
+    const groups = new Map<string, Map<string, Row>>();
+    for (const row of rows) {
+      const [year, semester] = row.term.split('-');
+      const group = groups.get(year);
+      if (group) group.set(semester, row);
+      else groups.set(year, new Map([[semester, row]]));
+    }
+    return Array.from(groups);
+  });
+  let semesters = $derived([...new Set(['1', '2', ...rows.map(({ term }) => term.split('-')[1])])].sort());
+  let slots = $derived(yearGroups.flatMap(([year, group]) => semesters.map((semester) => ({
+    term: `${year}-${semester}`, row: group.get(semester)
+  }))));
   let ready = $state(false);
   let inspected = $state<number>();
-  let latestIndex = $derived(Math.max(0, points.findIndex(({ term }) => term === highlight)));
-  let max = $derived(zeroBasedScale(measured.map(({ value }) => value ?? 0)).max);
-  let canInspect = $derived(conciseSchoolPlot && measured.length >= 6);
-  let annotations = $derived(canInspect ? points.flatMap((point, index) => {
-    if (point.value === null || (point.term !== peak && point.term !== highlight)) return [];
-    const latest = point.term === highlight;
-    const highest = point.term === peak;
-    return [{
-      index,
-      term: point.term,
-      latest,
-      highest,
-      label: latest ? (highest ? '最新・高點' : '最新') : '高點',
-      number: `${displayValue(point.value)} ${unit}`
-    }];
-  }) : []);
-  let inspectedPoint = $derived(inspected === undefined ? undefined : points[inspected]);
+  let latest = $derived(Math.max(0, slots.findIndex((slot) => slot.term === term)));
+  // Empty slots at the two edges preserve year alignment, but are outside the date range.
+  let start = $derived(slots.findIndex(({ row }) => row));
+  let end = $derived(slots.findLastIndex(({ row }) => row));
+  let active = $derived(slots[inspected ?? latest] ?? slots[latest]);
   onMount(() => { ready = true; });
 
-  function pointLabel(point: TrendPoint) {
-    if (point.value === null) return `${point.term} 學期，無資料`;
-    return `${point.term} 學期，${displayValue(point.value)} ${unit}${point.partial ? `（${partialTermLabel}）` : ''}`;
+  function reading(slot: (typeof slots)[number]) {
+    const value = slot.row?.offerings;
+    return `${slot.term} 學期 · ${value == null ? '無資料' : `${displayValue(value)} 班`}${partial.has(slot.term) ? ` · ${partialTermLabel}` : ''}`;
   }
+
+  let charts = $derived(measures.map((measure) => {
+    const values = rows.flatMap((row) => row[measure.key] ?? []);
+    return { ...measure, scale: zeroBasedScale(values), plot: values.length >= 6 };
+  }));
+  let showCharts = $derived(charts.some(({ plot }) => plot));
+  let columns = $derived<TableColumn<Row>[]>([
+    { id: 'term', label: '學期', value: (row) => row.term },
+    ...measures.map(({ key, label }) => ({ id: key, label, value: (row: Row) => row[key], numeric: true })),
+    ...(partial.size ? [{ id: 'coverage', label: '收錄備註', value: (row: Row) => partial.has(row.term) ? partialTermLabel : null }] : [])
+  ]);
 </script>
 
-{#snippet annotation(index: number, latest: boolean, dot: boolean, desktopLabel: string, mobileLabel: string, selected = false)}
-  {@const x = (index + 0.5) / points.length}
-  {@const y = 1 - (points[index].value ?? 0) / max}
-  <span class="plot-mark" class:leading={x < 0.5} class:at-top={y < 0.14} class:peak-mark={dot} class:latest-mark={latest} class:selected
-    aria-hidden="true" style:--mark-x={`${x * 100}%`} style:--mark-y={`${y * 100}%`}>
-    <span>{#if desktopLabel === mobileLabel}{desktopLabel}{:else}<span class="mark-label">{desktopLabel}</span><span class="mark-number">{mobileLabel}</span>{/if}</span>
-  </span>
-{/snippet}
-
-<div class="term-chart" class:compact class:conciseSchoolPlot>
-  {#if conciseSchoolPlot && measured.length >= 4 && measured.length < 6}
-    <figure class="sparse">
-      <figcaption>{label}</figcaption>
-      <dl>
-        {#each measured as point (point.term)}
-          <div>
-            <dt>{#if termHref}<a href={termHref(point.term)}>{point.term}</a>{:else}{point.term}{/if}</dt>
-            <dd>{displayValue(point.value)} {unit}{#if point.partial} · {partialTermLabel}{/if}</dd>
-          </div>
-        {/each}
-      </dl>
-      {#if measured.length < points.length}<p>其餘 {points.length - measured.length} 期無資料。</p>{/if}
-    </figure>
-  {:else}
-    {#snippet chartHeader()}
-      {@render header?.()}
-      {#if canInspect}
-        <div class="plot-labels">
-          {#if inspectedPoint && inspected !== undefined}
-            {@render annotation(inspected, true, true, pointLabel(inspectedPoint), pointLabel(inspectedPoint), true)}
-          {:else}
-            {#each annotations as mark (mark.term)}
-              {@render annotation(mark.index, mark.latest, mark.highest && kind === 'line', mark.label, mark.number)}
-            {/each}
-          {/if}
-          {#if ready}
-            <input class="plot-period" type="range" min="0" max={points.length - 1} value={inspected ?? latestIndex}
-              style:--period-inset={`${50 / points.length}%`}
-              aria-label="檢視各學期班次" aria-valuetext={pointLabel(inspectedPoint ?? points[latestIndex])}
-              title="點選圖面查看學期與班次" oninput={(event) => (inspected = Number(event.currentTarget.value))}
-              onfocus={() => (inspected ??= latestIndex)} onblur={() => (inspected = undefined)} />
-          {/if}
-        </div>
+{#if !rows.length}
+  <p class="browse-note">尚無歷年開課紀錄。</p>
+{:else}
+  {@render header?.()}
+  {#if showCharts || partial.size || missing}
+    <ul class="legend" aria-label="歷年開課圖例" role="list">
+      {#if showCharts}
+        <li><i class="semester-key" aria-hidden="true"></i>上學期（左）</li>
+        <li><i class="semester-key second-semester" aria-hidden="true"></i>下學期{semesters.includes('3') ? '（中）' : '（右）'}</li>
+        {#if semesters.includes('3')}<li><i class="semester-key summer-semester" aria-hidden="true"></i>暑期（右）</li>{/if}
       {/if}
-    {/snippet}
-    <TrendChart {label} {points} {unit} {termHref} termPairs={termPairs && !yearsOnly} {yearsOnly} {highlight} header={chartHeader} {kind} localScale={kind === 'line' && !zeroBaseline} yearTicks linkedBars={Boolean(termHref) && !compact && !conciseSchoolPlot} condensed={compact} />
+      {#if partial.size}<li><i aria-hidden="true"></i>{partialTermLabel}（推估）</li>{/if}
+      {#if missing}<li>{schoolLabel ? '空白表示沒有資料' : '修課人次空白：校方未公布'}</li>{/if}
+    </ul>
   {/if}
-</div>
+  <div class="charts" class:school={schoolLabel}>
+    {#each charts as { key, label, unit, scale, plot } (key)}
+      <figure>
+        <figcaption>
+          {#if schoolLabel}
+            <strong>{schoolLabel}</strong>
+            {#if plot && ready}
+              <span class="selection">{inspected === undefined ? '點選圖表查看各期班次' : reading(active)}</span>
+            {/if}
+          {:else}
+            <strong>{label}</strong> <span>（{unit}）</span>
+          {/if}
+          {#if !schoolLabel && selected && plot}
+            <span class="selection"><span>{selected.term}</span> <strong>{selected[key] === null ? '未公布' : `${displayValue(selected[key])} ${unit}`}</strong></span>
+          {/if}
+        </figcaption>
+        {#if plot}
+          <div class="plot" role={schoolLabel && ready ? 'group' : 'img'} aria-label={`${schoolLabel ?? label}，滿刻度 ${displayValue(scale.max)} ${unit}。各學期數值見下方表格。`}>
+            <div class="axis ui-tabular" aria-hidden="true">
+              {#each scale.ticks as tick (tick)}<span>{displayValue(tick)}</span>{/each}
+            </div>
+            <div class="plot-area">
+              <div class="gridlines">{#each scale.ticks as tick (tick)}<i style:inset-block-end={`${tick / scale.max * 100}%`}></i>{/each}</div>
+              <div class="groups columns" aria-hidden="true">
+                {#each yearGroups as [year, group] (year)}
+                  <div class="year">
+                    {#each semesters as semester (semester)}
+                      {@const row = group.get(semester)}
+                      {@const value = row?.[key]}
+                      <div class="column" class:second-semester={semester === '2'} class:summer-semester={semester === '3'} class:selected={schoolLabel ? active.term === `${year}-${semester}` : row?.term === term} title={row && `${row.term} 學期 · ${value === null ? '未公布' : `${displayValue(value)} ${unit}`}${partial.has(row.term) ? ` · ${partialTermLabel}` : ''}`}>
+                        {#if row && value != null}
+                          <i class:partial={partial.has(row.term)} class:zero={value === 0} style:block-size={`${value / scale.max * 100}%`}></i>
+                        {/if}
+                      </div>
+                    {/each}
+                  </div>
+                {/each}
+              </div>
+              {#if schoolLabel && ready}
+                <input class="plot-period" type="range" min={start} max={end} value={inspected ?? latest}
+                  style:padding-inline-start={`${100 * (start + 0.5) / slots.length}%`}
+                  style:padding-inline-end={`${100 * (slots.length - end - 0.5) / slots.length}%`}
+                  aria-label="檢視各學期班次" aria-valuetext={reading(active)}
+                  oninput={(event) => (inspected = Number(event.currentTarget.value))}
+                  onfocus={() => (inspected ??= latest)} onblur={() => (inspected = undefined)} />
+              {/if}
+            </div>
+            <div class="groups year-ticks ui-tabular" aria-hidden="true">
+              {#each yearGroups as [year] (year)}
+                <span><span>{year}</span></span>
+              {/each}
+            </div>
+          </div>
+        {:else}
+          {@const visible = !schoolLabel && rows.length < 6 ? rows : rows.filter((row) => row[key] !== null)}
+          {#if visible.length}
+            <dl class="values">
+              {#each visible as row (row.term)}
+                <div class:selected={row.term === term}>
+                  <dt><a href={termHref(row.term)}>{row.term}</a></dt>
+                  <dd class="ui-tabular">{#if partial.has(row.term)}<i aria-hidden="true"></i>{/if}{row[key] === null ? '未公布' : displayValue(row[key])}{schoolLabel ? ' 班' : ''}</dd>
+                </div>
+              {/each}
+            </dl>
+            {#if schoolLabel && visible.length < rows.length}<p class="browse-note">其餘 {rows.length - visible.length} 期無資料。</p>{/if}
+          {:else}<p class="browse-note">各期數值均未公布。</p>{/if}
+        {/if}
+      </figure>
+    {/each}
+  </div>
+  {#if showCharts}
+    <div class="chart-values">
+      <ChartValues label={schoolLabel ?? '歷年開課變化'} summary={schoolLabel ? '查看數值表格' : '查看各學期數值與課表'} {columns} {rows}
+        rowKey={({ term }) => term} rowHref={(row) => row.offerings === null ? undefined : termHref(row.term)} />
+    </div>
+  {/if}
+{/if}
 
 <style>
-  .term-chart :global(figure) { padding: var(--space-2) var(--space-3); }
-  .conciseSchoolPlot :global(.selection) { display: none; }
-  .plot-labels { display: none; }
-  .conciseSchoolPlot { --school-plot-height: 9rem; --plot-axis-gap: var(--space-2); }
-  .conciseSchoolPlot :global(figure:has(> .plot-labels)) { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .conciseSchoolPlot :global(figure > *) { grid-column: 1 / -1; }
-  .conciseSchoolPlot :global(figure > .plot-labels),
-  .conciseSchoolPlot :global(figure > [role="img"]) { grid-row: 3; }
-  .conciseSchoolPlot :global(.plot) { grid-template-columns: 4.5ch minmax(0, 1fr); }
-  .plot-labels {
-    display: block;
-    z-index: 1;
-    position: relative;
-    block-size: var(--school-plot-height);
-    margin-inline-start: calc(4.5ch + var(--plot-axis-gap));
-    pointer-events: none;
-  }
+  .legend { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: var(--t-sm); }
+  .legend li { display: flex; align-items: center; gap: var(--space-1); }
+  .legend i, dd i { display: inline-block; flex: none; inline-size: .75rem; block-size: .4rem; border-radius: var(--radius-pill); background: var(--partial-hatch), var(--partial-fill); }
+  .legend .semester-key, .column { --semester-color: var(--series-1); }
+  .legend .second-semester, .column.second-semester { --semester-color: var(--series-2); }
+  .legend .summer-semester, .column.summer-semester { --semester-color: var(--series-3); }
+  .legend .semester-key { background: var(--semester-color); }
+  .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .charts.school { grid-template-columns: minmax(0, 1fr); }
+  .school .plot { grid-template-columns: max-content minmax(0, 1fr); }
+  .school .plot-area { block-size: clamp(8rem, 20vw, 11.5rem); }
+  .school .selection { white-space: normal; }
   .plot-period {
     position: absolute; inset: 0; inline-size: 100%; block-size: 100%;
-    padding-inline: var(--period-inset); margin: 0; border: 0; border-radius: 0;
-    appearance: none; background: transparent; pointer-events: auto; cursor: crosshair; touch-action: pan-y;
+    margin: 0; border: 0; border-radius: 0;
+    appearance: none; background: transparent; cursor: crosshair; touch-action: pan-y;
   }
   .plot-period::-webkit-slider-thumb { appearance: none; inline-size: 1px; block-size: 1px; background: transparent; }
   .plot-period::-moz-range-thumb { inline-size: 1px; block-size: 1px; border: 0; background: transparent; }
-  .plot-mark {
-    position: absolute;
-    inline-size: 0;
-    inset-block-start: var(--mark-y);
-    inset-inline-start: var(--mark-x);
+  figure { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); }
+  figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); color: var(--ink); font-size: var(--t-base); }
+  figcaption > span { color: var(--ink-2); font-size: var(--t-sm); }
+  figcaption .selection { margin-inline-start: auto; padding-inline: var(--space-2); border-radius: var(--radius-control); background: var(--brand-wash); color: var(--brand-ink); white-space: nowrap; }
+  .plot { display: grid; grid-template-columns: 5ch minmax(0, 1fr); column-gap: var(--space-2); font-size: var(--t-sm); }
+  .axis { display: flex; flex-direction: column; align-items: end; justify-content: space-between; margin-block: -.5em; color: var(--ink-2); line-height: 1; }
+  .plot-area { position: relative; min-inline-size: 0; block-size: 7.5rem; }
+  .gridlines, .columns { position: absolute; inset: 0; }
+  .gridlines i { position: absolute; inset-inline: 0; border-block-start: 1px solid var(--line); }
+  .groups { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .year { display: flex; gap: 1px; border-inline-end: 1px solid var(--line); }
+  .year:first-child { border-inline-start: 1px solid var(--line); }
+  .column { display: flex; flex: 1 1 0; flex-direction: column; justify-content: end; align-items: center; min-inline-size: 0; }
+  .column.selected { background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--line); }
+  .column i { inline-size: 82%; min-block-size: 3px; border-radius: 2px 2px 0 0; background: var(--semester-color); }
+  .column i.partial { background: var(--partial-hatch), color-mix(in srgb, var(--semester-color) 50%, var(--panel-raised)); }
+  .column i.zero { min-block-size: 1px; }
+  .year-ticks { grid-column: 2; margin-block-start: var(--space-1); color: var(--ink-2); text-align: center; font-size: max(12px, .75rem); }
+  .year-ticks > span { container-type: inline-size; display: grid; justify-content: center; }
+  @container (width < 4ch) {
+    .year-ticks > span:nth-child(even) span { visibility: hidden; }
   }
-  .peak-mark::before {
-    content: ''; position: absolute; inset: 0 auto auto 0; translate: -50% -50%;
-    inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--brand-ink);
-    box-shadow: 0 0 0 2px var(--panel-raised);
+  @container (width < 2ch) {
+    .year-ticks > span:not(:nth-child(4n + 1)) span { visibility: hidden; }
   }
-  .plot-mark > span {
-    display: block;
-    inline-size: max-content;
-    translate: calc(-100% - 5px) calc(-100% - 4px);
-    padding-inline: var(--space-1);
-    border-radius: var(--radius-control);
-    background: var(--panel-raised);
-    color: var(--brand-ink);
-    font-size: var(--t-sm);
-    font-weight: 650;
-    white-space: nowrap;
-  }
-  .plot-mark.leading > span { translate: 5px calc(-100% - 4px); }
-  .plot-mark.at-top > span { translate: calc(-100% - 5px) 4px; }
-  .plot-mark.at-top.leading > span { translate: 5px 4px; }
-  .mark-number, .plot-mark:not(.latest-mark) { display: none; }
-  @media (max-width: 59.999rem) {
-    .mark-number { display: inline; }
-    .mark-label { display: none; }
-    .plot-mark.selected > span { max-inline-size: 38vw; white-space: normal; text-wrap: pretty; }
-  }
-  @media (min-width: 60rem) {
-    .conciseSchoolPlot { --school-plot-height: 11.5rem; }
-    .conciseSchoolPlot :global(figure) {
-      display: grid;
-      grid-template-columns: max-content minmax(0, 1fr);
-      column-gap: var(--space-2);
-    }
-    .conciseSchoolPlot :global(figure > figcaption) {
-      grid-column: 1; align-self: start; margin-block-end: var(--space-1);
-    }
-    .conciseSchoolPlot :global(figure > .chart-header) { grid-column: 2; justify-content: end; }
-    .conciseSchoolPlot :global(figure:has(> .plot-labels)) { grid-template-columns: max-content minmax(0, 1fr); }
-    .conciseSchoolPlot :global(figure > .plot-labels),
-    .conciseSchoolPlot :global(figure > [role="img"]) { grid-row: 2; }
-    .plot-mark:not(.latest-mark) { display: block; }
-  }
-  .conciseSchoolPlot :global(.period-values a), .sparse a {
-    display: inline-grid; align-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min);
-  }
-  .sparse { margin: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); }
-  .sparse figcaption { font-weight: 650; }
-  .sparse dl { margin: 0; max-inline-size: 24rem; }
-  .sparse dl > div { display: flex; justify-content: space-between; align-items: center; border-block-start: 1px solid var(--line); }
-  .sparse dd { margin: 0; font-variant-numeric: tabular-nums; }
-  .term-chart :global(figcaption) { margin-block-end: var(--space-3); }
-  .term-chart :global(.plot svg) { block-size: var(--school-plot-height, 9rem); }
-  .term-chart :global(.gridline) { stroke: color-mix(in srgb, var(--control-line) 55%, var(--line)); }
-  .term-chart :global(.axis), .term-chart :global(.terms) { color: var(--ink-2); }
-  .compact :global(figcaption) { margin-block-end: var(--space-2); }
-  @media (max-width: 45rem) {
-    .compact :global(figure) { padding-inline: var(--space-2); }
-    .compact :global(.plot) { column-gap: var(--space-1); }
-    .compact :global(.period-values) { grid-template-columns: minmax(0, 1fr); }
+  .values { display: grid; gap: var(--space-1); margin: 0; }
+  .values > div { position: relative; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--space-2); border-block-end: 1px solid var(--line); }
+  .values a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); font-weight: 650; }
+  .values dd { display: flex; align-items: center; gap: var(--space-1); margin: 0; }
+  .values .selected { background: var(--brand-wash); }
+  .values a::before { content: ''; position: absolute; inset: 0; }
+  .values > div:has(a:is(:hover, :focus-visible)) { background: var(--hover-row); }
+  .chart-values :global(tbody tr) { position: relative; }
+  .chart-values :global(tbody th.sticky) { position: static; box-shadow: none; }
+  .chart-values :global(.row-link)::before { content: ''; position: absolute; inset: 0; }
+  .chart-values :global(:is(.scroll, .row-link):focus-visible) { outline-offset: var(--focus-offset); }
+  .chart-values :global(.row-link:focus-visible)::before { outline: var(--focus-ring); outline-offset: -2px; }
+  @media (max-width: 40rem) {
+    .charts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    figure + figure { border-block-start: 0; }
+    figure:has(+ figure) { border-end-start-radius: 0; border-end-end-radius: 0; }
+    figure + figure { border-start-start-radius: 0; border-start-end-radius: 0; }
+    figure:has(+ figure .plot) .year-ticks { display: none; }
+    .plot-area { block-size: 5.5rem; }
   }
 </style>

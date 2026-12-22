@@ -236,7 +236,7 @@
   {/if}
 
   <!-- Four numbers, each with the scope in its label (本班 / 該學期全部班次 / 歷年) and a link down. -->
-  <div role="group" aria-label="課程重點"><dl class="tiles" class:three={!termTotal}>
+  <div class="course-stats" role="group" aria-label="課程重點"><dl class="tiles" class:three={!termTotal}>
     <div class="tile seats">
       {#if course.enrolled == null && capacity != null}
         <!-- Only 名額 was published: the tile leads with it instead of a dash. -->
@@ -491,6 +491,7 @@
   .notice.demo { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--warn-wash); color: var(--ink); }
   .notice a { margin-inline-start: var(--space-2); font-weight: 600; }
 
+  .course-stats { container-type: inline-size; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
   .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tile { display: grid; align-content: start; gap: var(--space-1); min-inline-size: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
@@ -570,6 +571,9 @@
     .tiles.three .tile:last-child { grid-column: 1 / -1; }
     .actions { justify-content: start; }
     .community { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container (width < 19rem) {
+    .tiles, .tiles.three { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 40rem) {
     .course-page { gap: var(--space-5); }

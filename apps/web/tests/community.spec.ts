@@ -179,7 +179,7 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   await expect(page.getByRole('heading', { name: '測試同學' })).toBeVisible();
   const activity = page.getByRole('group', { name: '活動統計' });
   // The rating tile links to the list and explains the sample threshold.
-  const ratingTile = activity.getByRole('link', { name: /查看評價，共 1 則/ });
+  const ratingTile = activity.getByRole('link', { name: /課程評價.*1\s*則/ });
   const sampleNote = '未滿 3 則，暫無平均與分布';
   await expect(ratingTile).toHaveAttribute('href', '#ratings');
   await expect(ratingTile).toContainText(sampleNote);
@@ -355,4 +355,29 @@ test.describe('without JavaScript', () => {
     await page.goto('/settings');
     await expect(page).toHaveURL(/\/auth\?next=%2Fsettings$/);
   });
+});
+
+test('forum course prefill is rechecked after navigation and failed posts reveal the alert', async ({ page }) => {
+  const username = `draft_${Date.now().toString(36)}`;
+  const registered = await page.request.post(`${API}/api/auth/register`, {
+    data: { username, password: 'example passphrase' }
+  });
+  expect(registered.ok()).toBe(true);
+  await page.goto('/forum?school=nthu&courseCode=DEMO201&compose=1');
+  const drawer = page.locator('.compose');
+  await expect(drawer.locator('.course-check')).toContainText('線性代數');
+  await page.keyboard.press('Escape');
+  await page.locator('.scope summary').click();
+  await page.locator('.scope input[name=courseCode]').fill('NOT-A-COURSE');
+  await page.locator('.toolbar .submit').click();
+  await expect(page).toHaveURL(/courseCode=NOT-A-COURSE/);
+  await drawer.locator('summary').click();
+  await expect(drawer.getByLabel('相關課號')).toHaveValue('NOT-A-COURSE');
+  await expect(drawer.locator('.course-check')).toContainText('查不到');
+  await drawer.getByLabel('標題').fill('測試送出失敗');
+  await drawer.getByLabel('內容', { exact: true }).fill('保留文字');
+  await drawer.locator('.drawer').evaluate((el) => el.scrollTop = 0);
+  await drawer.getByRole('button', { name: '發表', exact: true }).click();
+  await expect(drawer.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(drawer.getByLabel('內容', { exact: true })).toHaveValue('保留文字');
 });

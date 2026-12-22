@@ -79,7 +79,7 @@
 </svelte:head>
 
 {#snippet jumpTile(section: 'ratings' | 'posts', label: string, value: number, unit: string, note?: string)}
-  <a class="tile-link" href="#{section}" aria-label="查看{section === 'ratings' ? '評價' : '文章'}，共 {value} {unit}">
+  <a class="tile-link" href="#{section}">
     <StatTile {label} {value} {unit} {note} />
   </a>
 {/snippet}

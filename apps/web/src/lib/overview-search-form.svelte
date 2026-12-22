@@ -1,10 +1,39 @@
+<script module lang="ts">
+  /** The menu whose change started the current search, until the results arrive. */
+  let changed: string | null = null;
+
+  /** Applies a menu at once: the page neither scrolls nor takes the focus away from the menu being used. */
+  export function applyMenu(select: HTMLSelectElement) {
+    const { form } = select;
+    if (!form) return;
+    changed = select.name;
+    // SvelteKit reads these while handling the submit event; a keyword search keeps its usual reset to the top.
+    form.dataset.sveltekitKeepfocus = '';
+    form.dataset.sveltekitNoscroll = '';
+    form.requestSubmit();
+    delete form.dataset.sveltekitKeepfocus;
+    delete form.dataset.sveltekitNoscroll;
+  }
+
+  /** After navigation: when the form was rebuilt (results ↔ no results), focus the same menu in the new one. */
+  export function refocusMenu() {
+    const name = changed;
+    changed = null;
+    if (!name || (document.activeElement && document.activeElement !== document.body)) return;
+    const form = document.getElementById('course-search');
+    const menu = form instanceof HTMLFormElement ? form.elements.namedItem(name) : null;
+    if (menu instanceof HTMLSelectElement) menu.focus();
+  }
+</script>
+
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { navigating } from '$app/state';
   import type { School } from '@unicourse/api-client';
   import { searchSorts, type OverviewSearchFilters } from './overview-paths';
   import FilterSelect from './ui/FilterSelect.svelte';
 
-  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId }: {
+  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId, applied }: {
     schools: School[];
     terms: string[];
     /** The API's default term (`/api/terms/current`); the newest term may still cover only a few schools. */
@@ -17,6 +46,8 @@
     keywordHint?: string;
     /** ID of an error message about the keyword; marks the field invalid and links the message. */
     invalidId?: string;
+    /** The applied-filter chips, on the same line as 「更多篩選」. */
+    applied?: Snippet;
   } = $props();
 
   const departmentOptions = $props.id();
@@ -54,7 +85,7 @@
       const unit = select.form.elements.namedItem('department');
       if (unit instanceof HTMLSelectElement || unit instanceof HTMLInputElement) unit.value = '';
     }
-    select.form.requestSubmit();
+    applyMenu(select);
   }
 </script>
 
@@ -105,7 +136,9 @@
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
-      {#if empty || !externalSort || !selectedSchool}
+      {@const more = empty || !externalSort || !selectedSchool}
+      {#if more || applied}<div class="form-foot">
+      {#if more}
         <details class="advanced">
           <summary>{selectedSchool && !empty ? '排序選項' : '更多篩選'}{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{/if}</summary>
           <div class="advanced-fields">
@@ -122,6 +155,8 @@
           </div>
         </details>
       {/if}
+      {@render applied?.()}
+      </div>{/if}
     {/if}
   </form>
 
@@ -144,7 +179,9 @@
   button:hover { text-decoration: underline; }
   .submit { white-space: nowrap; }
   /* 開課單位 and 更多篩選 each take a full row, left-aligned, in every state. */
-  .advanced, .department-field, .form-note { grid-column: 1 / -1; min-width: 0; }
+  .form-foot, .department-field, .form-note { grid-column: 1 / -1; min-width: 0; }
+  .form-foot { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-1) var(--space-3); }
+  .advanced[open] { flex: 1 0 100%; min-width: 0; }
   .department-field { display: grid; gap: 2px; }
   .apply-note { margin: 0; color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
   .static-note { display: none; }
@@ -175,6 +212,14 @@
     .compact .keyword-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     form:not(.compact) :is(.school-field, .term-field) :global(select) { padding-inline: var(--space-1) .125rem; font-size: var(--t-sm); }
     .advanced-fields { grid-template-columns: minmax(0, 1fr); }
+    /* Above results the form is for adjusting, so it takes one line per row of fields: the keyword's label is
+       spoken (its placeholder says the same) and 開課單位 sits inside its frame like 學校 and 學期. */
+    .result-filters .keyword-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    .result-filters > .department-field label { display: flex; align-items: center; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); }
+    .result-filters > .department-field label > span { flex: none; padding-inline-start: var(--space-2); color: var(--muted); font-weight: 600; }
+    .result-filters > .department-field input { flex: 1; min-width: 0; border: 0; background: transparent; }
+    .result-filters > .department-field label:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+    .result-filters > .department-field input:focus-visible { outline: none; }
     select { text-overflow: ellipsis; }
   }
   /* Large text (the container is narrow in ems): every field gets its own row so the chosen school and
@@ -185,6 +230,10 @@
     form:not(.compact) > .submit { grid-area: 1 / 2; }
     form:not(.compact) > :is(.school-field, .term-field) { grid-column: 1 / -1; }
     form:not(.compact) :is(.school-field, .term-field) :global(select) { padding-inline: var(--space-2); font-size: var(--t-base); }
+  }
+  /* Phones: the menus visibly update the list below, so the note is only spoken. Without JavaScript it stays. */
+  @media (max-width: 37rem) and (scripting: enabled) {
+    .result-filters .apply-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   }
   /* Large text: the how-it-applies note folds away so the first result stays within about a screen. */
   :global(html[data-large-text]) .apply-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }

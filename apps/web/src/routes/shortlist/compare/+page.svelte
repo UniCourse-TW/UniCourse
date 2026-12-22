@@ -22,10 +22,10 @@
   let notes = $derived(data.comparison?.notes ?? []);
   let frameWidth = $state(0);
   let tableWidth = $state(0);
-  let notesOpen = $state(true);
-  onMount(() => {
-    if (window.matchMedia('(max-width: 40rem)').matches && !notes.some((note) => noteTone(note) === 'warn')) notesOpen = false;
-  });
+  let warnings = $derived(notes.filter((note) => noteTone(note) === 'warn'));
+  let info = $derived(notes.filter((note) => noteTone(note) === 'info'));
+  let notesOpen = $state(false);
+  onMount(() => { notesOpen = !candList?.offsetWidth; });
   let missing = $derived(data.comparison ? data.ids.length - items.length : 0);
   let unsaved = $derived(items.flatMap(({ offering }, index) => data.shortlist.ids.includes(offering.id) ? [] : [letters[index]]));
   let canPlan = $derived(items.some(({ offering }) => eligibleForPlanner(offering)
@@ -35,8 +35,14 @@
     const index = items.findIndex((item) => item.offering.id === id);
     return index < 0 ? id : `${letters[index]}（${legend[index]}）`;
   });
-  /** One scale for every sparkline, so taller means more students across columns too. */
-  let seriesMax = $derived(Math.max(1, ...items.flatMap((item) => item.course.series.map((point) => point.enrolled ?? point.capacity ?? 0))));
+  // Different units never share a row or a scale. Keep the capacity fallback for schools
+  // that publish no enrollment figures, and show the comparable values for the other columns.
+  let showCapacity = $derived(items.some(({ course }) => course.enrolledTotal == null && course.capacityTotal != null));
+  function maximum(metric: 'enrolled' | 'capacity') {
+    return Math.max(1, ...items.flatMap(({ course }) => course.series.map((point) => point[metric] ?? 0)));
+  }
+  let enrolledMax = $derived(maximum('enrolled'));
+  let capacityMax = $derived(maximum('capacity'));
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
   let legend = $derived(legendNames(items.map((item) => item.offering)));
 
@@ -109,6 +115,7 @@
       rows: [
         { key: 'history', label: '開課紀錄', cell: historyCell, value: sameCourse, matchLabel: '同一門課' },
         { key: 'trend', label: '歷年修課人數', cell: trendCell, value: sameCourse, matchLabel: '同一門課' },
+        ...(showCapacity ? [{ key: 'capacity', label: '歷年名額', hint: '名額是開放選課的上限，與實際修課人數分開計算', cell: capacityCell, value: sameCourse, matchLabel: '同一門課' }] : []),
         // The latest term is course-wide, but the link to a newer section depends on this offering.
         { key: 'latest', label: '最新學期', cell: latestCell, value: (item) => `${sameCourse(item)}|${newerTerm(item)}|${item.offering.active}`, matchLabel: '同一門課' }
       ]
@@ -193,6 +200,10 @@
     return { shown: rows.filter((row) => !folded.includes(row)), folded };
   }
 
+  // Use the same split as the rows below so a shortcut never points to a folded row.
+  const shortcuts = new Map([['schedule', '時間'], ['teacher', '教師'], ['credits', '學分'], ['seats', '名額']]);
+  let highlights = $derived(split(groups[0].rows).shown.filter((row) => shortcuts.has(row.key)));
+
   /** Phone: the floating letter legend appears only once the candidate list has scrolled away. */
   let candList = $state<HTMLElement>();
   let pastCands = $state(false);
@@ -255,7 +266,7 @@
     <span class="bars" class:capacity role="img" aria-label={barsLabel(points, pick, unit)}>
       {#each points as point (point.term)}
         {@const value = pick(point)}
-        <span class="bar" class:none={value == null} style:block-size={value == null ? '100%' : `${Math.max(3, (100 * value) / seriesMax)}%`}
+        <span class="bar" class:none={value == null} class:zero={value === 0} style:block-size={value == null ? '100%' : `${(100 * value) / (capacity ? capacityMax : enrolledMax)}%`}
           title={`${point.term}：${value == null ? '未公布' : `${displayValue(value)} ${unit}`}`}></span>
       {/each}
     </span>
@@ -278,11 +289,15 @@
   {#if course.enrolledTotal != null}
     {@render bars(course.series, (point) => point.enrolled, '人')}
     <span class="sub">累計 <span class="num">{displayValue(course.enrolledTotal)}</span> 人次・{course.enrolledTerms}/{course.terms} 期有公布</span>
-  {:else if course.capacityTotal != null}
-    <span class="series-kind">改畫名額（學校未公布人數）</span>
+  {:else}{@render missingText(course.capacityTotal != null ? '未公布人數，名額見下列' : '歷年人數與名額都未公布')}{/if}
+{/snippet}
+
+{#snippet capacityCell(item: CompareItem)}
+  {@const course = item.course}
+  {#if course.capacityTotal != null}
     {@render bars(course.series, (point) => point.capacity, '個名額', true)}
-    <span class="sub">學校只公布名額：累計 <span class="num">{displayValue(course.capacityTotal)}</span> 個名額・{course.capacityTerms}/{course.terms} 期</span>
-  {:else}{@render missingText('歷年人數與名額都未公布')}{/if}
+    <span class="sub">累計 <span class="num">{displayValue(course.capacityTotal)}</span> 個名額・{course.capacityTerms}/{course.terms} 期有公布</span>
+  {:else}{@render missingText('歷年名額未公布')}{/if}
 {/snippet}
 
 {#snippet latestCell(item: CompareItem)}
@@ -353,7 +368,7 @@
   </nav>
   <header class="head">
     <h1 tabindex="-1" bind:this={heading}>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
-    <p class="dek"><strong>班次</strong>是某學期的一個班；<strong>這門課的歷年資料</strong>彙整同校同課號的所有學期。</p>
+    <p class="dek">班次看當學期，歷年資料彙整同校同課號的所有學期。</p>
     <p class="stored">{data.shortlist.source === 'account' ? `候選清單存在帳號 @${data.user?.username ?? ''}` : '候選清單存在這個瀏覽器（未登入）'}</p>
   </header>
 
@@ -366,6 +381,14 @@
       <div class="empty-actions"><a class="button primary" href="/shortlist">到候選清單</a><a class="button" href="/#course-search">去查課</a></div>
     </div>
   {:else}
+    <nav class="p-jump" id="compare-jumps" tabindex="-1" aria-label="跳到比較項目">
+      {#each groups as group (group.key)}<a href={`#p-${group.key}`}>{group.key === 'offering' ? '班次' : group.key === 'course' ? '歷年' : '評價'}</a>{/each}
+      {#if highlights.length}
+        <div class="highlights">
+          {#each highlights as row (row.key)}<a href={`#p-${row.key}`} aria-label={row.label}>{shortcuts.get(row.key)}</a>{/each}
+        </div>
+      {/if}
+    </nav>
     {#if data.shortlist.unavailable}
       <p class="limit-note">暫時無法確認哪些班次已存到帳號，仍可查看這次比較。</p>
     {:else if unsaved.length}
@@ -375,17 +398,21 @@
       <p class="limit-note">{data.requested > data.ids.length ? `一次最多比較 ${data.ids.length} 班，只顯示前 ${data.ids.length} 班。` : ''}{missing > 0 ? `有 ${missing} 個班次已找不到，沒有列出。` : ''}</p>
     {/if}
     {#if notes.length}
-      <!-- Open on wide screens and whenever a note changes the decision (時段衝突、已下架); on phones the
-           rest folds into one line so the compared values come first. -->
-      <section class="notes" aria-labelledby="notes-title">
-        <details bind:open={notesOpen}>
-          <summary><h2 id="notes-title">比較前先看：資料口徑不同的地方<span class="notes-count">（{notes.length} 項）</span></h2></summary>
+      <!-- Conflicts and withdrawn sections always stay visible, even if other notes are folded. -->
+      <section class="notes" aria-label="比較前先看：資料口徑不同的地方">
+        {#if warnings.length}
           <ul>
-            {#each notes as note, index (index)}
-              <li class={noteTone(note)}>{noteText(note, named, items.length)}</li>
-            {/each}
+            {#each warnings as note}<li class="warn">{noteText(note, named, items.length)}</li>{/each}
           </ul>
-        </details>
+        {/if}
+        {#if info.length}
+          <details bind:open={notesOpen}>
+            <summary><h2>比較資料說明<span class="notes-count">（{info.length} 項）</span></h2></summary>
+            <ul>
+              {#each info as note}<li>{noteText(note, named, items.length)}</li>{/each}
+            </ul>
+          </details>
+        {/if}
       </section>
     {/if}
 
@@ -427,9 +454,6 @@
     </div>
 
     <div class="phone" class:inline-labels={!hasLegend || legend.some((name) => name.length > 18)}>
-      <nav class="p-jump" aria-label="跳到比較項目">
-        {#each groups as group (group.key)}<a href={`#p-${group.key}`}>{group.key === 'offering' ? '班次' : group.key === 'course' ? '歷年' : '評價'}</a>{/each}
-      </nav>
       <!-- Floats only after the candidate list below has scrolled away (never both at once); needs JavaScript. -->
       {#if pastCands}
         <div class="legend floating" aria-hidden="true">
@@ -446,7 +470,8 @@
           {#each parts.shown as row (row.key)}
             {@const allSame = same(row)}
             {@const pairs = matches(row)}
-            <div class="p-row" class:same={allSame} id={`p-${row.key}`}>
+            <div class="p-row" class:same={allSame} id={`p-${row.key}`} tabindex="-1">
+              {#if shortcuts.has(row.key)}<a class="jump-back" href="#compare-jumps">回目錄 ↑</a>{/if}
               <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
               {#if allSame}
                 <div class="p-cell only">{@render row.cell(items[0])}</div>
@@ -465,6 +490,7 @@
               {@render foldedLine(parts.folded)}
             </div>
           {/if}
+          <a class="jump-back" href="#compare-jumps">回比較目錄 ↑</a>
         </section>
       {/each}
     </div>
@@ -483,9 +509,8 @@
   .back > a { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
   .back > a:hover { text-decoration: underline; }
   .back.bottom { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
-  .head h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
+  .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .dek { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-base); }
-  .dek strong { color: var(--ink); font-weight: 650; }
   .limit-note { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--warn); color: var(--ink-2); font-size: var(--t-base); }
   .notes { padding: var(--space-1) var(--space-4); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--info) 5%, var(--panel-raised)); }
   .notes h2 { display: inline; margin: 0; font-size: var(--t-base); }
@@ -511,6 +536,7 @@
   .cand-box { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: start; }
   .cand-box .cand-actions { grid-column: 2; }
   .cand-text { display: grid; gap: 2px; min-width: 0; }
+  .cand-title, .cand-school a { display: inline-flex; align-items: center; min-block-size: max(24px, 1.5rem); }
   .cand-title { font-size: var(--t-md); font-weight: 700; line-height: var(--leading-tight); text-decoration: none; }
   .cand-title:hover { text-decoration: underline; }
   .cand-school a { color: var(--ink); font-weight: 600; text-decoration: none; }
@@ -524,7 +550,7 @@
   .missing { color: var(--muted); font-size: var(--t-sm); }
   .sub { display: block; color: var(--muted); font-size: var(--t-sm); }
   .sub-link { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
-  .sub + .sub-link, .missing + .sub-link { display: flex; }
+  .sub + .sub-link { display: flex; }
   .lines { margin: 0; padding: 0; list-style: none; }
   .folded { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--ink); font-size: var(--t-base); }
   .folded li { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); }
@@ -537,13 +563,13 @@
   .series-data summary { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; cursor: pointer; }
   .series-data ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--ink-2); }
   .series-data li { white-space: nowrap; }
-  .trend { display: block; inline-size: min(100%, 12rem, calc(var(--n) * 1.25rem + (var(--n) - 1) * 2px)); min-inline-size: 4.5rem; }
+  .trend { display: block; inline-size: min(100%, 12rem, calc(var(--n) * 1.25rem + (var(--n) - 1) * 2px)); min-inline-size: 5.5rem; }
   .bars { display: flex; align-items: end; gap: 2px; block-size: 2.5rem; padding-block-end: 1px; border-block-end: 1px solid var(--axis); }
   .bar { flex: 1 1 0; border-radius: 2px 2px 0 0; background: var(--series-1); }
+  .bar.zero { box-shadow: 0 0 0 0.5px var(--series-1); }
   .bar.none { background: transparent; border: 1px dashed var(--axis); border-block-end: 0; }
   /* Capacity drawn in place of enrolment: outlined, so it never reads as students. */
-  .bars.capacity .bar:not(.none) { border: 1.5px solid var(--series-1); border-block-end: 0; background: color-mix(in srgb, var(--series-1) 14%, transparent); }
-  .series-kind { display: block; margin-block-end: 2px; color: var(--ink-2); font-size: var(--t-xs); font-weight: 650; }
+  .bars.capacity .bar:not(.none, .zero) { border: 1.5px solid var(--series-1); border-block-end: 0; background: color-mix(in srgb, var(--series-1) 14%, transparent); }
   .bar-axis { display: flex; justify-content: space-between; gap: var(--space-1); color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }
   .stored { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
@@ -586,12 +612,17 @@
   .grid tr.same td { color: var(--ink-2); }
   .grid td { background: var(--panel-raised); }
   .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
-  .phone { display: none; }
+  .phone, .p-jump { display: none; }
+  @media (max-width: 48rem) {
+    .compare-page { gap: var(--space-2); }
+  }
 
   @container comparison (max-width: 47.99rem) {
-    .head h1 { font-size: var(--t-2xl); }
-    .desktop { display: none; }
-    .phone { display: grid; gap: var(--space-4); }
+    .desktop, .dek { display: none; }
+    .phone { display: grid; gap: var(--space-3); }
+    .notes { padding: 0 var(--space-2); }
+    .notes ul { padding-block: var(--space-1); }
+    .p-cell dd { word-break: normal; overflow-wrap: anywhere; }
     /* One compact row per candidate (full name, school, section, 不比這班): the sticky legend below
        carries the short names while scrolling, so the cards need not repeat it at full size. */
     .cands { display: grid; gap: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); list-style: none; }
@@ -606,11 +637,18 @@
     .p-cell { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
     .p-cell.only { display: block; }
     .p-cell dd { margin: 0; min-width: 0; }
-    .phone { container-type: inline-size; }
-    .p-jump { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-end: calc(-1 * var(--space-2)); }
-    .p-jump a { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel-raised); font-size: var(--t-sm); font-weight: 650; text-decoration: none; }
+    .p-jump { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-2); }
+    .p-jump a, .jump-back { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 650; }
+    .p-jump > a { border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel-raised); text-decoration: none; }
+    .highlights { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
+    .highlights a { min-inline-size: var(--target-min); }
+    .p-group > .jump-back { border-block-start: 1px solid var(--line); }
+    .p-row .jump-back { display: none; }
+    .p-row:target { box-shadow: inset 3px 0 var(--brand); }
+    .p-row:target .jump-back { display: inline-flex; float: right; margin-inline-start: var(--space-1); }
+    .p-row:target dl { clear: both; }
     .p-group h2, .p-row, .p-row :is(summary, a) { scroll-margin-block-start: 6rem; }
-    .p-group h2:focus-visible { outline-offset: -3px; }
+    .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); }
     .legend { position: fixed; inset-block-start: var(--shell-height, 0px); inset-inline: var(--space-4); z-index: 6; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); margin-block-end: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: var(--t-sm); font-weight: 600; }
     .legend > span { display: flex; align-items: start; gap: var(--space-1); min-width: 0; }
@@ -620,26 +658,31 @@
     .cands .cand-box .cand-actions { grid-column: 3; }
     .cands .cand-text { display: block; font-size: var(--t-sm); line-height: 1.45; }
     .cands .cand-text > * { display: inline; }
-    .cands .cand-title { margin-inline-end: var(--space-1); font-size: var(--t-base); }
+    .cands .cand-title { display: inline-flex; max-inline-size: 100%; margin-inline-end: var(--space-1); font-size: var(--t-base); }
     .cands .cand-school { margin-inline-end: var(--space-1); }
     .cands .badges { margin-inline-start: var(--space-1); }
     .cands .letter { inline-size: 1.5rem; block-size: 1.5rem; font-size: var(--t-sm); }
   }
-  /* Large text: the phone column is narrow in ems, so cards and the legend go to one column. */
-  @container (max-width: 18em) {
-    .legend { grid-template-columns: 1fr; }
+  /* Short answers can sit beside their labels. Longer values wrap onto their own line. */
+  @container comparison (max-width: 18rem) {
+    .highlights a { min-inline-size: 44px; }
+    .p-group h2, .p-row, .p-row :is(summary, a) { scroll-margin-block-start: var(--space-1); }
     .cands .cand-box { grid-template-columns: auto minmax(0, 1fr); }
     .cands .cand-box .cand-actions { grid-column: 2; }
     /* Four full-width rows would cover too much of the screen: no floating legend at large text. */
     .legend.floating { display: none; }
-    .p-cell { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .p-row { padding: var(--space-2); }
+    .p-row dl { gap: var(--space-1); }
+    .p-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+    .p-cell dd { max-inline-size: 100%; }
+    .p-cell :global(.nums) { white-space: normal; }
     .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
     .p-cell .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
   }
   :global(html[data-large-text]) .legend.floating, .inline-labels .legend { display: none; }
-  /* …so at large text each phone cell names its column beside the letter, above the value. */
+  /* Without a floating legend, keep each short name beside its column letter. */
   .cell-name { display: none; }
-  :global(html[data-large-text]) .p-cell, .inline-labels .p-cell { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  :global(html[data-large-text]) .p-cell:not(.only), .inline-labels .p-cell:not(.only) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
   :global(html[data-large-text]) .p-cell dt, .inline-labels .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
   :global(html[data-large-text]) .cell-name, .inline-labels .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
 </style>

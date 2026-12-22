@@ -110,7 +110,7 @@
   <nav class="bar" aria-label="主要導覽">
     <a href="/" class="wordmark" aria-label="UniCourse 首頁">
       <img src="/unicourse.png" alt="" width="28" height="28" />
-      UniCourse
+      <span>UniCourse</span>
     </a>
 
     <div class="tabs">
@@ -121,9 +121,9 @@
 
     <div class="tools">
       <a href="/shortlist" class="nav-shortlist icon-action" aria-current={pathname.startsWith('/shortlist') && page.status < 400 ? 'page' : undefined}
-        aria-label={`候選清單：${shortlistCount} 班${data.shortlist.source === 'local' ? '（存在這個瀏覽器）' : ''}`} title="候選清單">
+        aria-label={`候選清單 ${shortlistCount} 班${data.shortlist.source === 'local' ? '（存在這個瀏覽器）' : ''}`} title="候選清單">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
-        <span class="label">候選</span><span class="count ui-tabular" class:zero={!shortlistCount} aria-hidden="true">{shortlistCount}</span>
+        <span class="label">候選清單</span><span class="count ui-tabular" class:zero={!shortlistCount} aria-hidden="true">{shortlistCount}</span>
       </a>
       <a href={searchTarget} class="nav-search icon-action" aria-label="前往查課" title="前往查課" aria-current={onSearch ? 'location' : undefined}>{@render searchIcon()}<span>前往查課</span></a>
       <form method="POST" action="/?/theme" class="theme-form" use:enhance={changeTheme} aria-busy={switching}>
@@ -200,7 +200,7 @@
   :global(a) { color: var(--brand-ink); text-underline-offset: 0.18em; }
   .skip { position: fixed; z-index: 12; top: var(--space-2); left: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--bg); transform: translateY(-150%); }
   .skip:focus { transform: none; }
-  .site-header { position: sticky; inset-block-start: 0; z-index: 10; border-block-end: 1px solid var(--line); background: var(--bg); }
+  .site-header { container: shell / inline-size; position: sticky; inset-block-start: 0; z-index: 10; border-block-end: 1px solid var(--line); background: var(--bg); }
   :global(html[data-shell-static]) .site-header { position: relative; }
   .bar, .page, .footer-inner { width: min(100% - 2 * clamp(1rem, 3vw, 2.5rem), 73rem); margin-inline: auto; }
   .bar, .tools, .tabs, .wordmark { display: flex; align-items: center; }
@@ -230,8 +230,6 @@
   .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
   .nav-shortlist { white-space: nowrap; }
   .nav-shortlist .count.zero { background: var(--chip); color: var(--ink-2); }
-  /* Phones keep the word 「候選」 (the destination after 加入); only very narrow screens drop it. */
-  @media (max-width: 22rem) { .nav-shortlist .label { display: none; } }
   .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
   /* Phones: the shortlist's compare bar is pinned to the bottom, so notices (with 復原) sit above it. */
   @media (max-width: 40rem) {
@@ -303,5 +301,25 @@
     .page { padding-block-start: var(--space-4); }
     .tools { gap: 0; }
     .nav-shortlist { padding-inline: var(--space-1); }
+  }
+  /* Use the actual text size, including user overrides. Keep two rows and 44px targets. */
+  @container shell (max-width: 26rem) {
+    .nav-shortlist svg { display: none; }
+    .wordmark { font-size: 1rem; }
+    .bar { width: calc(100% - 16px); gap: 0; }
+    .tools { gap: 0; }
+    .login { padding-inline: 4px; }
+  }
+  @container shell (max-width: 22rem) {
+    .wordmark span { display: none; }
+    .wordmark { min-inline-size: 44px; justify-content: center; }
+    .bar { --target-min: 44px; }
+    .tabs { gap: 0; }
+    .tabs a { padding-inline: 2px; }
+    .nav-shortlist { padding-inline: 2px; }
+  }
+  @container shell (max-width: 14rem) {
+    .nav-shortlist svg { display: block; }
+    .nav-shortlist .label { display: none; }
   }
 </style>

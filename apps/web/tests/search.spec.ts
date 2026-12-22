@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { API } from './servers';
 
 test('searches Chinese titles, filters by school and opens the mobile details page', async ({ page }) => {
   await page.goto('/');
@@ -63,12 +64,14 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(card.getByRole('link', { name: /國立清華大學 115-1/ })).toBeVisible();
   await expect(card.getByText(/週二 第 3、4 節\s+· 示範館 101/)).toBeVisible();
   await expect(card.getByText('（共 2 時段）')).toBeVisible();
+  // The second meeting is on the result too, in short form.
+  await expect(card.getByText(/週四 第 3 節\s+· 同地點/)).toBeVisible();
   await expect(card.getByText(/班次 01/)).toBeVisible();
   // Seats read 「修課 / 名額 人」 with the fill rate; the bar has a tick for the quota.
   await expect(card.locator('.seat-figure').getByText(/^58 \/ 60 人$/)).toBeVisible();
   await expect(card.locator('.seat-figure .meter .tick')).toHaveCount(1);
-  // The scale key is not pinned any more, so phones get the full sentence too (bars are per page).
-  await expect(page.getByText('長條依本頁最多人數縮放（0–60 人），換頁不能比長短', { exact: true })).toBeVisible();
+  // The scale key is not pinned any more, so phones get it in words too (bars are per page).
+  await expect(page.getByText('長條滿格＝60 人（限本頁）', { exact: true })).toBeVisible();
   await expect(page.getByText('刻線＝名額', { exact: true }).filter({ visible: true })).toBeVisible();
 
   // fixtures/nthu-114-2.json has a 線性代數 offering too, so each term filter shows a different set.
@@ -259,4 +262,92 @@ test('preserves search terms typed before hydration', async ({ page }) => {
   } finally {
     hydration.resolve();
   }
+});
+
+test('school, term and sort menus keep the keyboard focus and the new result is announced', async ({ page }) => {
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const status = page.getByRole('status');
+  await expect(status).toContainText('全部學期');
+  const sort = page.getByRole('combobox', { name: '排序' });
+  await sort.focus();
+  await sort.selectOption('enrolled');
+  await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
+  await expect(status).toContainText('依修課人數高到低');
+  await expect(sort).toBeFocused();
+
+  const term = page.getByRole('combobox', { name: /^學期/ });
+  await term.focus();
+  await term.selectOption('114-2');
+  await expect(status).toContainText('114-2');
+  await expect(term).toBeFocused();
+
+  // Without results the form moves into the empty state, and back again: the focus follows the menu.
+  const school = page.getByRole('combobox', { name: /^學校/ });
+  await page.goto('/?q=線性&term=114-2&school=nthu', { waitUntil: 'networkidle' });
+  await school.focus();
+  await school.selectOption('nycu');
+  await expect(status).toContainText('0 班次');
+  await expect(school).toBeFocused();
+  await school.selectOption('nthu');
+  await expect(status).toContainText('國立清華大學');
+  await expect(school).toBeFocused();
+});
+
+test('enrolment bars share one track, so their lengths compare across rows', async ({ page }) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/?term=all');
+    // The small fixture contains one published quota. Compare the exact same row
+    // with and without its status, which used to change the track width.
+    const figure = page.locator('.results-list .seat-figure').filter({ hasText: '接近額滿' }).first();
+    const meter = figure.locator('.meter');
+    await expect(meter).toBeVisible();
+    const widthWithStatus = (await meter.boundingBox())!.width;
+    await figure.locator('.status').evaluate((status) => status.remove());
+    expect((await meter.boundingBox())!.width).toBe(widthWithStatus);
+  }
+});
+
+test('the pinned bar leads to the shortlist, and coming back restores the place and the focus', async ({ page }) => {
+  await page.goto('/?term=all', { waitUntil: 'networkidle' });
+  const results = page.getByRole('region', { name: '搜尋結果' });
+  const row = results.getByRole('article').nth(2);
+  const id = await row.locator('[data-offering]').getAttribute('data-offering');
+  const opened = page.locator(`[data-offering="${id}"]`);
+  await row.getByRole('button', { name: /^加入候選/ }).click();
+  const pinned = results.getByRole('link', { name: '候選 1 班，看候選清單' });
+  await expect(pinned).toBeInViewport();
+  const scroll = await page.evaluate(() => Math.round(window.scrollY));
+  // A plain DOM click: Playwright's own would first nudge the page to bring the sticky link into view.
+  await pinned.evaluate((link: HTMLAnchorElement) => link.click());
+  await expect(page).toHaveURL('/shortlist');
+  await page.getByRole('link', { name: /回到搜尋結果/ }).click();
+  await expect(opened).toBeFocused();
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(scroll);
+
+  // The browser's own Back does the same.
+  await pinned.click();
+  await expect(page).toHaveURL('/shortlist');
+  await page.goBack();
+  await expect(opened).toBeFocused();
+
+  // Nothing used yet: the first section in view.
+  await page.goto('/?term=all&sort=title', { waitUntil: 'networkidle' });
+  await pinned.click();
+  await expect(page).toHaveURL('/shortlist');
+  await page.goBack();
+  await expect(results.getByRole('article').first().locator('[data-offering]')).toBeFocused();
+});
+
+test('an empty search without a keyword counts the sections found by clearing every filter', async ({ page, request }) => {
+  const total = async (params: Record<string, string>) => (await (await request.get(`${API}/api/courses/search`, { params })).json()).total;
+  const department = '不存在的單位';
+  await page.goto(`/?school=nthu&term=115-1&department=${department}`);
+  const results = page.getByRole('region', { name: '搜尋結果' });
+  await expect(results.getByRole('link', { name: `清除篩選 ${await total({})} 班` })).toHaveAttribute('href', '/?term=all');
+  await expect(results.getByRole('link', { name: `改搜所有學校 ${await total({ term: '115-1' })} 班` })).toBeVisible();
+  // Only the term narrows this one: 「查全部學期」 is already the full way out, so it is offered once.
+  await page.goto('/?q=zzzz&term=115-1');
+  await expect(results.getByRole('link', { name: '查全部學期 0 班' })).toBeVisible();
+  await expect(results.getByRole('link', { name: /清除篩選/ })).toHaveCount(0);
 });

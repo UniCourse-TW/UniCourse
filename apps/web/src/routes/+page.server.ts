@@ -110,13 +110,20 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const directory = empty ? client.GET('/api/institutions').catch(() => null) : null;
   // Nothing here: count what each wider scope would find, so the way out is a choice, not a guess.
   // `null` means the count is unknown (request failed), which is not the same as 0.
-  const countIn = (wider: { school?: string; term?: string; department?: string }) => client.GET('/api/courses/search', {
-    params: { query: { ...wider, q: query || undefined, sort: 'relevance' } }
-  }).then((response) => response.data?.total ?? null).catch(() => null);
+  // Two ways out can lead to the same scope (e.g. only a term was set), so each scope is asked for once.
+  const counts = new Map<string, Promise<number | null>>();
+  const countIn = (wider: { school?: string; term?: string; department?: string }) => {
+    const key = JSON.stringify([wider.school, wider.term, wider.department]);
+    const count = counts.get(key) ?? client.GET('/api/courses/search', {
+      params: { query: { ...wider, q: query || undefined, sort: 'relevance' } }
+    }).then((response) => response.data?.total ?? null).catch(() => null);
+    counts.set(key, count);
+    return count;
+  };
   const widerCounts = Promise.all([
     empty && scope.term ? countIn({ ...scope, term: undefined }) : null,
-    empty && scope.school && (scope.term || !query) ? countIn({ term: scope.term }) : null,
-    empty && query && (scope.school || scope.term || scope.department) ? countIn({}) : null
+    empty && scope.school && scope.term ? countIn({ term: scope.term }) : null,
+    empty && (scope.school || scope.term || scope.department) ? countIn({}) : null
   ]);
   const nearby = empty ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }

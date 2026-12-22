@@ -1,6 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { goto, invalidate } from '$app/navigation';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import type { CompareItem } from '@unicourse/api-client';
@@ -50,7 +51,39 @@
   let ordered = $derived(groups.flatMap(([, list]) => list.map((item) => item.offering.id)).filter((id) => chosen.includes(id)));
   let full = $derived(chosen.length >= COMPARE_LIMIT);
   let here = $derived(page.url.pathname + page.url.search);
-  let importing = $state(false);
+  type LocalAction = 'import' | 'discard';
+  let pendingLocal = $state<LocalAction | null>(null);
+
+  function manageLocal(action: LocalAction): SubmitFunction {
+    return ({ cancel }) => {
+      if (pendingLocal) return cancel();
+      pendingLocal = action;
+      return async ({ result, update }) => {
+        try {
+          if (result.type === 'error') {
+            shortlistUi.notify({ text: '無法確認處理結果，請重新整理清單後再試。', tone: 'error' });
+            return;
+          }
+          // A partial import also changes both lists. Keep both actions locked through the refresh.
+          if (result.type !== 'redirect') await invalidate('app:shortlist');
+          await update({ reset: false, invalidateAll: false });
+          if (result.type === 'failure') {
+            shortlistUi.notify({ text: messageOf(result), tone: 'error' });
+          } else if (result.type === 'success') {
+            const text = action === 'import'
+              ? `已把 ${result.data?.added ?? 0} 班存到帳號`
+              : '已清除這個瀏覽器的清單，帳號清單未變更';
+            shortlistUi.notify({ text, tone: 'done' });
+          }
+        } catch {
+          shortlistUi.notify({ text: '無法更新清單，請重新整理後確認。', tone: 'error' });
+        } finally {
+          pendingLocal = null;
+        }
+      };
+    };
+  }
+
   /** The 4-班 cap and the 2-班 minimum are only enforced once JavaScript runs: a plain form post can
    *  tick any boxes, and the compare page keeps the first four (and explains a short pick). */
   let enhanced = $state(false);
@@ -137,7 +170,7 @@
     </p>
     {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}
       <div class="local">
-        <span>清除瀏覽資料或換裝置就看不到。登入後可選擇把清單存到帳號。</span>
+        <span>清除瀏覽資料或換裝置就看不到。</span>
         <a href={loginHref('/shortlist')}>登入並存到帳號</a>
       </div>
     {/if}
@@ -155,26 +188,11 @@
     <section class="storage pending" aria-label="尚未存到帳號的候選">
       <p><strong>這個瀏覽器還有 {shortlist.pendingLocal.length} 班</strong>是登入前加入的，還沒存到帳號。</p>
       <div class="storage-actions">
-        <form method="POST" action="?/import" use:enhance={() => {
-          importing = true;
-          return async ({ result, update }) => {
-            importing = false;
-            if (result.type === 'success') {
-              const added = (result.data as { added?: number } | undefined)?.added ?? 0;
-              shortlistUi.notify({ text: `已把 ${added} 班存到帳號`, tone: 'done' });
-              await invalidate('app:shortlist');
-            } else if (result.type === 'failure') {
-              shortlistUi.notify({ text: messageOf(result), tone: 'error' });
-              // A partial import (account full) still added sections and shrank the browser list: reload both.
-              await invalidate('app:shortlist');
-            }
-            await update({ reset: false });
-          };
-        }}>
-          <button class="button primary" disabled={importing} aria-busy={importing}>{importing ? '存入中…' : `把 ${shortlist.pendingLocal.length} 班存到帳號`}</button>
+        <form method="POST" action="?/import" use:enhance={manageLocal('import')}>
+          <button class="button primary" disabled={pendingLocal !== null} aria-busy={pendingLocal === 'import'}>{pendingLocal === 'import' ? '存入中…' : `把 ${shortlist.pendingLocal.length} 班存到帳號`}</button>
         </form>
-        <form method="POST" action="?/discard" use:enhance>
-          <button class="button" disabled={importing}>不用了，清除這個瀏覽器的清單</button>
+        <form method="POST" action="?/discard" use:enhance={manageLocal('discard')}>
+          <button class="button" disabled={pendingLocal !== null} aria-busy={pendingLocal === 'discard'}>{pendingLocal === 'discard' ? '清除中…' : '不用了，清除這個瀏覽器的清單'}</button>
         </form>
       </div>
     </section>
@@ -219,7 +237,7 @@
     {/if}
     {#if eligible.length}
       <section class="storage plan-link">
-        <p><strong>清大、陽明交大共 {eligible.length} 班可排課。</strong>另選同學期班次，設定必留與空堂，匯出行事曆。不限下方勾選的班次。</p>
+        <p><strong>清大、陽明交大共 {eligible.length} 班可排課。</strong>另選同學期班次，設定必留與空堂。不限下方勾選。</p>
         <a class="button" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
       </section>
     {/if}
@@ -299,7 +317,7 @@
 
 <style>
   .shortlist-page { overflow-wrap: anywhere; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-  .head h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
+  .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
   .dek span:first-child { color: var(--ink); font-weight: 650; }
   .local { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-3); font-size: var(--t-sm); color: var(--ink-2); }
@@ -363,7 +381,9 @@
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 40rem) {
-    .head h1 { font-size: var(--t-2xl); }
+    .shortlist-page { gap: var(--space-3); }
+    .storage { padding: var(--space-2) var(--space-3); }
+    .explain { margin: 0; }
     .item { padding-inline-end: var(--space-2); }
     /* On phones the compare action follows the reader at the bottom, so ticks lower down are one tap away. */
     .compare-bar { position: sticky; inset-block: auto max(0px, env(safe-area-inset-bottom)); order: 99; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); border-block: 1px solid var(--line) 0; box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3); }

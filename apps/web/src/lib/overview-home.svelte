@@ -128,8 +128,8 @@
     {#if defaultTerm}<p class="metadata">預設查 {defaultTerm}</p>{/if}
     <button class="button text-action" form="course-search" name="all_terms" value="1">查全部學期</button>
   </div>
-  <nav class="popular" aria-label="搜尋範例">
-    <span>搜尋範例</span>
+  <nav class="popular" aria-label="跨學期搜尋範例">
+    <span>跨學期搜尋範例</span>
     {#each searchExamples as query (query)}<a href={overviewSearchHref({ query, term: 'all' })}>{query}</a>{/each}
   </nav>
 </section>

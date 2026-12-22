@@ -4,21 +4,42 @@
   import { calendar, clock, download, weekdays, type Section } from './calendar';
   import Week from './week.svelte';
 
-  let { result, request, current, term, index = $bindable() }: {
+  let { result, request, current, term, creditGuide, retryWithMinimum, index = $bindable() }: {
     result: PlanResponse;
     request: PlanRequest;
     current: Offering[];
     term: string;
+    creditGuide: { largest: number; pair: number | null };
+    retryWithMinimum: (min: number) => void;
     index: number;
   } = $props();
 
   let plan = $derived(result.plans[index]);
+  // Prefer a target already met by a returned combination, even if it ranks below this plan.
+  let higherTarget = $derived.by(() => {
+    const combination = result.plans.find((option) => option.credits > creditGuide.largest);
+    if (combination) return combination.credits;
+    // With fewer than five results, a complete search has already shown every possible plan.
+    return result.complete && result.plans.length < 5 ? null : creditGuide.pair;
+  });
   let sections = $derived<Section[]>(result.candidates.map((candidate) => ({
     candidate, offering: current.find((o) => o.id === candidate.id)!
   })));
   let chosen = $derived(sections.filter(({ offering }) => plan?.offeringIds.includes(offering.id)));
   let otherWarnings = $derived(sections.filter((s) => !chosen.includes(s) && (s.candidate.uncertain || s.candidate.warnings.length)));
   let file = $derived(calendar(chosen));
+
+  // A credit count and score can be identical for several plans. Show the days and
+  // a distinguishing section before the student switches to the full timetable.
+  function preview(ids: string[]) {
+    const included = sections.filter(({ offering }) => ids.includes(offering.id));
+    const days = new Set(included.flatMap(({ candidate }) => candidate.slots.map((slot) => slot.day)));
+    const when = weekdays.filter((_, i) => days.has(i + 1)).join('、') || '時段待確認';
+    const different = included.find(({ offering }) => result.plans.some((other) => !other.offeringIds.includes(offering.id)));
+    if (!different) return when;
+    const { offering } = different;
+    return `${when} · ${schoolShort(offering.schoolName)} ${sectionCode(offering)}`;
+  }
 </script>
 
 {#snippet warnings(items: Section[])}
@@ -66,12 +87,26 @@
       {#if request.travelMinutes}<a href="#travel">檢查跨校緩衝</a>{/if}
     </div>
   {:else}
-    <p class="help">時間已確認者優先，再按分數與學分由高到低排序。{result.complete ? '已列出排名最前的方案。' : ''}</p>
+    <p class="help">時間已確認者優先，再按分數排序，同分才看學分。排課不會送出選課申請。</p>
+    {#if chosen.length === 1}
+      <div class="single">
+        <p><strong>方案 {index + 1} 只排了 1 班（{plan.credits} 學分）。</strong>已達最低 {request.minCredits} 學分。上課天數少，扣分也少，高分不代表學分最多。</p>
+        {#if higherTarget}
+          {@const target = higherTarget}
+          <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
+        {:else}
+          <a href="#min-credits">調整學分範圍 ↑</a>
+          <a href="#sections">調整納入班次 ↑</a>
+        {/if}
+      </div>
+    {/if}
     <div class="options" role="group" aria-label="切換方案">
       {#each result.plans as option, i}
         <button type="button" aria-label={`方案 ${i + 1}`} aria-describedby={`summary-${i}`} aria-pressed={i === index} onclick={() => index = i}>
           方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}
-          <span id={`summary-${i}`}>{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}</span>
+          <span id={`summary-${i}`}>{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}
+            <span class="when">{preview(option.offeringIds)}</span>
+          </span>
         </button>
       {/each}
     </div>
@@ -147,11 +182,15 @@
 <style>
   #plan-results { margin-block-start: var(--space-6); }
   .summary { color: var(--ink-2); font-weight: 600; }
+  .single { margin-block-start: var(--space-2); padding: var(--space-3); border-radius: var(--radius-control); background: var(--brand-wash); }
+  .single button { margin-block-start: var(--space-2); }
+  .single a { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-inline-end: var(--space-3); font-weight: 650; }
   .roster a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .roster strong { color: var(--brand-ink); font-size: var(--t-sm); }
   .roster li { border-block-start: 1px solid var(--line); }
   .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); margin-block: var(--space-4); gap: var(--space-2); }
   .options button { text-align: start; padding: var(--space-2) var(--space-3); font-size: var(--t-md); }
+  .options .when { display: block; overflow-wrap: anywhere; text-wrap: pretty; }
   .options .selected { margin-inline-start: var(--space-2); }
   .options span[id] { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .score p { margin-block-start: var(--space-1); }

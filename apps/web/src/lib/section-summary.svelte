@@ -11,7 +11,7 @@
    * One section (班次) summarised the same way on every list — search, shortlist, instructor page and the
    * outage copy — and on every viewport: title, then 學校・學期・班次, then the four decision facts in a fixed
    * order (教師 · 時間地點 · 學分／必選修 · 修課／名額). Wide containers lay the facts out in one row; narrow
-   * ones stack them as label/value pairs. Only the layout changes, never the order or the wording.
+   * ones stack them as label/value pairs, with 學分 beside 教師. Only the layout changes, never the wording.
    */
   type SummaryOffering = Pick<Offering, 'id' | 'title' | 'school' | 'schoolName' | 'term' | 'classCode' | 'courseCode' | 'instructors'
     | 'credits' | 'requirement' | 'requirementText' | 'schedule' | 'scheduleText' | 'isDemo'> & Partial<Pick<Offering, 'department' | 'active' | 'enrolled' | 'capacity'>>;
@@ -32,7 +32,7 @@
     scaleMax?: number;
     /** Visible fact labels; `false` keeps them for screen readers only (a list with a column header row). */
     labels?: boolean;
-    /** Schedule lines shown before 「（共 N 時段）」. */
+    /** Schedule lines shown in full; the other meetings follow in short form (day, periods, room if it differs). */
     scheduleLimit?: number;
     /** The title already names the 班次 (e.g. grouped lists). */
     hideClass?: boolean;
@@ -62,6 +62,16 @@
 
   let lines = $derived(givenLines ?? readableScheduleLines(offering));
   let shown = $derived(lines.slice(0, scheduleLimit));
+  /** Every further meeting still says its day and periods: a clash can sit in any of them. */
+  let rest = $derived(lines.slice(shown.length).map((line, index) => {
+    const [time, ...room] = parts(line);
+    const place = room.join(' · ');
+    const before = parts(lines[shown.length + index - 1] ?? '').slice(1).join(' · ');
+    return place ? [time, place === before ? '同地點' : place] : [time];
+  }));
+  /** Up to three short lines; a longer timetable folds the remainder behind a disclosure. */
+  let brief = $derived(rest.length > 3 ? rest.slice(0, 2) : rest);
+  let folded = $derived(rest.slice(brief.length));
   let seatData = $derived(seats === false ? null : seats ?? { enrolled: offering.enrolled, capacity: offering.capacity });
   let kind = $derived(requirement(offering));
   /** On a teacher's own page their name is the page subject: co-teachers move to the meta line instead. */
@@ -69,6 +79,8 @@
   /** 「週三 第 3、4 節 · 綜合教學大樓 R312」 → parts that wrap as units, so a room never splits from its number. */
   const parts = (line: string) => line.split(' · ');
 </script>
+
+{#snippet meeting(pieces: string[])}{#each pieces as part, at (at)}{#if at > 0}{' · '}{/if}<span class="part">{part}</span>{/each}{/snippet}
 
 <div class="section-summary" class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
   {#if lead}<div class="lead">{@render lead()}</div>{/if}
@@ -95,10 +107,11 @@
       {#each offering.instructors as name, index (name)}{#if index > 0}、{/if}{#if linkTeachers && name !== selfName}<a class="name" href={instructorHref(offering.school, name)}>{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</a>{:else}<span class="name">{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</span>{/if}{:else}<span class="missing">未公布</span>{/each}
     </dd></div>{/if}
     <div class="fact when"><dt>時間地點</dt><dd>
-      {#each shown as line, index (index)}<span class="line">{#each parts(line) as part, at (at)}{#if at > 0}{' · '}{/if}<span class="part">{part}</span>{/each}</span>{:else}<span class="missing">未公布</span>{/each}
-      {#if lines.length > shown.length}<span class="more">（共 {lines.length} 時段）</span>{/if}
+      {#each shown as line, index (index)}<span class="line">{@render meeting(parts(line))}</span>{:else}<span class="missing">未公布</span>{/each}
+      {#each brief as pieces, index (index)}<span class="line">{@render meeting(pieces)}{#if index === brief.length - 1}<span class="more">（共 {lines.length} 時段）</span>{/if}</span>{/each}
+      {#if folded.length}<details class="folded"><summary>其餘 {folded.length} 時段</summary>{#each folded as pieces, index (index)}<span class="line">{@render meeting(pieces)}</span>{/each}</details>{/if}
     </dd></div>
-    {#if showCredits}<div class="fact credits"><dt>學分</dt><dd>
+    {#if showCredits}<div class="fact credits" class:implied={offering.credits != null}><dt>學分</dt><dd>
       {#if offering.credits != null}<span class="ui-tabular">{credits(offering.credits)}</span>{:else}<span class="missing">未公布</span>{/if}{#if kind}<span class="sep" aria-hidden="true">・</span><span>{kind}</span>{/if}
     </dd></div>{/if}
     {#if seatData}
@@ -138,11 +151,26 @@
   .line { display: block; }
   .part { display: inline-block; max-inline-size: 100%; }
   .more, .missing, .sep { color: var(--muted); }
-  .more { font-size: var(--t-sm); }
+  .more { display: inline-block; font-size: var(--t-sm); }
+  .folded summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
+  .folded summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .extra { grid-column: 1 / -1; }
   .with-lead .extra { grid-column: 2 / -1; }
+  /* Narrow: 學分 shares the teacher's line. 「3 學分」 already names itself, so its label is spoken only;
+     a missing value keeps the visible label. */
+  @container (max-width: 45.99rem) {
+    .facts { grid-template-columns: minmax(0, 1fr) fit-content(60%); column-gap: var(--space-3); }
+    .fact { grid-column: 1 / -1; }
+    .teachers { grid-area: 1 / 1; }
+    .teachers ~ .credits { grid-area: 1 / 2; grid-template-columns: auto auto; }
+    .teachers ~ .credits.implied { display: block; }
+    .teachers ~ .credits.implied dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
   /* Large text: each label sits above its value, so values keep the full width. */
-  :global(html[data-large-text]) .fact { grid-template-columns: 1fr; gap: 0; }
+  :global(html[data-large-text]) .facts > .fact { grid-column: 1 / -1; grid-row: auto; grid-template-columns: 1fr; gap: 0; }
+  @container (max-width: 15em) {
+    .facts > .fact, .facts > .teachers ~ .credits { grid-column: 1 / -1; grid-row: auto; grid-template-columns: 1fr; gap: 0; }
+  }
   /* Wide: the four facts in one aligned row. */
   @container (min-width: 46rem) {
     .facts { grid-template-columns: var(--summary-cols, minmax(7rem, 1.1fr) minmax(11rem, 1.8fr) minmax(6.5rem, 0.8fr) minmax(8.5rem, 1fr)); gap: var(--space-1) var(--space-4); }

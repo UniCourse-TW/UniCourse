@@ -341,17 +341,23 @@
               <td class="sections">
                 <!-- One link per term: its sections are listed on the search page, so rows stay one action wide. -->
                 {#if row.offeringCount > 1}
-                  <a class="more" href={termSearch(row.term)} aria-label={`看 ${row.term} 的 ${row.offeringCount} 個班次`}>{displayValue(row.offeringCount)} 個班次 →</a>
+                  <a class="more" href={termSearch(row.term)} aria-label={`${displayValue(row.offeringCount)} 個班次 → ${courseCode}，${row.term} 學期`}>{displayValue(row.offeringCount)} 個班次 →</a>
                 {:else if row.offerings[0] && row.offerings[0].id !== currentId}
-                  <a class="more" href={`/courses/${row.offerings[0].id}`} aria-label={`看 ${row.term} 的這一班${row.offerings[0].active ? '' : '（已下架）'}`}>看這班 →</a>
+                  <a class="more" href={`/courses/${row.offerings[0].id}`} aria-label={`看這班 → ${courseCode}，${row.term} 學期${row.offerings[0].active ? '' : '（已下架）'}`}>看這班 →</a>
                 {/if}
                 {#if row.withdrawn}<span class="withdrawn">已下架</span>{/if}
               </td>
               <td class="names">
                 {@render ratioBadge(row, ratio, true)}
-                <!-- Desktop links each teacher (last column, so the numbers sit next to the term); on phones the row
-                     itself links to the term's sections, so the names are plain text there (no 17 px tall targets). -->
-                <span class="name-links">{#each row.instructors as name, i (name)}<span class="name">{#if i > 0}、{/if}<a href={instructorHref(school, name)}>{name}</a></span>{:else}<span class="muted">未公布</span>{/each}</span><span class="name-text">{row.instructors.join('、') || '教師未公布'}</span>{#if row.instructorCount > row.instructors.length}<span class="count">，<a class="others" href={termSearch(row.term)} title={`${row.term} 全部 ${row.instructorCount} 位教師`}>另 {displayValue(row.instructorCount - row.instructors.length)} 位<span aria-hidden="true">&nbsp;→</span></a><span class="others-text">另 {displayValue(row.instructorCount - row.instructors.length)} 位</span></span>{/if}
+                <!-- Teacher links stay above the full-row section link on phones. -->
+                <span class="name-links">
+                  {#each row.instructors as name, i (name)}
+                    {#if i > 0}<span class="separator">、</span>{/if}<a href={instructorHref(school, name)}>{name}</a>
+                  {:else}<span class="muted">未公布</span>{/each}
+                  {#if row.instructorCount > row.instructors.length}
+                    <span class="separator">，</span><a class="others" href={termSearch(row.term)} title={`${row.term} 全部 ${row.instructorCount} 位教師`}>另 {displayValue(row.instructorCount - row.instructors.length)} 位<span aria-hidden="true">&nbsp;→</span></a>
+                  {/if}
+                </span>
               </td>
             </tr>
           {/each}
@@ -373,7 +379,7 @@
 
   .chart { margin: 0; padding: var(--space-3) var(--space-4) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); }
   figcaption { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: baseline; justify-content: space-between; margin-block-end: var(--space-3); font-size: 0.8125rem; color: var(--ink-2); }
-  .phone-n, .name-text, .others-text, .gap-row.phone { display: none; }
+  .phone-n, .gap-row.phone { display: none; }
   .readout { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: baseline; min-block-size: 1.5rem; color: var(--ink-2); }
   .readout strong { color: var(--ink); font-size: var(--t-base); }
   .readout b { color: var(--ink); font-size: var(--t-base); font-weight: 600; }
@@ -473,8 +479,7 @@
   tbody tr.current > th { box-shadow: inset 3px 0 0 var(--brand); }
   .num { text-align: end; }
   .names { min-inline-size: 6rem; overflow-wrap: anywhere; }
-  .names .count { margin-inline-start: 0.15em; color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; }
-  .names .others { color: var(--ink-2); font-weight: 600; }
+  .names .others { color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; font-weight: 600; }
   .names .others:hover { color: var(--brand-ink); }
   /* The term column takes its content width; the teachers (last) take the rest, so 修課／名額 sits by the term. */
   td.names, thead th:last-child { inline-size: 100%; }
@@ -546,18 +551,20 @@
     .phone-n { display: inline; }
     .collapsible:not(:has(.expand:checked)) tr.phone-extra { display: none; }
     .collapsible:has(.expand:checked) .gap-row.phone { display: none; }
-    /* The row is the link to the term's sections; teacher names stay links (as on desktops), above the
-       row link, with a taller invisible target. */
-    .names :is(.name-links a, .others) { position: relative; z-index: 1; padding-block: 0.625rem; }
+    .frame { container-type: inline-size; }
+    .name-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+    .separator { display: none; }
+    .name-links a {
+      position: relative; z-index: 1; display: inline-flex; align-items: center;
+      min-block-size: max(44px, 1.8em); min-inline-size: 44px;
+    }
     tbody tr { position: relative; }
     .sections .more::after { content: ''; position: absolute; inset: 0; }
     tbody tr:has(.more:hover) { background: var(--hover-row); }
     tbody tr:has(.more:focus-visible) { outline: var(--focus-ring); outline-offset: -2px; }
     .sections .more:focus-visible { outline: none; }
     .table-key { padding-inline: var(--space-3); }
-    /* Phones keep 本頁 and「全部 N 班」; single section links live behind「全部 N 班」. */
-    /* Each term becomes a two-line row (term + numbers, then teachers + sections), so nothing is
-       clipped at 390 px and no horizontal scroll is needed. */
+    /* Keep each term’s figures together, with teachers and section links below. */
     table, tbody { display: block; }
     thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--line); }
@@ -588,7 +595,16 @@
     .track { max-inline-size: 5.5rem; }
     .value { min-inline-size: 0; }
     .sections { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; white-space: normal; }
-    .sections .more { flex: none; white-space: nowrap; margin-inline-start: auto; padding-inline: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); min-block-size: 2.25rem; display: inline-flex; align-items: center; }
-    .sections a { min-block-size: var(--target-min); }
+    .sections .more { flex: none; white-space: nowrap; margin-inline-start: auto; padding-inline: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); min-block-size: var(--target-min); display: inline-flex; align-items: center; }
+    @container (width < 21rem) {
+      tbody tr { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); }
+      tbody th { white-space: normal; }
+      td.value { grid-column: 2; }
+      td.ratio { grid-row: 2; grid-column: 1 / -1; }
+      .ratio .track { max-inline-size: none; }
+      .names { grid-row: 3; grid-column: 1; }
+      .sections { grid-row: 3; grid-column: 2; }
+      tr:not(:has(.sections > *)) .names { grid-column: 1 / -1; }
+    }
   }
 </style>

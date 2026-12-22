@@ -58,8 +58,6 @@
     // Close the non-modal SSR fallback before calling showModal().
     dialog.close();
     hydrated = true;
-    if (courseCode) check();
-    return () => { clearTimeout(timer); lookup?.abort(); };
   });
 
   async function focusTitle() {
@@ -78,22 +76,25 @@
     open = details?.open ?? false;
   }
 
-  let lookup: AbortController | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function scheduleCheck() {
-    lookup?.abort();
-    clearTimeout(timer);
+  // Navigation from 寫心得 can change the prefill without remounting the drawer.
+  // A prior response must never validate a different school or course.
+  $effect(() => {
+    const slug = school;
+    const code = courseCode.trim();
     course = { status: 'idle' };
-    if (school && courseCode.trim()) timer = setTimeout(check, 350);
-  }
+    if (!slug || !code) return;
+    const lookup = new AbortController();
+    const timer = setTimeout(() => check(slug, code, lookup.signal), 350);
+    return () => {
+      clearTimeout(timer);
+      lookup.abort();
+    };
+  });
 
-  async function check() {
+  async function check(slug: string, code: string, signal: AbortSignal) {
     const body = new FormData();
-    body.set('school', school);
-    body.set('courseCode', courseCode.trim());
-    if (!school || !courseCode.trim()) return;
-    lookup = new AbortController();
-    const { signal } = lookup;
+    body.set('school', slug);
+    body.set('courseCode', code);
     course = { status: 'checking' };
     try {
       const response = await fetch('/forum?/checkCourse', { signal, method: 'POST', body, headers: { 'x-sveltejs-action': 'true' } });
@@ -150,15 +151,13 @@
         submitting = true;
         disconnected = false;
         return async ({ result, update }) => {
-          if (result.type === 'error') {
-            submitting = false;
-            disconnected = true;
+          if (result.type === 'error') disconnected = true;
+          else await update({ reset: false });
+          submitting = false;
+          if (result.type === 'failure' || result.type === 'error') {
             await tick();
             dialog.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' });
-            return;
           }
-          await update({ reset: false });
-          submitting = false;
         };
       }}
     >
@@ -166,7 +165,7 @@
         <legend class="cm-label">類型</legend>
         <div class="segmented">
           <label><input type="radio" name="type" value="question" checked={draft.type !== 'article' && draft.type !== 'announcement'} /> 提問</label>
-          <label><input type="radio" name="type" value="article" checked={draft.type === 'article'} /> 文章</label>
+          <label><input type="radio" name="type" value="article" checked={draft.type === 'article'} /> 心得</label>
           {#if isAdmin}
             <label><input type="radio" name="type" value="announcement" checked={draft.type === 'announcement'} /> 公告</label>
           {/if}
@@ -192,7 +191,7 @@
       <div class="pair">
         <div class="cm-field">
           <div class="cm-label"><label for="{id}-s">相關學校</label><span class="cm-hint">選填</span></div>
-          <select id="{id}-s" class="cm-input" name="school" onchange={(event) => { school = event.currentTarget.value; scheduleCheck(); }}>
+          <select id="{id}-s" class="cm-input" name="school" bind:value={school}>
             <option value="" selected={!draft.school}>不指定</option>
             {#each schools as option (option.slug)}
               <option value={option.slug} selected={option.slug === draft.school}>{option.name}</option>
@@ -201,9 +200,8 @@
         </div>
         <div class="cm-field">
           <div class="cm-label"><label for="{id}-k">相關課號</label><span class="cm-hint">選填，需先選學校</span></div>
-          <input id="{id}-k" class="cm-input mono-input" name="courseCode" maxlength="100" defaultValue={draft.courseCode}
-            autocapitalize="characters" spellcheck="false" aria-describedby="{id}-kc"
-            oninput={(event) => { courseCode = event.currentTarget.value; scheduleCheck(); }} />
+          <input id="{id}-k" class="cm-input mono-input" name="courseCode" maxlength="100" bind:value={courseCode}
+            autocapitalize="characters" spellcheck="false" aria-describedby="{id}-kc" />
           <p id="{id}-kc" class="course-check" data-status={course.status} aria-live="polite">
             {#if course.status === 'checking'}查詢課號中…
             {:else if course.status === 'found'}<span aria-hidden="true">✓</span> {course.title}
@@ -293,6 +291,7 @@
   legend { padding: 0; margin-block-end: var(--space-1); }
   .segmented {
     display: inline-flex;
+    flex-wrap: wrap;
     padding: 3px;
     border: 1px solid var(--line);
     border-radius: calc(var(--radius-control) + 3px);
@@ -334,6 +333,8 @@
     outline: none !important;
   }
   .tag-chip {
+    overflow-wrap: anywhere;
+    max-inline-size: 100%;
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -344,6 +345,7 @@
     font-weight: 600;
   }
   .tag-chip button {
+    flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;

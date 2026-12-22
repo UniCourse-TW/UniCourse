@@ -3,7 +3,7 @@
   import { importedAt, isHttpUrl, shortImportedAt } from '$lib/format';
   import { departmentHref, schoolHref } from '$lib/overview-paths';
   import SchoolsOfferingTable from '$lib/schools-offering-table.svelte';
-  import SchoolsDepartmentHistory from '$lib/schools-department-history.svelte';
+  import SchoolsTermHistory from '$lib/schools-term-history.svelte';
   import SchoolsSectionLinks from '$lib/schools-section-links.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -197,7 +197,7 @@
     {#if data.trends === null}
       <ErrorState title="暫時無法取得歷年開課統計" retryHref={page.url.pathname + page.url.search} />
     {:else}
-      <SchoolsDepartmentHistory rows={historical} term={data.term} {termHref} />
+      <SchoolsTermHistory rows={historical} term={data.term} {termHref} />
     {/if}
   </section>
 
@@ -214,7 +214,6 @@
   .department-heading { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .department-heading .browse-dek { grid-column: 1 / -1; }
   .department-website { grid-column: 2; grid-row: 1; white-space: nowrap; }
-  .browse-head h1 { font-size: clamp(1.5rem, 4vw, 2rem); }
   .department-page :global(:is(#department-top, #offerings, #department-history)) { scroll-margin-block-start: 4.5rem; }
   .history { margin-block-start: var(--space-4); padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
   .results-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); }
@@ -229,7 +228,7 @@
   .timetable-controls { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
   .timetable-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .timetable-options button { display: inline-grid; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); text-align: center; }
-  .term-links { display: flex; align-items: center; gap: .25rem; }
+  .term-links { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
   .term-links a { flex: none; display: inline-grid; place-items: center; min-height: var(--target-min); min-width: var(--target-min); border-radius: var(--radius-control); padding: 0 .625rem; background: var(--chip); color: var(--ink-2); font-size: var(--t-sm); text-decoration: none; font-variant-numeric: tabular-nums; }
   .term-links a[aria-current] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 750; box-shadow: inset 0 -2px var(--brand); }
   .control-label { flex: none; margin-inline-end: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
@@ -277,6 +276,9 @@
     .results-summary { align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
     .results-summary .import-note { flex-basis: 100%; padding-inline-start: 0; border-inline-start: 0; }
     .term-links a { padding-inline: .5rem; }
+    .semester-picker { position: relative; }
+    .semester-picker details { position: static; }
+    .semester-years { max-inline-size: 100%; }
     .semester-links .wide-term { display: none; }
   }
   @media (max-width: 22rem) {

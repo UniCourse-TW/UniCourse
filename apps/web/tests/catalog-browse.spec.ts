@@ -82,13 +82,38 @@ test('a school page searches its own courses and a department list saves section
   await page.goto(`${department}?term=115-1`, { waitUntil: 'networkidle' });
   const row = page.getByRole('list', { name: '115-1 學期開課班次' }).getByRole('listitem');
   await row.getByRole('button', { name: /^加入候選：線性代數/ }).click();
-  await expect(row.getByRole('button', { name: /^已加入候選/ })).toBeVisible();
+  await expect(row.getByRole('button', { name: /^已加入 移出候選/ })).toBeVisible();
   await expect(page).toHaveURL(/\/departments\//);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
   await page.goto(`${department}?term=115-1&q=微積分`);
   await page.getByRole('link', { name: '在所有學期找「微積分」' }).click();
   await expect(page.getByRole('list', { name: '所有學期開課班次' }).getByRole('listitem')).toHaveCount(1);
+});
+
+test('large text keeps saved department actions below the timetable and course statistics in one column', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${department}?term=115-1&q=線性代數`, { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+  const card = page.getByRole('list', { name: '115-1 學期開課班次' }).getByRole('listitem').first();
+  await card.getByRole('button', { name: /^加入候選：線性代數/ }).click();
+  const saved = card.getByRole('button', { name: /^已加入 移出候選：線性代數/ });
+  await expect(saved).toBeVisible();
+  const meeting = await card.locator('.meeting').boundingBox();
+  const button = await saved.boundingBox();
+  expect(button!.y).toBeGreaterThanOrEqual(meeting!.y + meeting!.height);
+  expect(button!.x + button!.width).toBeLessThanOrEqual(390);
+  await card.getByRole('link', { name: '線性代數', exact: true }).click();
+  await expect(page).toHaveURL(/\/courses\/\d+$/);
+  await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+  const tiles = page.getByRole('group', { name: '課程重點' }).locator('.tile');
+  await expect(tiles.first()).toBeVisible();
+  const boxes = await tiles.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect()));
+  expect(boxes.length).toBeGreaterThanOrEqual(3);
+  for (const [index, box] of boxes.entries()) {
+    expect(box.x).toBe(boxes[0].x);
+    if (index) expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1].bottom);
+  }
 });
 
 test('search controls can be applied, and are described correctly, without JavaScript', async ({ browser }) => {
