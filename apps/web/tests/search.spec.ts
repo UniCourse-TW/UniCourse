@@ -195,7 +195,7 @@ test('keeps global filters on pagination redirects and offers applicable empty-s
   await expect(results.getByRole('button', { name: '搜尋', exact: true })).toBeVisible();
   await expect(results.getByRole('link', { name: /zzzz/ })).toHaveCount(0);
   await expect(results.getByRole('link', { name: '資料結構', exact: true })).toBeVisible();
-  await results.getByText('更多篩選', { exact: true }).click();
+  await results.locator('.advanced summary').filter({ hasText: '更多篩選' }).click();
   await expect(results.getByLabel('開課單位', { exact: true })).toBeVisible();
   await expect(results.getByLabel('排序', { exact: true })).toBeVisible();
   await expect(results.getByRole('link', { name: '看所有學校' })).toBeVisible();
@@ -350,4 +350,39 @@ test('an empty search without a keyword counts the sections found by clearing ev
   await page.goto('/?q=zzzz&term=115-1');
   await expect(results.getByRole('link', { name: '查全部學期 0 班' })).toBeVisible();
   await expect(results.getByRole('link', { name: /清除篩選/ })).toHaveCount(0);
+});
+
+test('meeting, credits and availability use the full result set, including on a no-JS submission', async ({ browser }) => {
+  for (const javaScriptEnabled of [true, false]) {
+    const page = await browser.newPage({ javaScriptEnabled, viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto('/?school=nthu&term=all', { waitUntil: 'networkidle' });
+      const form = page.getByRole('search');
+      await form.locator('.advanced summary').click();
+      await form.getByLabel('星期').selectOption('2');
+      await form.getByLabel('節次代號').fill('4');
+      await form.getByLabel('學分', { exact: true }).fill('3');
+      await form.getByLabel('匯入時尚有名額').check();
+      await form.getByRole('button', { name: '套用進階條件' }).click();
+      await expect(page.getByText('共 1 班次', { exact: true })).toBeVisible();
+      await expect(page.getByRole('article')).toContainText('線性代數');
+      await expect(page.getByRole('link', { name: '移除篩選：週二' })).toBeVisible();
+      await page.goto('/?q=線性代數&term=all&school=nthu&day=4&period=4&openSeats=true');
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('查無');
+      const clear = page.getByRole('link', { name: '不限時段、學分與名額 2 班' });
+      await clear.click();
+      await expect(page.getByText('共 2 班次', { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/school=nthu&term=all$/);
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test('invalid optional filters have their own recovery action', async ({ page }) => {
+  await page.goto('/?q=線性&day=8');
+  await expect(page.getByRole('heading', { name: '請檢查進階條件' })).toBeVisible();
+  await page.getByRole('link', { name: '清除時段、學分與名額條件' }).click();
+  await expect(page.getByRole('searchbox')).toHaveValue('線性');
+  await expect(page.getByRole('article').first()).toBeVisible();
 });

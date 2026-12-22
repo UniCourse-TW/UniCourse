@@ -193,4 +193,7 @@
   }
   .action:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @container page (max-width: 18rem) {
+    section { grid-template-columns: minmax(0, 1fr); }
+  }
 </style>

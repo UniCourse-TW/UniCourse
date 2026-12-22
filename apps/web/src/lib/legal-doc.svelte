@@ -346,4 +346,7 @@
     .prose :global(section + section .h2-row) { margin-block-start: var(--space-5); }
   }
   :global(html[data-large-text]) .doc-toc { position: static; }
+  @container page (max-width: 18rem) {
+    .gist a.external, .prose :global(code) { white-space: normal; }
+  }
 </style>

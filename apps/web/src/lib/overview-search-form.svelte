@@ -30,7 +30,7 @@
   import type { Snippet } from 'svelte';
   import { navigating } from '$app/state';
   import type { School } from '@unicourse/api-client';
-  import { searchSorts, type OverviewSearchFilters } from './overview-paths';
+  import { courseDays, searchSorts, type OverviewSearchFilters } from './overview-paths';
   import FilterSelect from './ui/FilterSelect.svelte';
 
   let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId, applied }: {
@@ -61,7 +61,8 @@
     ...schools.map(({ slug, name }) => ({ value: slug, label: name }))
   ]);
   let termOptions = $derived([{ value: 'all', label: '全部學期' }, ...terms.map((term) => ({ value: term, label: term }))]);
-  let advancedCount = $derived(Number(Boolean(filters?.department && (empty || !selectedSchool))) + Number(Boolean(!externalSort && filters && filters.sort !== 'relevance')));
+  let advancedCount = $derived([filters?.day, filters?.period, filters?.credits, filters?.openSeats].filter((value) => value != null).length
+    + Number(Boolean(filters?.department && (empty || !selectedSchool))) + Number(Boolean(!externalSort && filters && filters.sort !== 'relevance')));
   // Same rule as the results' busy state (overview-search.svelte), so the button and the list agree.
   let loading = $derived(navigating.to?.url.pathname === '/' && navigating.from?.url.search !== navigating.to.url.search
     && (navigating.to.url.searchParams.has('q') || navigating.to.url.searchParams.has('term')));
@@ -136,13 +137,27 @@
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
-      {@const more = empty || !externalSort || !selectedSchool}
-      {#if more || applied}<div class="form-foot">
-      {#if more}
+      <div class="form-foot">
         <details class="advanced">
-          <summary>{selectedSchool && !empty ? '排序選項' : '更多篩選'}{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{/if}</summary>
+          <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
             {#if empty || !selectedSchool}{@render departmentField(filters.department)}{/if}
+            {#key [filters.day, filters.period, filters.credits, filters.openSeats].join('|')}
+              <label>星期
+                <select name="day" value={filters.day ?? ''}>
+                  <option value="">不限</option>
+                  {#each courseDays as day, i}<option value={i + 1}>{day}</option>{/each}
+                </select>
+              </label>
+              <label>節次代號
+                <input name="period" defaultValue={filters.period ?? ''} placeholder="例如 3、A" maxlength="32" />
+              </label>
+              <label>學分
+                <input type="number" name="credits" inputmode="decimal" min="0" step="any" defaultValue={filters.credits} placeholder="不限" />
+              </label>
+              <label class="available"><input type="checkbox" name="openSeats" value="true" checked={!!filters.openSeats} />匯入時尚有名額</label>
+            {/key}
+            <p class="guidance">時段只要有一堂符合就會列出，節次依各校定義。名額非即時。套用以上條件時，會略過該欄未公布的班次。</p>
             {#if !externalSort}<label>
               <span id={sortLabelId}>排序</span>
               <select name="sort" aria-labelledby={sortLabelId} onchange={changeFilter}>
@@ -151,12 +166,11 @@
                 {/each}
               </select>
             </label>{/if}
-            {#if !empty}<button type="submit" class="advanced-apply">套用進階條件</button>{/if}
+            <button type="submit" class="advanced-apply">套用進階條件</button>
           </div>
         </details>
-      {/if}
-      {@render applied?.()}
-      </div>{/if}
+        {@render applied?.()}
+      </div>
     {/if}
   </form>
 
@@ -192,8 +206,13 @@
   summary:hover { background: var(--brand-wash); }
   summary span { color: var(--muted); font-weight: 500; }
   .advanced-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem); gap: var(--space-2); max-width: 35rem; padding-block-end: var(--space-2); }
-  .advanced-fields > .department-field, .advanced-apply { grid-column: 1 / -1; }
-  .advanced-apply { width: fit-content; border: 1px solid var(--control-line); background: var(--panel-raised); color: var(--brand-ink); }
+  .advanced-fields input { min-inline-size: 0; }
+  .advanced-fields .available { display: flex; align-self: end; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; }
+  .available input { accent-color: var(--brand); width: 1.2rem; height: 1.2rem; min-height: 0; flex: none; }
+  .guidance { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
+  .advanced-fields > .department-field, .guidance, .advanced-apply { grid-column: 1 / -1; }
+  .advanced-apply { width: fit-content; padding-inline: var(--space-4); }
+  @container (max-width: 34rem) { .examples { display: none; } }
   /* Below the wide layout: keyword + 搜尋 on the first row, school and term on the second. */
   @media (max-width: 53.99rem) {
     form:not(.compact) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }

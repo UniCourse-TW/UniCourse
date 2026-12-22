@@ -1,10 +1,36 @@
+use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool};
 
 use crate::{Filters, OFFERINGS, Offering, SearchPage, SearchSort, like_literal};
 
 const FILTERS: &str = "WHERE offering.active AND ($1::text IS NULL OR offering.school = $1)
     AND ($2::text IS NULL OR offering.term = $2)
-    AND ($3::text IS NULL OR offering.department = $3)";
+    AND ($3::text IS NULL OR offering.department = $3)
+    AND ($6::jsonb IS NULL OR offering.schedule @> $6)
+    AND ($7::float8 IS NULL OR offering.credits::float8 = $7)
+    AND (NOT $8::boolean OR offering.capacity > offering.enrolled)";
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SearchOptions<'a> {
+    pub sort: SearchSort,
+    pub offset: i64,
+    pub day: Option<u8>,
+    pub period: Option<&'a str>,
+    pub credits: Option<f64>,
+    pub open_seats: bool,
+}
+
+impl SearchOptions<'_> {
+    /// A single object in the containment predicate keeps both constraints on the same meeting.
+    fn schedule_filter(&self) -> Option<Value> {
+        match (self.day, self.period) {
+            (Some(day), Some(period)) => Some(json!([{"day": day, "periods": [period]}])),
+            (Some(day), None) => Some(json!([{"day": day}])),
+            (None, Some(period)) => Some(json!([{"periods": [period]}])),
+            (None, None) => None,
+        }
+    }
+}
 
 const MATCHES: &str = "AND (lower(offering.title) LIKE '%' || lower($4) || '%'
     OR lower(offering.title_en) LIKE '%' || lower($4) || '%'
@@ -57,8 +83,7 @@ pub async fn search(
         &mut connection,
         query,
         filters,
-        SearchSort::Relevance,
-        0,
+        &SearchOptions::default(),
         false,
     )
     .await?
@@ -78,8 +103,7 @@ async fn search_rows(
     connection: &mut PgConnection,
     query: &str,
     filters: &Filters<'_>,
-    sort: SearchSort,
-    offset: i64,
+    options: &SearchOptions<'_>,
     with_total: bool,
 ) -> Result<Vec<SearchHit>, sqlx::Error> {
     let (prefilter, matches) = match_predicates(query);
@@ -93,7 +117,7 @@ async fn search_rows(
     } else {
         (PRIORITY, SIMILARITY)
     };
-    let sort_prefix = match sort {
+    let sort_prefix = match options.sort {
         SearchSort::Relevance => "",
         SearchSort::Enrolled => "enrolled DESC NULLS LAST,",
         SearchSort::Title => "title,",
@@ -106,7 +130,7 @@ async fn search_rows(
              {FILTERS} {prefilter} {matches}
              ORDER BY {sort_prefix} priority, similarity DESC, term DESC, enrolled DESC NULLS LAST,
                  title, school, id
-             LIMIT 50 OFFSET $6
+             LIMIT 50 OFFSET $9
          ), ordered_page AS (
              SELECT id, total, row_number() OVER (ORDER BY {sort_prefix} priority, similarity DESC,
                  term DESC, enrolled DESC NULLS LAST, title, school, id) AS position FROM page
@@ -122,7 +146,10 @@ async fn search_rows(
         .bind(filters.department)
         .bind(like_literal(query))
         .bind(query)
-        .bind(offset)
+        .bind(options.schedule_filter())
+        .bind(options.credits)
+        .bind(options.open_seats)
+        .bind(options.offset)
         .fetch_all(connection)
         .await
 }
@@ -132,21 +159,13 @@ pub async fn search_page(
     pool: &PgPool,
     query: &str,
     filters: &Filters<'_>,
-    sort: SearchSort,
-    offset: i64,
+    options: &SearchOptions<'_>,
 ) -> Result<SearchPage, sqlx::Error> {
+    let offset = options.offset;
     let mut transaction = pool
         .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         .await?;
-    let hits = search_rows(
-        &mut transaction,
-        query,
-        filters,
-        sort,
-        offset,
-        !query.is_empty(),
-    )
-    .await?;
+    let hits = search_rows(&mut transaction, query, filters, options, !query.is_empty()).await?;
     let total = match hits.first().and_then(|hit| hit.total) {
         Some(total) => total,
         None if offset == 0 && hits.is_empty() => 0,
@@ -161,6 +180,9 @@ pub async fn search_page(
             .bind(filters.department)
             .bind(like_literal(query))
             .bind(query)
+            .bind(options.schedule_filter())
+            .bind(options.credits)
+            .bind(options.open_seats)
             .fetch_one(&mut *transaction)
             .await?
         }

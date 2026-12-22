@@ -3,13 +3,13 @@
   import { navigating, page } from '$app/state';
   import type { Offering, School } from '@unicourse/api-client';
   import type { PageData } from '../routes/$types';
-  import { overviewSearchHref, searchSorts } from './overview-paths';
+  import { offeringLabel, schoolShort } from './shortlist-format';
+  import { courseDays, overviewSearchHref, searchSorts } from './overview-paths';
   import OverviewSearchForm, { applyMenu, refocusMenu } from './overview-search-form.svelte';
   import { lastSearch, rememberSearch, takeRestore } from './search-return';
   import { recall, remember, type CachedList } from './offline-cache';
   import OfflineList from './offline-list.svelte';
   import SectionSummary from './section-summary.svelte';
-  import { offeringLabel } from './shortlist-format';
   import ShortlistToggle from './shortlist-toggle.svelte';
   import { reportedCapacity } from './schools-offerings';
   import ErrorState from './ui/ErrorState.svelte';
@@ -26,10 +26,18 @@
   let schoolName = $derived(schools.find((school) => school.slug === filters.school)?.name ?? filters.school);
   let href = $derived(overviewSearchHref(filters));
   let url = $derived(new URL(href, page.url));
-  let relaxed = $derived(overviewSearchHref({ ...filters, school: '', department: '', term: 'all' }));
+  let basic = $derived({ query: filters.query, sort: filters.sort, group: filters.group });
+  let relaxed = $derived(overviewSearchHref({ ...basic, term: 'all' }));
+  let withoutExtra = $derived(overviewSearchHref({ ...basic, school: filters.school, term: filters.term, department: filters.department }));
+  let extraLabels = $derived([
+    { name: 'day', label: filters.day == null ? '' : courseDays[filters.day - 1] ?? '星期無效' },
+    { name: 'period', label: filters.period ? `第 ${filters.period} 節` : '' },
+    { name: 'credits', label: filters.credits == null ? '' : `${filters.credits} 學分` },
+    { name: 'openSeats', label: filters.openSeats ? '匯入時尚有名額' : '' }
+  ].filter(({ label }) => label));
   let allTerms = $derived(overviewSearchHref({ ...filters, term: 'all' }));
   let allSchools = $derived(overviewSearchHref({ ...filters, school: '', department: '' }));
-  let hasFilters = $derived(Boolean(filters.school || filters.department || filters.term !== 'all'));
+  let hasFilters = $derived(Boolean(extraLabels.length || filters.school || filters.department || filters.term !== 'all'));
   /** The term came from the 「newest term」 default, not from the student: said as a default, not as their filter. */
   let termDefault = $derived(filters.term !== 'all' && !page.url.searchParams.get('term'));
   let courses = $derived(result?.courses ?? []);
@@ -90,7 +98,7 @@
   })));
   /** One status for every state of the page: it stays mounted, so each change of the list is read out. */
   let announcement = $derived(pending ? '正在搜尋…' : !result ? '' : isEmpty ? '0 班次，沒有符合條件的課程'
-    : `找到 ${displayValue(result.total)} 個班次：${[schoolName || '所有學校', filters.term === 'all' ? '全部學期' : filters.term, filters.department,
+    : `找到 ${displayValue(result.total)} 個班次：${[schoolName || '所有學校', filters.term === 'all' ? '全部學期' : filters.term, filters.department, ...extraLabels.map(({ label }) => label),
       `依${sortOptions.find(({ value }) => value === filters.sort)?.label.replace(/^依/, '')}`, totalPages > 1 ? `第 ${search.page} 頁，共 ${totalPages} 頁` : ''].filter(Boolean).join('、')}`);
   /** Phones pin a bar while reading; three results or fewer need none. */
   let pinned = $derived(courses.length > 3);
@@ -132,6 +140,12 @@
   function focusSection(id: string | undefined) {
     const target = id ? [...document.querySelectorAll<HTMLElement>(`[data-offering="${id}"]`)].find((element) => element.offsetParent !== null) : undefined;
     if (!target) return;
+    // A saved pixel offset can land several rows away after a rotation, text resize or
+    // desktop ↔ phone layout change. Keep the original offset when the title is still in view.
+    const box = target.getBoundingClientRect();
+    const top = Math.max(0, ...[...document.querySelectorAll('.site-header, .page-pin, .list-head')]
+      .filter((bar) => getComputedStyle(bar).position === 'sticky').map((bar) => bar.getBoundingClientRect().bottom));
+    if (box.top < top || box.bottom > innerHeight) target.scrollIntoView({ block: 'center', behavior: 'instant' });
     target.focus({ preventScroll: true });
     target.closest('article')?.classList.add('returned');
   }
@@ -208,6 +222,7 @@
     <span>{schoolName || '所有學校'}</span>
     <span>{filters.term === 'all' ? '全部學期' : `${filters.term} 學期`}</span>
     {#if filters.department}<span>{filters.department}</span>{/if}
+    {#each extraLabels as { label }}<span>{label}</span>{/each}
   </p>
   {/if}
 </header>
@@ -215,8 +230,8 @@
 
 {#snippet toolbar()}
 <section class="toolbar" aria-label="搜尋與篩選">
-  <OverviewSearchForm {schools} {terms} {filters} {departments} externalSort={Boolean(result)} invalidId={invalid ? 'search-problem' : undefined}
-    keywordHint={invalid ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} applied={hasFilters ? activeFilters : undefined} />
+  <OverviewSearchForm {schools} {terms} {filters} {departments} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
+    keywordHint={invalid && !search.invalidExtra ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} applied={hasFilters ? activeFilters : undefined} />
 </section>
 {/snippet}
 
@@ -227,11 +242,12 @@
 {#snippet activeFilters()}
   {#if hasFilters}
     <div class="active-filters" role="group" aria-label="已套用的篩選">
-      {#if filters.school || filters.department || !termDefault}<span class="applied-word">已套用</span>{/if}
+      {#if extraLabels.length || filters.school || filters.department || !termDefault}<span class="applied-word">已套用</span>{/if}
       {#if filters.school}<a class="active-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
       {#if filters.term !== 'all'}<a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? `只看最新的 ${filters.term} 學期：改查全部學期` : `移除篩選：${filters.term} 學期`}>{termDefault ? '只看最新的 ' : ''}{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
       {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
-      {#if !isEmpty && (filters.school || filters.department || !termDefault)}<a class="clear" href={relaxed}>清除篩選</a>{/if}
+      {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
+      {#if !isEmpty && (extraLabels.length || filters.school || filters.department || !termDefault)}<a class="clear" href={relaxed}>清除篩選</a>{/if}
     </div>
   {/if}
 {/snippet}
@@ -300,7 +316,11 @@
 <section class="results" aria-label="搜尋結果">
   {#if !result}
     <div id="search-problem">
-    {#if invalid}
+    {#if search.invalidExtra}
+      <EmptyState level={2} title="請檢查進階條件" description="星期請選週一到週日，學分需為非負數。一次請輸入一個節次代號。">
+        {#snippet action()}<a class="button primary" href={withoutExtra}>清除時段、學分與名額條件</a>{/snippet}
+      </EmptyState>
+    {:else if invalid}
       <!-- An input to fix, not an outage: a neutral panel (the field itself carries the error). -->
       <EmptyState level={2} title="關鍵字太長或含有換行" description="請依搜尋框下的說明修改；學校與學期條件會保留。" action={fixQuery} />
     {:else}
@@ -320,10 +340,14 @@
       {#if hasFilters}
         <div class="empty-actions">
           <strong>放寬條件</strong>
+          {#if extraLabels.length}
+            {@render widen(withoutExtra, '不限時段、學分與名額', search.wider.withoutExtra)}
+            {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
+          {/if}
           {#if filters.term !== 'all'}{@render widen(allTerms, '查全部學期', search.wider.allTerms)}{/if}
           {#if filters.school && allSchools !== relaxed}{@render widen(allSchools, '改搜所有學校', search.wider.allSchools)}{/if}
           {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
-          {#if relaxed !== allTerms}{@render widen(relaxed, filters.query ? '保留關鍵字，清除篩選' : '清除篩選', search.wider.everywhere)}{/if}
+          {#if relaxed !== allTerms && (!extraLabels.length || relaxed !== withoutExtra)}{@render widen(relaxed, filters.query ? '保留關鍵字，清除篩選' : '清除篩選', search.wider.everywhere)}{/if}
         </div>
       {/if}
       {#if !search.suggestions.length && shorterQuery}
@@ -392,7 +416,7 @@
       <!-- Phones pin one bar while reading: where in the list the student is, the shortlist (the site header has
            scrolled away; coming back restores this place) and the way to the other pages. Wide screens carry the same position in the sticky column header. -->
       <div class="page-pin" class:single={totalPages === 1} bind:this={jumpNav}>
-        <span class="pin-context ui-tabular" aria-hidden="true">{[range, filters.query && `「${filters.query}」`].filter(Boolean).join('・') || `共 ${displayValue(result.total)} 班`}</span>
+        <span class="pin-context ui-tabular" aria-hidden="true">{[schoolName && schoolShort(schoolName), filters.term !== 'all' && filters.term, range, filters.query && `「${filters.query}」`].filter(Boolean).join('・') || `共 ${displayValue(result.total)} 班`}</span>
         <a class="pin-saved text-action" href="/shortlist" aria-label={`候選 ${saved} 班，看候選清單`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
           候選 <span class="ui-tabular">{saved}</span></a>

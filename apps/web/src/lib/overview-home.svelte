@@ -78,6 +78,7 @@
   let coveredSchools = $derived((overview.institutions ?? []).filter(hasImportedOfferings)
     .sort((left, right) => right.offerings - left.offerings || left.code.localeCompare(right.code)));
   let deepCoverage = $derived(coveredSchools.filter(({ terms }) => terms.length > 3));
+  let recentCoverage = $derived(coveredSchools.filter(({ terms }) => terms.length <= 3));
   let years = $derived(coverageYears(overview.institutions ?? []));
   const coverageLegend = [
     { value: 0, label: '未收錄' },
@@ -285,11 +286,21 @@
   {#if overview.institutions === null}
     <ErrorState title="暫時無法取得收錄狀態" retryHref="/#coverage" />
   {:else if coveredSchools.length}
-    <p class="coverage-summary"><strong>{displayValue(deepCoverage.length)} 所</strong>涵蓋 4 個學期以上，<strong>{displayValue(coveredSchools.length - deepCoverage.length)} 所</strong>收錄 1–3 個學期。</p>
+    <p class="coverage-summary"><strong>{displayValue(deepCoverage.length)} 所</strong>涵蓋 4 個學期以上，<strong>{displayValue(recentCoverage.length)} 所</strong>收錄 1–3 個學期。</p>
+    {#if recentCoverage.length}
+      <details class="recent-coverage">
+        <summary>查看收錄 1–3 個學期的學校（{displayValue(recentCoverage.length)} 所）</summary>
+        <ul>
+          {#each recentCoverage as school (school.slug)}
+            <li><a href={schoolHref(school.slug)}>{school.name}</a> <span class="ui-tabular">{school.terms.join('、')}</span></li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
     {#if deepCoverage.length}
       <div class="coverage-schools" style:--coverage-year-count={years.length}>
         <div class="coverage-key" role="group" aria-label="學年覆蓋圖例">
-          <span>每格一學年</span>
+          <strong>收錄至少 4 學期</strong><span>每格一學年</span>
           {#each coverageLegend as { value, label } (value)}
             <span><span aria-hidden="true"><Heatstrip cells={[{ period: '學年', value }]} hatchPartial /></span>{label}</span>
           {/each}
@@ -369,6 +380,11 @@
   .metric[data-estimate='true'] :global(.fill) { background: repeating-linear-gradient(125deg, var(--brand) 0 2px, transparent 2px 4px); }
   .unpublished { color: var(--muted); }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .recent-coverage summary, .recent-coverage a { min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 600; }
+  .recent-coverage summary { cursor: pointer; }
+  .recent-coverage a { display: inline-block; }
+  .recent-coverage ul { list-style: none; padding: 0; margin: 0; }
+  .recent-coverage li { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-3); border-block-start: 1px solid var(--line); color: var(--ink-2); }
   .coverage-summary { margin: 0; color: var(--ink-2); text-wrap: pretty; }
   .coverage-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin-block-end: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
   @media (min-width: 45.01rem) { .coverage-key { justify-content: end; } }
@@ -439,5 +455,9 @@
     .snapshot :global(.tile dd) { margin-block-start: 0; font-size: var(--t-xl); }
     .snapshot :global(.tile p) { min-block-size: 1lh; }
     .snapshot-heading { column-gap: var(--space-2); }
+  }
+  @container page (max-width: 18rem) {
+    .home-section { grid-template-columns: minmax(0, 1fr); }
+    .rank-form { min-inline-size: 0; max-inline-size: 100%; }
   }
 </style>

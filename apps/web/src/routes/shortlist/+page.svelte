@@ -9,7 +9,7 @@
   import { compareTerms } from '$lib/course-history';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SectionSummary from '$lib/section-summary.svelte';
-  import { clashTags, offeringLabel } from '$lib/shortlist-format';
+  import { clashTags, offeringLabel, seatScale } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { messageOf, shortlistUi } from '$lib/shortlist-ui.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -23,6 +23,7 @@
   let { data, form }: PageProps = $props();
   let shortlist = $derived(data.shortlist);
   let items = $derived(data.items);
+  let scaleMax = $derived(seatScale(items));
   let missing = $derived(shortlist.ids.filter((id) => !items.some(({ offering }) => offering.id === id)));
   let eligible = $derived(items.filter(({ offering }) => eligibleForPlanner(offering)));
   let signedIn = $derived(Boolean(data.user));
@@ -249,6 +250,9 @@
       {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
       {:else if picked === null}預選最新學期 {defaultPicked.length} 班，同一門課優先。{/if}
     </p>
+    {#if scaleMax && items.some(({ seats }) => seats.capacity != null)}
+      <p class="scale">修課人數長條滿格＝{scaleMax} 人（本清單）・刻線＝名額</p>
+    {/if}
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
@@ -280,7 +284,7 @@
               {@const next = neighbour(offering.id)}
               {@const clashes = clashTags(data.clashes, offering.id, nameOf)}
               <li class="item" tabindex="-1" id={`item-${offering.id}`}>
-                <SectionSummary {offering} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
+                <SectionSummary {offering} {scaleMax} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
                       <!-- At the cap an unticked box keeps its normal look (a greyed native box is hard to read);
@@ -325,6 +329,7 @@
   .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
   .explain { margin: 0 0 calc(-1 * var(--space-3)); color: var(--ink-2); font-size: var(--t-base); }
+  .scale { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .explain strong { color: var(--ink); font-weight: 650; }
   .notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); font-size: var(--t-base); }
   .notice.error { border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel-raised)); color: var(--ink); }

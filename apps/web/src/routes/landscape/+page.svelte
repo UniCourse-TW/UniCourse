@@ -970,4 +970,10 @@
   @media (max-width: 39rem) {
     .landscape { --section-jump-top: var(--shell-height, 0px); }
   }
+  @container page (max-width: 18rem) {
+    .check { white-space: normal; }
+    .panel { min-inline-size: 0; }
+    .stack li { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'label' 'track' 'values'; }
+    .stack-values { display: flex; flex-wrap: wrap; }
+  }
 </style>

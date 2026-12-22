@@ -1,7 +1,12 @@
-import type { CompareNote, Offering } from '@unicourse/api-client';
+import type { CompareItem, CompareNote, Offering } from '@unicourse/api-client';
 import { meeting } from './format';
 import { scheduleLines } from './schedule';
 import { displayValue } from './ui/format';
+
+/** One scale across the visible set, just as on the search page. */
+export function seatScale(items: CompareItem[]) {
+  return Math.max(0, ...items.flatMap(({ seats }) => [seats.enrolled ?? 0, seats.capacity ?? 0]));
+}
 
 /** Column letters in a comparison, so notes and phone rows can name a candidate briefly. */
 export const letters = ['A', 'B', 'C', 'D'] as const;

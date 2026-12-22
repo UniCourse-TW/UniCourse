@@ -458,4 +458,7 @@
     .cm-head { margin-block-end: var(--space-4); }
     .rules { padding-inline: var(--space-2); }
   }
+  @container page (max-width: 18rem) {
+    .facts > span { white-space: normal; }
+  }
 </style>

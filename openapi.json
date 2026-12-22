@@ -466,6 +466,48 @@
             "schema": {
               "$ref": "#/components/schemas/SearchSort"
             }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Structured meeting day, from 1 (Monday) to 7 (Sunday).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Exact, case-sensitive period label in the same meeting as `day` when provided.\nSurrounding whitespace is trimmed and a blank label is ignored. Schedule text is never parsed.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "credits",
+            "in": "query",
+            "description": "Exact published credit value (finite and non-negative).",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "openSeats",
+            "in": "query",
+            "description": "If true, require both published counts and capacity greater than enrollment.",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -4550,6 +4592,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "suggestedMinCredits": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "A lower minimum attained under the remaining constraints, only after proving the original range infeasible."
           }
         }
       },

@@ -164,6 +164,7 @@ impl Filters {
 
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
+#[serde(rename_all = "camelCase")]
 struct SearchOptions {
     /// Skip this many matches (default 0).
     #[param(minimum = 0)]
@@ -171,6 +172,18 @@ struct SearchOptions {
     /// Sort by relevance (default), published enrollment descending, or title ascending.
     /// Relevance prefers exact code, exact title, title prefix, title substring, then other matches.
     sort: Option<SearchSort>,
+    /// Structured meeting day, from 1 (Monday) to 7 (Sunday).
+    #[param(minimum = 1, maximum = 7)]
+    day: Option<u8>,
+    /// Exact, case-sensitive period label in the same meeting as `day` when provided.
+    /// Surrounding whitespace is trimmed and a blank label is ignored. Schedule text is never parsed.
+    period: Option<String>,
+    /// Exact published credit value (finite and non-negative).
+    #[param(minimum = 0)]
+    credits: Option<f64>,
+    /// If true, require both published counts and capacity greater than enrollment.
+    #[param(default = false)]
+    open_seats: Option<bool>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -515,16 +528,32 @@ async fn search_page(
     if offset < 0 {
         return Err(invalid_query("offset must be non-negative"));
     }
-    catalog::search_page(
-        &pool,
-        text,
-        &filters,
-        options.sort.unwrap_or_default(),
+    if options.day.is_some_and(|day| !(1..=7).contains(&day)) {
+        return Err(invalid_query("day must be between 1 and 7"));
+    }
+    if options
+        .credits
+        .is_some_and(|credits| !credits.is_finite() || credits < 0.0)
+    {
+        return Err(invalid_query("credits must be finite and non-negative"));
+    }
+    ensure_no_nul([options.period.as_deref()])?;
+    let options = catalog::SearchOptions {
+        sort: options.sort.unwrap_or_default(),
         offset,
-    )
-    .await
-    .map(Json)
-    .map_err(database_error)
+        day: options.day,
+        period: options
+            .period
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty()),
+        credits: options.credits,
+        open_seats: options.open_seats.unwrap_or_default(),
+    };
+    catalog::search_page(&pool, text, &filters, &options)
+        .await
+        .map(Json)
+        .map_err(database_error)
 }
 
 #[utoipa::path(get, path = "/api/courses/{id}", params(("id" = String, Path, description = "Offering ID")), responses(

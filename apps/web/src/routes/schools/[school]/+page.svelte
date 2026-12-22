@@ -369,4 +369,7 @@
     .term-lookup > :global(.field) { flex-basis: 100%; }
   }
   @media (max-width: 39rem) { .school-page { --section-jump-top: var(--shell-height, 0px); } }
+  @container page (max-width: 18rem) {
+    .edition { white-space: normal; }
+  }
 </style>

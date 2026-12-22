@@ -1138,6 +1138,11 @@ export interface components {
             /** @description At most five distinct schedules. Check uncertain before reporting feasibility. */
             plans: components["schemas"]["SchedulePlan"][];
             reasons: string[];
+            /**
+             * Format: double
+             * @description A lower minimum attained under the remaining constraints, only after proving the original range infeasible.
+             */
+            suggestedMinCredits?: number | null;
         };
         /** @description A top-level post with its non-deleted replies, oldest first. */
         PostDetail: {
@@ -1810,6 +1815,17 @@ export interface operations {
                  *     Relevance prefers exact code, exact title, title prefix, title substring, then other matches.
                  */
                 sort?: components["schemas"]["SearchSort"];
+                /** @description Structured meeting day, from 1 (Monday) to 7 (Sunday). */
+                day?: number;
+                /**
+                 * @description Exact, case-sensitive period label in the same meeting as `day` when provided.
+                 *     Surrounding whitespace is trimmed and a blank label is ignored. Schedule text is never parsed.
+                 */
+                period?: string;
+                /** @description Exact published credit value (finite and non-negative). */
+                credits?: number;
+                /** @description If true, require both published counts and capacity greater than enrollment. */
+                openSeats?: boolean;
             };
             header?: never;
             path?: never;

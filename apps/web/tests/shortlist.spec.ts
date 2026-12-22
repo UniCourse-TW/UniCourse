@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { clashTags } from '../src/lib/shortlist-format';
+import { sharedTerms, trendSlots } from '../src/routes/shortlist/compare/trend';
 import { API, WEB } from './servers';
 const SEARCH = '/?q=線性&school=nthu&term=all';
 
@@ -12,6 +13,34 @@ test('identical clash labels keep separate offering keys, grouping multiple days
   expect(tags[0].text).toBe(tags[1].text);
   expect(tags[0].text).toContain('週三 3 節、週五 3 節');
 });
+
+test('comparison charts share the union of terms and keep no record, unpublished and 0 apart', () => {
+  const long = [
+    { term: '99-2', enrolled: 40, capacity: 50 },
+    { term: '113-1', enrolled: 0, capacity: null },
+    { term: '114-1', enrolled: null, capacity: 60 }
+  ];
+  const short = [{ term: '114-1', enrolled: 30, capacity: null }, { term: '113-2', enrolled: 20, capacity: null }];
+  const terms = sharedTerms([long, short]);
+  expect(terms).toEqual(['99-2', '113-1', '113-2', '114-1']);
+  expect(trendSlots(terms, long, 'enrolled').map((slot) => [slot.state, slot.value]))
+    .toEqual([['value', 40], ['zero', 0], ['none', null], ['unpublished', null]]);
+  expect(trendSlots(terms, short, 'enrolled').map((slot) => slot.state)).toEqual(['none', 'none', 'value', 'value']);
+  expect(trendSlots(terms, long, 'capacity').map((slot) => slot.state)).toEqual(['value', 'unpublished', 'none', 'value']);
+});
+
+/**
+ * Three 清大 courses with different histories: DEMO201 ran in 114-2 and 115-1, DEMO202 only in 115-1,
+ * DEMO204 only in 114-2.
+ */
+async function unevenIds(page: Page) {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { school: 'nthu', limit: '50' } });
+  const { courses } = (await response.json()) as { courses: { id: string; term: string; courseCode: string }[] };
+  const ids = [['DEMO201', '115-1'], ['DEMO202', '115-1'], ['DEMO204', '114-2']]
+    .map(([code, term]) => courses.find((course) => course.courseCode === code && course.term === term)?.id);
+  expect(ids.every(Boolean)).toBe(true);
+  return ids as string[];
+}
 
 /** The two 線性代數 sections in the fixtures: DEMO201 in 115-1 and in 114-2 (same course, two terms). */
 async function linearIds(page: Page) {
@@ -277,6 +306,70 @@ test('a shared comparison does not claim unsaved sections are in the shortlist',
   await expect(page.getByText(/其中 2 班未加入候選/)).toBeVisible();
 });
 
+test('history charts line up by term and state their shared maximum', async ({ page }) => {
+  const ids = await unevenIds(page);
+  await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
+  for (const [width, scope] of [[390, '.phone #p-trend'], [1280, '.desktop tr:has(> th:text("歷年修課人數"))']] as const) {
+    await page.setViewportSize({ width, height: 850 });
+    const charts = page.locator(`${scope} .trend`);
+    await expect(charts).toHaveCount(3);
+    for (const chart of await charts.all()) {
+      await expect(chart.locator('.bar-top')).toHaveText('共同最高 80 人');
+      await expect(chart.locator('.bar-axis')).toHaveText('114-2115-1');
+      await expect(chart.locator('.slot')).toHaveCount(2);
+    }
+    // DEMO202 has no 114-2 record: its one bar sits under 115-1, not at the start of the chart.
+    await expect(charts.nth(1).locator('.slot').first()).toHaveAttribute('title', '114-2：沒有紀錄');
+    await expect(charts.nth(1).locator('.slot').first().locator('.bar')).toHaveCount(0);
+    await expect(charts.nth(1).locator('.slot').last()).toHaveAttribute('title', '115-1：72 人');
+    // DEMO204 is the reverse: 114-2 only, and its 80 is the shared maximum, so it fills the height.
+    await expect(charts.nth(2).locator('.slot').first()).toHaveAttribute('title', '114-2：80 人');
+    await expect(charts.nth(2).locator('.slot').last()).toHaveAttribute('title', '115-1：沒有紀錄');
+    await expect(charts.nth(2).locator('.bar')).toHaveAttribute('style', /100%/);
+    await expect(charts.nth(1).getByRole('img')).toHaveAttribute('aria-label', /共用學期軸另有 1 期沒有紀錄；圖頂為共同最高 80 人/);
+    const offsets = await charts.evaluateAll((nodes) => nodes.map((node) => {
+      const slot = node.querySelector('.slot:last-child')!.getBoundingClientRect();
+      return [slot.x - node.getBoundingClientRect().x, slot.width].map(Math.round);
+    }));
+    expect(offsets[1]).toEqual(offsets[0]);
+    expect(offsets[2]).toEqual(offsets[0]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
+
+test('sections of a shared comparison can be added one by one without leaving it', async ({ page }) => {
+  const ids = await unevenIds(page);
+  const other = (await linearIds(page)).older;
+  await page.context().addCookies([{ name: 'uc_shortlist', value: other, domain: '127.0.0.1', path: '/' }]);
+  await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
+  const url = page.url();
+  const saved = async () => (await page.context().cookies()).find((entry) => entry.name === 'uc_shortlist')?.value;
+  // Opening the link saves nothing.
+  await expect(page.getByText(/其中 3 班未加入候選（A、B、C）/)).toBeVisible();
+  expect(await saved()).toBe(other);
+
+  const candidates = page.getByRole('list', { name: '比較的班次' });
+  await candidates.getByRole('button', { name: /^加入候選：B（/ }).click();
+  const added = candidates.getByRole('button', { name: /^已加入 移出候選：B（/ });
+  await expect(added).toBeFocused();
+  await expect(page.getByText(/其中 2 班未加入候選（A、C）/)).toBeVisible();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
+  expect(await saved()).toBe(`${ids[1]}.${other}`);
+
+  // Taking it back can itself be undone, and the letters never move.
+  await added.click();
+  await expect(page.getByText(/其中 3 班未加入候選（A、B、C）/)).toBeVisible();
+  await page.getByRole('button', { name: '復原', exact: true }).click();
+  await expect(added).toBeVisible();
+  for (const letter of ['A', 'C']) {
+    await candidates.getByRole('button', { name: new RegExp(`^加入候選：${letter}（`) }).click();
+    await expect(candidates.getByRole('button', { name: new RegExp(`^已加入 移出候選：${letter}（`) })).toBeVisible();
+  }
+  await expect(page.getByText('這次比較的 3 班都已在候選清單。')).toBeVisible();
+  await expect(page).toHaveURL(url);
+});
+
 test('unresolved IDs stay distinct from an empty shortlist and can be removed', async ({ page }) => {
   await page.context().addCookies([{ name: 'uc_shortlist', value: '999999999', domain: '127.0.0.1', path: '/' }]);
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
@@ -349,6 +442,19 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('article').filter({ hasText: '115-1' }).getByRole('button', { name: /^已加入 移出候選/ })).toBeVisible();
     await page.goto('/shortlist');
     await expect(page.getByRole('listitem').filter({ has: page.getByRole('checkbox') })).toHaveCount(1);
+  });
+
+  test('a shared comparison adds a section and returns to the same comparison', async ({ page }) => {
+    const ids = await unevenIds(page);
+    await page.goto(`/shortlist/compare?ids=${ids.join('.')}`);
+    const url = page.url();
+    const candidates = page.getByRole('list', { name: '比較的班次' });
+    await candidates.getByRole('button', { name: /^加入候選：C（/ }).click();
+    await expect(page).toHaveURL(url);
+    await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
+    await expect(page.getByText(/其中 2 班未加入候選（A、B）/)).toBeVisible();
+    await expect(candidates.getByRole('button', { name: /^加入候選：/ })).toHaveCount(2);
+    await expect(page.locator('#p-trend .bar-top').first()).toHaveText('共同最高 80 人');
   });
 
   test('any saved section can be picked for comparison, not only the pre-ticked four', async ({ page }) => {

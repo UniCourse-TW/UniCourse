@@ -29,16 +29,40 @@
   let otherWarnings = $derived(sections.filter((s) => !chosen.includes(s) && (s.candidate.uncertain || s.candidate.warnings.length)));
   let file = $derived(calendar(chosen));
 
-  // A credit count and score can be identical for several plans. Show the days and
-  // a distinguishing section before the student switches to the full timetable.
-  function preview(ids: string[]) {
-    const included = sections.filter(({ offering }) => ids.includes(offering.id));
-    const days = new Set(included.flatMap(({ candidate }) => candidate.slots.map((slot) => slot.day)));
-    const when = weekdays.filter((_, i) => days.has(i + 1)).join('、') || '時段待確認';
-    const different = included.find(({ offering }) => result.plans.some((other) => !other.offeringIds.includes(offering.id)));
-    if (!different) return when;
-    const { offering } = different;
-    return `${when} · ${schoolShort(offering.schoolName)} ${sectionCode(offering)}`;
+  function courseName(o: Offering) {
+    const sameTitle = current.filter((other) => other.title === o.title && other.school === o.school);
+    const code = sameTitle.some((other) => other.courseCode !== o.courseCode) ? ` · ${o.courseCode}` : '';
+    const sameCode = sameTitle.some((other) => other.id !== o.id && other.courseCode === o.courseCode && other.classCode === o.classCode);
+    const number = sameCode ? ` · 班次編號 ${o.id}` : '';
+    const section = o.classCode ? ` · 班次 ${o.classCode}` : '';
+    return `${o.title}（${schoolShort(o.schoolName)}${code}${section}${number}）`;
+  }
+
+  // Keep short lists self-contained. For long, similar schedules only list changes
+  // against the fixed first plan, so switching plans never changes the comparison.
+  let previews = $derived.by(() => {
+    const first = sections.filter(({ offering }) => result.plans[0]?.offeringIds.includes(offering.id));
+    return result.plans.map(({ offeringIds }, i) => {
+      const included = sections.filter(({ offering }) => offeringIds.includes(offering.id));
+      const days = new Set(included.flatMap(({ candidate }) => candidate.slots.map((slot) => slot.day)));
+      const when = weekdays.filter((_, i) => days.has(i + 1)).join('、') || '時段待確認';
+      const added = included.filter((s) => !first.includes(s));
+      const removed = first.filter((s) => !included.includes(s));
+      const compare = i > 0 && included.length > 3 && added.length + removed.length < included.length;
+      const lines = compare ? [
+        ...removed.map(({ offering }) => `少了 ${courseName(offering)}`),
+        ...added.map(({ offering }) => `多了 ${courseName(offering)}`)
+      ] : included.map(({ offering }) => courseName(offering));
+      return { when, compare, lines };
+    });
+  });
+
+  function explain(reason: string) {
+    return reason.replace(/已達 [0-9]+ 個搜尋節點上限/u, '已達運算上限')
+      .replace(/（ID ([0-9]+)）/gu, (_, id: string) => {
+        const o = current.find((o) => o.id === id);
+        return o ? `「${o.title}」${o.classCode ? `班次 ${o.classCode}` : ''}` : `（班次編號 ${id}）`;
+      });
   }
 </script>
 
@@ -68,19 +92,23 @@
     {#if request.unavailable.length} · 保留 {request.unavailable.length} 個時段{/if}
     {#if request.avoidEarly} · 避早八優先{/if}
   </p>
-  <p class="help">{result.complete ? '搜尋完成' : '搜尋未完成'} · 已檢查 {result.examined.toLocaleString('zh-TW')} 個搜尋節點</p>
+  <p class="help">{result.complete ? '搜尋完成' : '搜尋未完成'}</p>
   {#if !result.complete && !result.reasons.length}
     <p class="note">已達運算上限。{plan ? '目前列出已找到的方案，仍可能有更合適的組合。' : '仍可能有符合條件的組合。'}請減少候選班次後再試。</p>
   {/if}
 
   {#if result.reasons.length}
     <ul class="note">
-      {#each result.reasons as reason}<li>{reason}</li>{/each}
+      {#each result.reasons as reason}<li>{explain(reason)}</li>{/each}
     </ul>
   {/if}
 
   {#if !plan}
     <div class="relax">
+      {#if result.suggestedMinCredits != null}
+        {@const target = result.suggestedMinCredits}
+        <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
+      {/if}
       <a href="#min-credits">調整學分範圍</a>
       <a href="#sections">更換候選或必留班次</a>
       {#if request.unavailable.length}<a href="#blocks">調整保留時段</a>{/if}
@@ -100,12 +128,19 @@
         {/if}
       </div>
     {/if}
+    <a class="skip" href="#schedule">查看方案 {index + 1} 的上課時段 ↓</a>
     <div class="options" role="group" aria-label="切換方案">
       {#each result.plans as option, i}
+        {@const preview = previews[i]}
         <button type="button" aria-label={`方案 ${i + 1}`} aria-describedby={`summary-${i}`} aria-pressed={i === index} onclick={() => index = i}>
-          方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}
+          <span>方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}</span>
           <span id={`summary-${i}`}>{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}
-            <span class="when">{preview(option.offeringIds)}</span>
+            <span class="when">{preview.when}
+              <span class="courses">
+                {#if preview.compare}<strong>與方案 1 相比</strong>{/if}
+                {#each preview.lines as line}<span>{line}</span>{/each}
+              </span>
+            </span>
           </span>
         </button>
       {/each}
@@ -133,7 +168,7 @@
     {/if}
 
     <div class="bar">
-      <h3>每週上課時段</h3>
+      <h3 id="schedule" tabindex="-1">每週上課時段</h3>
       <span class="muted">台北時間 · 按各校節次分列</span>
       <a href="#export">前往匯出 ↓</a>
     </div>
@@ -177,6 +212,10 @@
       {@render warnings(otherWarnings)}
     </details>
   {/if}
+  <details>
+    <summary>排課運算明細</summary>
+    <p>共檢查 {result.examined.toLocaleString('zh-TW')} 個搜尋節點，包含起始條件與尚未排完的組合。</p>
+  </details>
 </section>
 
 <style>
@@ -188,9 +227,11 @@
   .roster a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .roster strong { color: var(--brand-ink); font-size: var(--t-sm); }
   .roster li { border-block-start: 1px solid var(--line); }
-  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); margin-block: var(--space-4); gap: var(--space-2); }
-  .options button { text-align: start; padding: var(--space-2) var(--space-3); font-size: var(--t-md); }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-block-end: var(--space-4); gap: var(--space-2); }
+  .options button { display: flex; flex-direction: column; align-items: stretch; text-align: start; padding: var(--space-2) var(--space-3); font-size: var(--t-md); }
   .options .when { display: block; overflow-wrap: anywhere; text-wrap: pretty; }
+  .courses { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); font-weight: 600; color: var(--ink); }
+  .courses strong { color: var(--brand-ink); }
   .options .selected { margin-inline-start: var(--space-2); }
   .options span[id] { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .score p { margin-block-start: var(--space-1); }

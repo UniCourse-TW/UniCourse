@@ -122,6 +122,9 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   await expect(page.getByRole('button', { name: /下載 ICS/ })).toHaveCount(0);
   expect((await solve(page)).plans).toHaveLength(0);
   await expect(page.getByRole('heading', { name: '找不到符合條件的課表' })).toBeVisible();
+  await page.getByRole('button', { name: /最低改為 .* 學分並重排/ }).click();
+  await expect(page.getByRole('button', { name: /下載 ICS/ })).toBeEnabled();
+  await expect(page.getByLabel('跨校緩衝（分鐘）')).toHaveValue('45');
 });
 
 test('another term with unknown times cannot claim a conflict-free or downloadable schedule', async ({ page }) => {
@@ -133,6 +136,66 @@ test('another term with unknown times cannot claim a conflict-free or downloadab
   expect(result.plans.every((plan) => plan.uncertain)).toBe(true);
   await expect(page.getByText(/待確認/).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /下載 ICS/, disabled: false })).toHaveCount(0);
+});
+
+test('same-day plan summaries name every class and only shared dates show a gap', async ({ page }) => {
+  const response = await page.request.get(API + '/api/courses?school=nthu&term=115-1');
+  const offerings = (await response.json()) as Offering[];
+  const a = offerings.find((o) => o.classCode && o.credits)!;
+  const b = offerings.find((o) => o.title !== a.title && o.classCode && o.credits)!;
+  await page.context().addCookies([{
+    name: 'uc_shortlist', value: [a.id, b.id].join('.'), domain: '127.0.0.1', path: '/'
+  }]);
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+  const morning = { day: 3, start: 610, end: 660, campus: '校本部', weeks: [1, 2], dates: ['2026-09-09', '2026-09-16'] };
+  const afternoon = { day: 3, start: 930, end: 980, campus: '南大校區', weeks: [1], dates: ['2026-09-09'] };
+  const candidate = { uncertain: false, partialDates: false, warnings: [] };
+  const plan = { score: 96, uncertain: false, explanations: [] };
+  const result: PlanResponse = {
+    complete: true, examined: 4, reasons: [],
+    candidates: [
+      { ...candidate, id: a.id, school: a.school, courseCode: a.courseCode, slots: [
+        morning, { ...morning, start: 670, end: 720 },
+        { ...morning, day: 5, weeks: [2], dates: ['2026-09-18'] }
+      ] },
+      { ...candidate, id: b.id, school: b.school, courseCode: b.courseCode, slots: [
+        afternoon, { ...afternoon, start: 990, end: 1040 },
+        { ...afternoon, day: 5, dates: ['2026-09-11'] }
+      ] }
+    ],
+    plans: [
+      { ...plan, offeringIds: [a.id, b.id], credits: a.credits! + b.credits! },
+      { ...plan, offeringIds: [a.id], credits: a.credits! }
+    ]
+  };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({
+    headers: { 'cache-control': 'private, no-store' }, json: result
+  }));
+  await solve(page);
+  const first = page.getByRole('button', { name: '方案 1', exact: true });
+  const second = page.getByRole('button', { name: '方案 2', exact: true });
+  for (const o of [a, b]) {
+    await expect(first).toContainText(o.title);
+    await expect(first).toHaveAccessibleDescription(new RegExp(`班次 ${o.classCode}`));
+  }
+  await expect(first).toHaveAccessibleDescription(new RegExp(b.title));
+  await expect(second).toContainText(a.title);
+  await expect(second).not.toContainText(b.title);
+  const week = page.locator('.week');
+  await expect(week.locator('.interval strong')).toHaveText('間隔 3 小時 30 分鐘');
+  await expect(week).toContainText('已確認同日上課 1 天');
+  await expect(week).toContainText('已知上課日期不重疊');
+  await expect(week).toContainText('南大校區');
+  await expect(week).toContainText('雙週 第 2 週');
+  await expect(week).toContainText('單週 第 1 週');
+  await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(week.getByText('間隔 3 小時 30 分鐘')).toBeVisible();
+  }
+  await second.click();
+  await expect(week.locator('.interval')).toHaveCount(0);
 });
 
 test('a partial search with no results cannot be mistaken for a proof of infeasibility', async ({ page }) => {

@@ -23,7 +23,7 @@ pub use external_reviews::*;
 pub use history::*;
 pub use institutions::*;
 pub use ratings::*;
-pub use search::{search, search_page};
+pub use search::{SearchOptions, search, search_page};
 
 /// School slugs accepted in snapshots: every `slug` in `data/institutions.json`, the single source
 /// of truth shared with `crawlers/kit/src/schools.ts`.

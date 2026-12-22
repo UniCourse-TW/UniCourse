@@ -74,6 +74,8 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   await expect(page.getByRole('region', { name: '目前收錄' }).getByRole('link', { name: '看累計修課排行' })).toHaveAttribute('href', '#ranking');
   const coverage = page.getByRole('region', { name: '各校收錄摘要' });
   await expect(coverage.getByText(/涵蓋 4 個學期以上/)).toBeVisible();
+  await coverage.locator('.recent-coverage summary').click();
+  await expect(coverage.getByRole('link', { name: '國立清華大學' })).toHaveAttribute('href', '/schools/nthu');
   await coverage.getByRole('link', { name: /查看全部 \d+ 所學校/ }).click();
   await expect(page).toHaveURL('/schools');
 
@@ -107,12 +109,12 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   await expect(page).toHaveURL(/[?&]term=114-2/);
   await expect(page.getByRole('list', { name: '114-2 學期開課班次' }).getByText(/週一 第 3、4 節/)).toBeVisible();
 
-  await page.getByRole('link', { name: '王示範' }).first().click();
+  await page.getByRole('link', { name: '王示範', exact: true }).first().click();
   await expect(page).toHaveURL(`/instructors/nthu/${encodeURIComponent('王示範')}`);
-  await expect(page.getByRole('heading', { name: '王示範' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '王示範', level: 1, exact: true })).toBeVisible();
   const history = page.getByRole('table', { name: '課程與學年授課紀錄' });
   await expect(history.getByRole('link', { name: /線性代數，115 學年，修課人次・班次：58・1 班.*查看最新班次/ })).toBeVisible();
-  await expect(page.getByRole('list', { name: '授課班次' }).getByRole('link', { name: '王示範' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: '授課班次' }).getByRole('link', { name: '王示範', exact: true })).toHaveCount(0);
   // Filters apply on change on every viewport (no 套用 button with JavaScript).
   await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
   await expect(page).toHaveURL(/[?&]term=114-2/);

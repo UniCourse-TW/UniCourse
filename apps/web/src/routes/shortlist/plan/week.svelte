@@ -6,10 +6,27 @@
   let { sections, blocks }: { sections: Section[]; blocks: BlockedTime[] } = $props();
 
   type Entry = { time: TimeSlot; section: Section } | { time: BlockedTime; section: null };
+
+  // Week numbers can start on different dates at different schools. Only count
+  // shared calendar dates, and measure from the last period to the next first one.
+  function interval(before: Entry | undefined, after: Entry) {
+    if (!before?.section || !after.section) return;
+    const a = before.time;
+    const b = after.time;
+    if (!a.dates.length || !b.dates.length) return { note: '是否同日上課待確認' };
+    const shared = a.dates.filter((date) => b.dates.includes(date)).length;
+    if (!shared) return { note: '已知上課日期不重疊' };
+    const minutes = b.start - a.end;
+    if (minutes <= 0) return;
+    const hours = Math.floor(minutes / 60);
+    const duration = [hours && `${hours} 小時`, minutes % 60 && `${minutes % 60} 分鐘`].filter(Boolean).join(' ');
+    return { note: `已確認同日上課 ${shared} 天`, duration, minutes };
+  }
+
   // Compact consecutive periods with the same room and dates. Keep every actual
   // time range visible so a break is never presented as teaching time.
   function group(entries: Entry[]) {
-    const grouped: (Entry & { times: string[] })[] = [];
+    const grouped: (Entry & { times: string[]; gap: ReturnType<typeof interval> })[] = [];
     for (const entry of entries) {
       const last = grouped.at(-1);
       const label = `${clock(entry.time.start)}–${clock(entry.time.end)}`;
@@ -21,7 +38,7 @@
         last.times.push(label);
         last.time = entry.time;
       } else {
-        grouped.push({ ...entry, times: [label] });
+        grouped.push({ ...entry, times: [label], gap: interval(last, entry) });
       }
     }
     return grouped;
@@ -49,6 +66,12 @@
     <section>
       <h4>{day.label}</h4>
       {#each day.items as entry}
+        {#if entry.gap}
+          <div class="interval" style:--minutes={entry.gap.minutes ?? 0}>
+            {#if entry.gap.duration}<strong class="ui-tabular">間隔 {entry.gap.duration}</strong>{/if}
+            <span>{entry.gap.note}</span>
+          </div>
+        {/if}
         {#if entry.section}
           {@const o = entry.section.offering}
           {@const slot = entry.time}
@@ -77,6 +100,8 @@
   section:first-child { border-start-start-radius: inherit; border-end-start-radius: inherit; }
   section:last-child { border-start-end-radius: inherit; border-end-end-radius: inherit; }
   h4 { margin: 0; text-align: center; font-size: var(--t-md); }
+  .interval { margin: var(--space-2) 0 0 var(--space-2); padding-block: clamp(0.25rem, var(--minutes) * 0.006rem, 2rem); padding-inline-start: var(--space-3); border-inline-start: 2px dashed var(--brand-ring); color: var(--muted); }
+  .interval strong { display: block; color: var(--brand-ink); }
   article, .blocked, .none { display: block; padding: var(--space-2); margin-block-start: var(--space-2); border-radius: var(--radius-control); }
   article { --accent: var(--series-1); border-inline-start: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel-raised)); }
   article.nycu { --accent: var(--series-2); }
@@ -94,6 +119,11 @@
     .week { grid-template-columns: minmax(0, 1fr); }
     section { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-content: start; gap: var(--space-2); }
     h4 { grid-row: 1; padding-block: var(--space-2); }
-    article, .blocked, .none { grid-column: 2; margin: 0; text-align: start; }
+    article, .blocked, .none, .interval { grid-column: 2; margin-block: 0; text-align: start; }
+  }
+  @container planner (max-width: 16rem) {
+    section:has(article, .blocked) { grid-template-columns: minmax(0, 1fr); }
+    section:has(article, .blocked) h4 { padding: 0; }
+    article, .blocked, .interval { grid-column: 1; }
   }
 </style>

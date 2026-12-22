@@ -86,6 +86,10 @@ test('a school page searches its own courses and a department list saves section
   await expect(page).toHaveURL(/\/departments\//);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
+  await expect(page.locator('.toast')).toBeVisible();
+  await page.locator('.nav-shortlist').click();
+  await expect(page).toHaveURL('/shortlist');
+  await expect(page.locator('.toast')).toHaveCount(0);
   await page.goto(`${department}?term=115-1&q=微積分`);
   await page.getByRole('link', { name: '在所有學期找「微積分」' }).click();
   await expect(page.getByRole('list', { name: '所有學期開課班次' }).getByRole('listitem')).toHaveCount(1);
@@ -136,4 +140,17 @@ test('the home page does not present an outage as unpublished data', async ({ pa
   await expect(page.getByText('課程資料庫暫時無法連線，搜尋與統計請稍後再試。')).toBeVisible();
   await expect(page.getByText('暫時無法取得更新時間')).toBeVisible();
   await expect(page.getByText(/未公布/)).toHaveCount(0);
+});
+
+test('narrow phones keep text at 200% without pushing the page past the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  for (const path of ['/', '/?term=all', '/schools/nthu', department, teacher, '/landscape', '/forum', '/terms', '/privacy']) {
+    await page.goto(path);
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    const sizes = await page.evaluate(() => {
+      const root = document.documentElement;
+      return [getComputedStyle(root).fontSize, root.scrollWidth - root.clientWidth];
+    });
+    expect(sizes, path).toEqual(['32px', 0]);
+  }
 });

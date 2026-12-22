@@ -290,4 +290,8 @@
   @media (39rem < width <= 40rem) {
     .department-page :global(:is(#department-top, #offerings, #department-history)) { scroll-margin-block-start: 7.5rem; }
   }
+  @container page (max-width: 18rem) {
+    .timetable-controls, .timetable-options { min-inline-size: 0; max-inline-size: 100%; }
+    .import-note span { white-space: normal; }
+  }
 </style>

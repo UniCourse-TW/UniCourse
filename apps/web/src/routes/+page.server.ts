@@ -27,6 +27,15 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const school = params.get('school')?.trim() ?? '';
   const requestedDepartment = params.get('department')?.trim() ?? '';
   const requestedTerm = params.get('all_terms') === '1' ? 'all' : params.get('term');
+  const day = params.get('day')?.trim();
+  const credits = params.get('credits')?.trim();
+  const extra = {
+    day: day ? Number(day) : undefined,
+    period: params.get('period')?.trim() || undefined,
+    credits: credits ? Number(credits) : undefined,
+    openSeats: params.get('openSeats') === 'true' || undefined
+  };
+  const hasExtra = Object.values(extra).some((value) => value !== undefined);
   const requestedSort = params.get('sort');
   const requestedGroup = params.get('group');
   const group = requestedGroup === 'term' || requestedGroup === 'title' || requestedGroup === 'none' ? requestedGroup : undefined;
@@ -34,7 +43,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const requestedPage = Number(params.get('page'));
   const page = Number.isSafeInteger(requestedPage * searchPageSize) && requestedPage > 0 && Number.isInteger(requestedPage)
     ? requestedPage : 1;
-  const isSearch = Boolean(query || school || requestedTerm || requestedDepartment || requestedSort || page > 1);
+  const isSearch = Boolean(hasExtra || query || school || requestedTerm || requestedDepartment || requestedSort || page > 1);
 
   const base = Promise.all([
     client.GET('/api/schools').catch(() => null),
@@ -92,9 +101,10 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const departmentMatches = requestedDepartment && requestedDepartment.length <= 100 && !knownDepartments.includes(requestedDepartment)
     ? knownDepartments.filter((name) => name.toLowerCase().includes(requestedDepartment.toLowerCase())) : [];
   const department = departmentMatches.length === 1 ? departmentMatches[0] : requestedDepartment;
-  const filters: OverviewSearchFilters = { query, school, department, term, sort, group };
+  const filters: OverviewSearchFilters = { query, school, department, term, sort, group, ...extra };
   const options = terms?.data ?? [];
-  const scope = { school: school || undefined, term: term === 'all' ? undefined : term, department: department || undefined };
+  const courseScope = { school: school || undefined, term: term === 'all' ? undefined : term, department: department || undefined };
+  const scope = { ...courseScope, ...extra };
   const result = await client.GET('/api/courses/search', {
     params: { query: { ...scope, q: query || undefined, sort, offset: (page - 1) * searchPageSize } }
   }).catch(() => null);
@@ -112,8 +122,8 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   // `null` means the count is unknown (request failed), which is not the same as 0.
   // Two ways out can lead to the same scope (e.g. only a term was set), so each scope is asked for once.
   const counts = new Map<string, Promise<number | null>>();
-  const countIn = (wider: { school?: string; term?: string; department?: string }) => {
-    const key = JSON.stringify([wider.school, wider.term, wider.department]);
+  const countIn = (wider: Partial<typeof scope>) => {
+    const key = JSON.stringify(wider);
     const count = counts.get(key) ?? client.GET('/api/courses/search', {
       params: { query: { ...wider, q: query || undefined, sort: 'relevance' } }
     }).then((response) => response.data?.total ?? null).catch(() => null);
@@ -122,8 +132,9 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   };
   const widerCounts = Promise.all([
     empty && scope.term ? countIn({ ...scope, term: undefined }) : null,
-    empty && scope.school && scope.term ? countIn({ term: scope.term }) : null,
-    empty && (scope.school || scope.term || scope.department) ? countIn({}) : null
+    empty && scope.school && (scope.term || hasExtra) ? countIn({ term: scope.term, ...extra }) : null,
+    empty && (scope.school || scope.term || scope.department || hasExtra) ? countIn({}) : null,
+    empty && hasExtra ? countIn(courseScope) : null
   ]);
   const nearby = empty ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
@@ -146,15 +157,16 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .sort((left, right) => right.terms.length - left.terms.length || right.offerings - left.offerings)
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
-  const [allTerms, allSchools, everywhere] = await widerCounts;
+  const [allTerms, allSchools, everywhere, withoutExtra] = await widerCounts;
 
   return {
     schools: schools?.data ?? [],
     terms: term !== 'all' && !options.includes(term) ? [term, ...options] : options,
     content: {
       kind: 'search' as const, filters, page, totalPages, result: result?.data ? { ...result.data, courses: result.data.courses.slice(0, searchPageSize) } : null,
-      suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere },
+      suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
       invalid: result?.response.status === 400,
+      invalidExtra: result?.response.status === 400 && hasExtra && !/[\r\n]/.test(query) && Array.from(query).length <= 100,
       departments: departments?.data ?? [...new Set((result?.data?.courses ?? []).flatMap((course) => course.department ? [course.department] : []))].sort()
     }
   };

@@ -456,7 +456,7 @@
   /* Long titles use the full line: balancing left a third of each line empty on phones. */
   h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; text-wrap: pretty !important; }
   /* The English name is secondary: one smaller line (full text in the tooltip and for screen readers). */
-  .en { overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; text-overflow: ellipsis; }
+  .en { color: var(--ink-2); font-size: var(--t-base); overflow-wrap: anywhere; text-wrap: pretty; }
   .key-facts { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; font-size: var(--t-md); }
   .key-facts > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; }
   .key-facts dt { color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
@@ -602,5 +602,8 @@
     .section-links a.here .num { color: var(--on-brand); }
     .course-page :is(#history, #forum-title, #about-title, #notes), .course-page :global(:is(#ratings, #external-reviews, #external-mine)) { scroll-margin-block-start: 10rem; }
     .forum .section-head .sub { display: none; }
+  }
+  @container page (max-width: 18rem) {
+    .crumbs { flex-wrap: wrap; }
   }
 </style>

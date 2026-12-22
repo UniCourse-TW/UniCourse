@@ -99,4 +99,7 @@
   .excerpt { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   h3, p { margin: 0; }
   h3 { font-size: var(--t-md); }
+  @container page (max-width: 18rem) {
+    .outbound a, .ptt-search { white-space: normal; }
+  }
 </style>

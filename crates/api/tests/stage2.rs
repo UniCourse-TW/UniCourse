@@ -1319,7 +1319,33 @@ async fn search_pages_sort_and_keep_totals(pool: PgPool) {
             .windows(2)
             .all(|rows| rows[0]["title"].as_str() <= rows[1]["title"].as_str())
     );
-    for extra in ["offset=-1", "sort=unknown", "term=%00"] {
+    // Only the 51 DEMO201 sections pass. Exercise both ways of counting matches
+    // (with and without a keyword), including the fallback past the last page.
+    for keyword in ["", "&q=DEMO2"] {
+        let filtered = format!(
+            "/api/courses/search?school=nthu&term=115-1&day=2&period=4&credits=3&openSeats=true{keyword}"
+        );
+        let page = call(&app, "GET", &format!("{filtered}&offset=50"), None, None).await;
+        assert_eq!(page.body["total"], 51, "{}", page.body);
+        assert_eq!(page.body["courses"].as_array().unwrap().len(), 1);
+        assert_eq!(page.body["courses"][0]["enrolled"], 1);
+        let past = call(&app, "GET", &format!("{filtered}&offset=51"), None, None).await;
+        assert_eq!(past.body, json!({"total": 51, "offset": 51, "courses": []}));
+    }
+    for extra in [
+        "offset=-1",
+        "sort=unknown",
+        "term=%00",
+        "day=0",
+        "day=8",
+        "day=1.5",
+        "period=%00",
+        "credits=-1",
+        "credits=NaN",
+        "credits=inf",
+        "credits=abc",
+        "openSeats=1",
+    ] {
         let response = call(
             &app,
             "GET",
@@ -1330,6 +1356,67 @@ async fn search_pages_sort_and_keep_totals(pool: PgPool) {
         .await;
         assert_eq!(response.status, StatusCode::BAD_REQUEST);
         assert_eq!(response.body["code"], "invalid_query");
+        assert!(response.body["message"].is_string());
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn search_filters_match_one_meeting_and_only_published_values(pool: PgPool) {
+    let mut split = synthetic_offering("SPLIT", "分日上課", 0);
+    split["schedule"] = json!([
+        {"day": 1, "periods": ["13", "A"]},
+        {"day": 7, "periods": ["3"]}
+    ]);
+    split["credits"] = json!(2.5);
+    split["capacity"] = json!(1);
+    let mut full = synthetic_offering("FULL", "額滿", 5);
+    full["schedule"] = json!([{"day": 1, "periods": ["3"]}]);
+    full["capacity"] = json!(5);
+    let mut zero = synthetic_offering("ZERO", "零名額", 0);
+    zero["capacity"] = json!(0);
+    zero["credits"] = json!(0);
+    let mut unpublished = synthetic_offering("UNKNOWN", "未公布人數", 0);
+    unpublished.as_object_mut().unwrap().remove("enrolled");
+    unpublished["capacity"] = json!(10);
+    unpublished["scheduleText"] = json!("星期一第3節");
+    let no_capacity = synthetic_offering("NONE", "未公布名額", 0);
+    import_offerings(
+        &pool,
+        NTHU,
+        vec![split, full, zero, unpublished, no_capacity],
+    )
+    .await;
+    let app = unicourse_api::router(pool);
+    for (query, expected) in [
+        ("", vec!["FULL", "NONE", "SPLIT", "UNKNOWN", "ZERO"]),
+        (
+            "openSeats=false&period=%20",
+            vec!["FULL", "NONE", "SPLIT", "UNKNOWN", "ZERO"],
+        ),
+        ("day=1", vec!["FULL", "SPLIT"]),
+        ("period=3", vec!["FULL", "SPLIT"]),
+        ("day=1&period=3", vec!["FULL"]),
+        ("day=7&period=3", vec!["SPLIT"]),
+        ("period=%20A%20", vec!["SPLIT"]),
+        ("period=a", vec![]),
+        ("credits=0", vec!["ZERO"]),
+        ("credits=2.5", vec!["SPLIT"]),
+        ("credits=2.501", vec![]),
+        ("openSeats=true", vec!["SPLIT"]),
+        ("day=1&period=3&openSeats=true", vec![]),
+    ] {
+        let path = format!("/api/courses/search?{query}");
+        let page = call(&app, "GET", &path, None, None).await;
+        assert_eq!(page.status, StatusCode::OK, "{path}: {}", page.body);
+        assert_eq!(page.body["total"], expected.len(), "{path}");
+        let mut codes: Vec<_> = page.body["courses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["courseCode"].as_str().unwrap())
+            .collect();
+        codes.sort_unstable();
+        assert_eq!(codes, expected, "{path}");
     }
 }
 

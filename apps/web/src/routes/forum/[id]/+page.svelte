@@ -652,4 +652,8 @@
     .guest-entry .login-actions { flex-basis: 100%; }
     .login-actions .cm-btn { padding-inline: var(--space-2); }
   }
+  @container page (max-width: 18rem) {
+    .course-title { padding-inline-end: 0; }
+    .course-title + .course-details > summary { position: static; }
+  }
 </style>

@@ -208,7 +208,7 @@ struct Search {
 impl Search {
     /// Give one attainable relaxation, not necessarily the smallest change.
     /// Called only after a complete search proved this credit range impossible.
-    fn credit_hint(&self, mut selected: Selection, mut remaining: u64) -> String {
+    fn credit_hint(&self, mut selected: Selection, mut remaining: u64) -> (String, Option<f64>) {
         while remaining != 0 {
             let i = remaining.trailing_zeros() as usize;
             remaining &= remaining - 1;
@@ -219,17 +219,21 @@ impl Search {
             }
         }
         if selected.mask != 0 {
-            format!(
-                "試把學分下限降到 {}，就有組合符合其餘已知限制。",
-                selected.credits as f64 / 100.0
+            let credits = selected.credits as f64 / 100.0;
+            (
+                format!("試把學分下限降到 {credits}，就有組合符合其餘已知限制。"),
+                Some(credits),
             )
         } else if let Some(min) = self.items.iter().map(|s| s.credits).min() {
-            format!(
-                "可選班次最少也有 {} 學分，請提高學分上限或另加低學分班次。",
-                min as f64 / 100.0
+            (
+                format!(
+                    "可選班次最少也有 {} 學分，請提高學分上限或另加低學分班次。",
+                    min as f64 / 100.0
+                ),
+                None,
             )
         } else {
-            "沒有可選班次，請調整保留時段或加入其他班次。".into()
+            ("沒有可選班次，請調整保留時段或加入其他班次。".into(), None)
         }
     }
 
@@ -287,6 +291,7 @@ pub(super) fn solve(request: &PlanRequest, candidates: Vec<Candidate>) -> PlanRe
         complete: true,
         examined: 0,
         reasons: vec![],
+        suggested_min_credits: None,
     };
     let mut ordered = vec![];
     let mut excluded_example = None;
@@ -379,7 +384,9 @@ pub(super) fn solve(request: &PlanRequest, candidates: Vec<Candidate>) -> PlanRe
         response
             .reasons
             .extend(conflict_example.map(|example| format!("例如，{example}")));
-        response.reasons.push(search.credit_hint(pinned, optional));
+        let (hint, minimum) = search.credit_hint(pinned, optional);
+        response.suggested_min_credits = minimum;
+        response.reasons.push(hint);
     }
     response.plans = search
         .best

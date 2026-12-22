@@ -213,13 +213,13 @@
             {#each current as o (o.id)}
               {@const included = request.offeringIds.includes(o.id)}
               {@const pinned = request.requiredIds.includes(o.id)}
-              {@const label = `${offeringLabel(o)} ID ${o.id}`}
+              {@const label = `${offeringLabel(o)} 課號 ${o.courseCode}`}
               {@const meetings = meetingLabels(o)}
               <li class:pinned class:excluded={!included}>
                 <div class="course">
                   <a href={`/courses/${o.id}`} aria-label={label}>{o.title}</a>
                   {#if !included}<span class="muted">未納入</span>{/if}
-                  <p>{schoolShort(o.schoolName)} · {sectionCode(o)} · ID {o.id} · {credits(o.credits) ?? '學分未公布'}</p>
+                  <p>{schoolShort(o.schoolName)} · {sectionCode(o)} · {credits(o.credits) ?? '學分未公布'}</p>
                   <p>{teachers(o) ?? '教師未公布'} · {meetings.length ? meetings.join('；') : '時間待確認'}</p>
                 </div>
                 <div class="switches">

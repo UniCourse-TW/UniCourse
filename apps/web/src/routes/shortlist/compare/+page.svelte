@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import { afterNavigate, goto } from '$app/navigation';
   import { page } from '$app/state';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
@@ -10,12 +11,14 @@
   import { instructorHref, schoolHref } from '$lib/overview-paths';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SeatFigure from '$lib/seat-figure.svelte';
-  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel } from '$lib/shortlist-format';
+  import ShortlistToggle from '$lib/shortlist-toggle.svelte';
+  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel, seatScale } from '$lib/shortlist-format';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
   import { eligibleForPlanner, meetingLabels } from '../offerings';
   import type { PageProps } from './$types';
+  import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
 
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
@@ -28,6 +31,17 @@
   onMount(() => { notesOpen = !candList?.offsetWidth; });
   let missing = $derived(data.comparison ? data.ids.length - items.length : 0);
   let unsaved = $derived(items.flatMap(({ offering }, index) => data.shortlist.ids.includes(offering.id) ? [] : [letters[index]]));
+  /**
+   * Sections of a shared link that were not saved when this page showed them. Their button stays after
+   * adding (as 「已加入 移出」), so focus and the way to take it back do not vanish under the reader.
+   */
+  const offered = new SvelteSet<string>();
+  $effect(() => {
+    if (data.shortlist.unavailable) return;
+    for (const { offering } of items) if (!data.shortlist.ids.includes(offering.id)) offered.add(offering.id);
+  });
+  let canAdd = $derived((id: string) => !data.shortlist.unavailable && (offered.has(id) || !data.shortlist.ids.includes(id)));
+  let addedHere = $derived(!unsaved.length && items.some(({ offering }) => offered.has(offering.id)));
   let canPlan = $derived(items.some(({ offering }) => eligibleForPlanner(offering)
     && data.shortlist.ids.includes(offering.id)));
   /** Notes come before the columns, so they name each one by letter and short name: 「C（臺師大 線性代數）」. */
@@ -37,12 +51,23 @@
   });
   // Different units never share a row or a scale. Keep the capacity fallback for schools
   // that publish no enrollment figures, and show the comparable values for the other columns.
+  let scaleMax = $derived(seatScale(items));
   let showCapacity = $derived(items.some(({ course }) => course.enrolledTotal == null && course.capacityTotal != null));
-  function maximum(metric: 'enrolled' | 'capacity') {
-    return Math.max(1, ...items.flatMap(({ course }) => course.series.map((point) => point[metric] ?? 0)));
+  /** What the charts of one metric share: every column has the same terms across and the same height. */
+  function trendOf(metric: Metric) {
+    const drawn = items.filter(({ course }) => (metric === 'enrolled' ? course.enrolledTotal : course.capacityTotal) != null);
+    const slots = drawn.flatMap(({ course }) => trendSlots(axis, course.series, metric));
+    const shared = new Set(drawn.map(sameCourse)).size > 1;
+    const states = new Set(slots.map((slot) => slot.state));
+    const hint = [
+      shared ? '各班共用同一學期軸與最高刻度' : '',
+      states.has('none') ? '空白是該學期沒有紀錄' : '',
+      states.has('unpublished') ? `「·」是有開課但未公布${metric === 'enrolled' ? '人數' : '名額'}` : ''
+    ].filter(Boolean).join('；');
+    return { max: Math.max(0, ...slots.map((slot) => slot.value ?? 0)), shared, hint };
   }
-  let enrolledMax = $derived(maximum('enrolled'));
-  let capacityMax = $derived(maximum('capacity'));
+  let axis = $derived(sharedTerms(items.map(({ course }) => course.series)));
+  let trends = $derived({ enrolled: trendOf('enrolled'), capacity: trendOf('capacity') });
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
   let legend = $derived(legendNames(items.map((item) => item.offering)));
 
@@ -62,16 +87,22 @@
     return enrolled == null && capacity == null ? '—' : `${enrolled ?? '—'}/${capacity ?? '—'}`;
   }
 
-  type Point = CompareItem['course']['series'][number];
-  /** 「111-1 至 115-1 共 9 期，每期 140–170 人」 */
-  function barsLabel(points: Point[], pick: (point: Point) => number | null | undefined, unit: string) {
-    const known = points.map(pick).filter((value): value is number => value != null);
+  const units = { enrolled: '人', capacity: '個名額' } as const;
+  /** 「113-1 至 115-1 共 5 期，每期 120–140 人；共用學期軸另有 4 期沒有紀錄；圖頂為共同最高 210 人」 */
+  function barsLabel(points: Point[], metric: Metric) {
+    const unit = units[metric];
+    const known = points.map((point) => point[metric]).filter((value): value is number => value != null);
     const span = points.length > 1 ? `${points[0].term} 至 ${points.at(-1)?.term} 共 ${points.length} 期` : `${points[0]?.term ?? ''} 1 期`;
     if (!known.length) return `${span}，都未公布`;
     const low = Math.min(...known);
     const high = Math.max(...known);
     const missingCount = points.length - known.length;
-    return `${span}，每期 ${low === high ? displayValue(low) : `${displayValue(low)}–${displayValue(high)}`} ${unit}${missingCount ? `，${missingCount} 期未公布` : ''}`;
+    const blanks = axis.length - points.length;
+    return `${span}，每期 ${low === high ? displayValue(low) : `${displayValue(low)}–${displayValue(high)}`} ${unit}${missingCount ? `，${missingCount} 期未公布` : ''}${blanks ? `；共用學期軸另有 ${blanks} 期沒有紀錄` : ''}；圖頂為${topLabel(metric)}`;
+  }
+  /** The value at the top line of every chart in the row. */
+  function topLabel(metric: Metric) {
+    return `${trends[metric].shared ? '共同' : ''}最高 ${displayValue(trends[metric].max)} ${units[metric]}`;
   }
 
   function newerTerm(item: CompareItem) {
@@ -89,6 +120,8 @@
     matchLabel?: string;
     /** A short caveat under the row name. */
     hint?: string;
+    /** The cell is a chart on the shared term axis: every column gets the same width for it. */
+    chart?: boolean;
   }
   /** Course-wide rows are equal for sections of the same course (same school and 課號). */
   const sameCourse = (item: CompareItem) => `${item.offering.school}|${item.offering.courseCode}`;
@@ -107,15 +140,15 @@
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
         { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' },
-        { key: 'seats', label: '修課人數／名額', cell: seatsCell, value: seatsValue }
+        { key: 'seats', label: '修課人數／名額', hint: scaleMax && items.some(({ seats }) => seats.capacity != null) ? `修課人數長條滿格＝${scaleMax} 人（本次比較）・刻線＝名額` : undefined, cell: seatsCell, value: seatsValue }
       ]
     },
     {
       key: 'course', title: '這門課的歷年資料', note: '同校同課號，所有已收錄學期',
       rows: [
         { key: 'history', label: '開課紀錄', cell: historyCell, value: sameCourse, matchLabel: '同一門課' },
-        { key: 'trend', label: '歷年修課人數', cell: trendCell, value: sameCourse, matchLabel: '同一門課' },
-        ...(showCapacity ? [{ key: 'capacity', label: '歷年名額', hint: '名額是開放選課的上限，與實際修課人數分開計算', cell: capacityCell, value: sameCourse, matchLabel: '同一門課' }] : []),
+        { key: 'trend', label: '歷年修課人數', hint: trends.enrolled.hint || undefined, chart: true, cell: trendCell, value: sameCourse, matchLabel: '同一門課' },
+        ...(showCapacity ? [{ key: 'capacity', label: '歷年名額', hint: ['名額是開放選課的上限，與實際修課人數分開計算', trends.capacity.hint].filter(Boolean).join('；'), chart: true, cell: capacityCell, value: sameCourse, matchLabel: '同一門課' }] : []),
         // The latest term is course-wide, but the link to a newer section depends on this offering.
         { key: 'latest', label: '最新學期', cell: latestCell, value: (item) => `${sameCourse(item)}|${newerTerm(item)}|${item.offering.active}`, matchLabel: '同一門課' }
       ]
@@ -250,8 +283,7 @@
 {/snippet}
 
 {#snippet seatsCell(item: CompareItem)}
-  <!-- The same figure as search and the shortlist: 修課 / 名額 人, percent or a status word, and a bar to the quota. -->
-  <SeatFigure enrolled={item.seats.enrolled} capacity={item.seats.capacity} />
+  <SeatFigure {scaleMax} enrolled={item.seats.enrolled} capacity={item.seats.capacity} />
 {/snippet}
 
 {#snippet historyCell(item: CompareItem)}
@@ -260,26 +292,30 @@
   <span class="sub">共 {displayValue(course.offerings)} 班・<span class="mono">{course.courseCode}</span></span>
 {/snippet}
 
-{#snippet bars(points: Point[], pick: (point: Point) => number | null | undefined, unit: string, capacity = false)}
-  <!-- The axis is exactly as wide as the bars, so the last term label sits under the last bar. -->
-  <span class="trend" style:--n={points.length}>
-    <span class="bars" class:capacity role="img" aria-label={barsLabel(points, pick, unit)}>
-      {#each points as point (point.term)}
-        {@const value = pick(point)}
-        <span class="bar" class:none={value == null} class:zero={value === 0} style:block-size={value == null ? '100%' : `${(100 * value) / (capacity ? capacityMax : enrolledMax)}%`}
-          title={`${point.term}：${value == null ? '未公布' : `${displayValue(value)} ${unit}`}`}></span>
+{#snippet bars(points: Point[], metric: Metric)}
+  {@const slots = trendSlots(axis, points, metric)}
+  {@const blanks = slots.filter((slot) => slot.state === 'none')}
+  <!-- Same terms, width and top line in every column; the axis labels name the shared axis, not this course's own span. -->
+  <span class="trend" style:--n={axis.length}>
+    <span class="bar-top" aria-hidden="true">{topLabel(metric)}</span>
+    <span class="bars" class:capacity={metric === 'capacity'} role="img" aria-label={barsLabel(points, metric)}>
+      {#each slots as { term, state, value } (term)}
+        <span class="slot {state}" title={`${term}：${state === 'none' ? '沒有紀錄' : state === 'unpublished' ? '未公布' : `${displayValue(value)} ${units[metric]}`}`}>
+          {#if state === 'value'}<span class="bar" style:block-size={`${(100 * (value ?? 0)) / trends[metric].max}%`}></span>
+          {:else if state === 'zero'}0{:else if state === 'unpublished'}·{/if}
+        </span>
       {/each}
     </span>
-    {#if points.length > 1}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span><span>{points.at(-1)?.term}</span></span>
-    {:else if points.length}<span class="bar-axis mono" aria-hidden="true"><span>{points[0].term}</span></span>{/if}
+    <span class="bar-axis mono" aria-hidden="true"><span>{axis[0]}</span>{#if axis.length > 1}<span>{axis.at(-1)}</span>{/if}</span>
   </span>
   <!-- The exact value of every term, for touch and keyboard readers (the bars' titles need a mouse). -->
-  {#if points.length > 1}
+  {#if axis.length > 1}
     <details class="series-data">
       <summary>逐期數值</summary>
       <ul class="ui-tabular">
-        {#each points as point (point.term)}{@const value = pick(point)}<li><span class="mono">{point.term}</span> {value == null ? '未公布' : `${displayValue(value)} ${unit}`}</li>{/each}
+        {#each points as point (point.term)}{@const value = point[metric]}<li><span class="mono">{point.term}</span> {value == null ? '未公布' : `${displayValue(value)} ${units[metric]}`}</li>{/each}
       </ul>
+      {#if blanks.length}<p class="blank-terms">沒有紀錄：{blanks.map((slot) => slot.term).join('、')}</p>{/if}
     </details>
   {/if}
 {/snippet}
@@ -287,7 +323,7 @@
 {#snippet trendCell(item: CompareItem)}
   {@const course = item.course}
   {#if course.enrolledTotal != null}
-    {@render bars(course.series, (point) => point.enrolled, '人')}
+    {@render bars(course.series, 'enrolled')}
     <span class="sub">累計 <span class="num">{displayValue(course.enrolledTotal)}</span> 人次・{course.enrolledTerms}/{course.terms} 期有公布</span>
   {:else}{@render missingText(course.capacityTotal != null ? '未公布人數，名額見下列' : '歷年人數與名額都未公布')}{/if}
 {/snippet}
@@ -295,7 +331,7 @@
 {#snippet capacityCell(item: CompareItem)}
   {@const course = item.course}
   {#if course.capacityTotal != null}
-    {@render bars(course.series, (point) => point.capacity, '個名額', true)}
+    {@render bars(course.series, 'capacity')}
     <span class="sub">累計 <span class="num">{displayValue(course.capacityTotal)}</span> 個名額・{course.capacityTerms}/{course.terms} 期有公布</span>
   {:else}{@render missingText('歷年名額未公布')}{/if}
 {/snippet}
@@ -337,7 +373,8 @@
 {/snippet}
 
 {#snippet candidate(item: CompareItem, index: number)}
-  <div class="cand-box">
+  {@const id = item.offering.id}
+  <div class="cand-box" class:two-actions={canAdd(id) && items.length > 2}>
   <span class="letter" aria-hidden="true">{letters[index]}</span>
   <span class="cand-text">
     <a class="cand-title" href={`/courses/${item.offering.id}`}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
@@ -347,10 +384,11 @@
       <span class="badges">{#if item.offering.isDemo}<Badge label="示範" tone="demo" />{/if}{#if !item.offering.active}<Badge label="已下架" tone="inactive" />{/if}</span>
     {/if}
   </span>
-  <!-- Only the view is changed here; the shortlist itself is managed on /shortlist. -->
-  {#if items.length > 2}
+  <!-- 「加入」 saves an unsaved section and leaves the view alone; 「不比這班」 changes only the view. -->
+  {#if canAdd(id) || items.length > 2}
     <span class="cand-actions">
-      <a class="drop" href={without(item.offering.id)} onclick={() => dropped(index)} aria-label={`不比這班：${letters[index]}（${offeringLabel(item.offering)}），不會更動候選清單`}>不比這班</a>
+      {#if canAdd(id)}<ShortlistToggle {id} size="compact" label={`${letters[index]}（${offeringLabel(item.offering)}）`} />{/if}
+      {#if items.length > 2}<a class="drop" href={without(id)} onclick={() => dropped(index)} aria-label={`不比這班：${letters[index]}（${offeringLabel(item.offering)}），不會更動候選清單`}>不比這班</a>{/if}
     </span>
   {/if}
   </div>
@@ -369,7 +407,9 @@
   <header class="head">
     <h1 tabindex="-1" bind:this={heading}>{items.length >= 2 ? `並排比較 ${items.length} 個班次` : '比較候選班次'}</h1>
     <p class="dek">班次看當學期，歷年資料彙整同校同課號的所有學期。</p>
-    <p class="stored">{data.shortlist.source === 'account' ? `候選清單存在帳號 @${data.user?.username ?? ''}` : '候選清單存在這個瀏覽器（未登入）'}</p>
+    {#if !unsaved.length && !data.shortlist.unavailable}
+      <p class="stored">{data.shortlist.source === 'account' ? `候選清單存在帳號 @${data.user?.username ?? ''}` : '候選清單存在這個瀏覽器（未登入）'}</p>
+    {/if}
   </header>
 
   {#if data.error}
@@ -392,7 +432,9 @@
     {#if data.shortlist.unavailable}
       <p class="limit-note">暫時無法確認哪些班次已存到帳號，仍可查看這次比較。</p>
     {:else if unsaved.length}
-      <p class="limit-note">其中 {unsaved.length} 班未加入候選（{unsaved.join('、')}）。點課名到班次頁即可加入。</p>
+      <p class="limit-note">其中 {unsaved.length} 班未加入候選（{unsaved.join('、')}），可用各班的「加入」直接存到候選清單，這次比較不會變。</p>
+    {:else if addedHere}
+      <p class="limit-note done">這次比較的 {items.length} 班都已在候選清單。</p>
     {/if}
     {#if data.requested > items.length + missing || missing > 0}
       <p class="limit-note">{data.requested > data.ids.length ? `一次最多比較 ${data.ids.length} 班，只顯示前 ${data.ids.length} 班。` : ''}{missing > 0 ? `有 ${missing} 個班次已找不到，沒有列出。` : ''}</p>
@@ -474,11 +516,11 @@
               {#if shortcuts.has(row.key)}<a class="jump-back" href="#compare-jumps">回目錄 ↑</a>{/if}
               <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
               {#if allSame}
-                <div class="p-cell only">{@render row.cell(items[0])}</div>
+                <div class="p-cell only" class:chart={row.chart}>{@render row.cell(items[0])}</div>
               {:else}
                 <dl>
                   {#each cells(row) as group (group.join())}
-                    <div class="p-cell"><dt>{#each group as index (index)}<span class="letter small">{letters[index]}</span><span class="cell-name" aria-hidden="true">{legend[index]}</span><span class="sr-only">{offeringLabel(items[index].offering)}</span>{/each}</dt><dd>{@render row.cell(items[group[0]])}</dd></div>
+                    <div class="p-cell" class:chart={row.chart}><dt>{#each group as index (index)}<span class="identity"><span class="letter small">{letters[index]}</span><span class="cell-name" aria-hidden="true">{legend[index]}</span><span class="sr-only">{offeringLabel(items[index].offering)}</span></span>{/each}</dt><dd>{@render row.cell(items[group[0]])}</dd></div>
                   {/each}
                 </dl>
               {/if}
@@ -512,6 +554,7 @@
   .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .dek { margin: var(--space-1) 0 0; color: var(--ink-2); font-size: var(--t-base); }
   .limit-note { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--warn); color: var(--ink-2); font-size: var(--t-base); }
+  .limit-note.done { border-inline-start-color: var(--up); }
   .notes { padding: var(--space-1) var(--space-4); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--info) 5%, var(--panel-raised)); }
   .notes h2 { display: inline; margin: 0; font-size: var(--t-base); }
   .notes summary { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; list-style: none; }
@@ -563,13 +606,16 @@
   .series-data summary { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; cursor: pointer; }
   .series-data ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--ink-2); }
   .series-data li { white-space: nowrap; }
+  .blank-terms { margin: 0; color: var(--muted); }
+  /* --n is the shared axis, so every column's chart has the same width and the same term at the same place. */
   .trend { display: block; inline-size: min(100%, 12rem, calc(var(--n) * 1.25rem + (var(--n) - 1) * 2px)); min-inline-size: 5.5rem; }
-  .bars { display: flex; align-items: end; gap: 2px; block-size: 2.5rem; padding-block-end: 1px; border-block-end: 1px solid var(--axis); }
-  .bar { flex: 1 1 0; border-radius: 2px 2px 0 0; background: var(--series-1); }
-  .bar.zero { box-shadow: 0 0 0 0.5px var(--series-1); }
-  .bar.none { background: transparent; border: 1px dashed var(--axis); border-block-end: 0; }
+  .bar-top { display: block; color: var(--muted); font-size: var(--t-xs); line-height: 1.4; white-space: nowrap; }
+  .bars { display: flex; align-items: stretch; gap: 2px; block-size: 2.5rem; border-block-start: 1px dashed var(--axis); border-block-end: 1px solid var(--axis); }
+  .slot { display: flex; flex: 1 1 0; flex-direction: column; justify-content: end; align-items: center; min-inline-size: 0; color: var(--ink-2); font-size: var(--t-xs); font-weight: 700; line-height: 1; }
+  /* A small number next to a large maximum still shows: only a term without a record is blank. */
+  .bar { inline-size: 100%; min-block-size: 2px; border-radius: 2px 2px 0 0; background: var(--series-1); }
   /* Capacity drawn in place of enrolment: outlined, so it never reads as students. */
-  .bars.capacity .bar:not(.none, .zero) { border: 1.5px solid var(--series-1); border-block-end: 0; background: color-mix(in srgb, var(--series-1) 14%, transparent); }
+  .bars.capacity .bar { box-sizing: border-box; min-block-size: 3px; border: 1.5px solid var(--series-1); border-block-end: 0; background: color-mix(in srgb, var(--series-1) 14%, transparent); }
   .bar-axis { display: flex; justify-content: space-between; gap: var(--space-1); color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }
   .stored { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
@@ -605,7 +651,6 @@
     .three .grid thead th { position: static; }
   }
   .grid thead .cand { font-weight: 450; }
-  .grid .cand :global(.shortlist-toggle) { margin-block-start: var(--space-1); }
   .grid tbody th[scope='row'] { overflow-wrap: normal; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
   .grid tr.group th { padding-block: var(--space-2) var(--space-1); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); font-weight: 750; }
   .grid tr.group .group-note { display: inline; margin-inline-start: var(--space-2); }
@@ -632,11 +677,15 @@
     .p-group h2 { margin: 0; padding: var(--space-2) var(--space-3); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); }
     .p-row { padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
     .p-row h3 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
-    .p-row dl { display: grid; gap: var(--space-2); margin: 0; }
+    /* One letter column for the whole row, so charts and meters below each other start at the same x. */
+    .p-row dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); margin: 0; }
+    .identity { display: inline-flex; align-items: baseline; gap: var(--space-1); max-inline-size: 100%; }
     .p-cell dt { display: flex; flex-wrap: wrap; align-content: start; gap: 2px; max-inline-size: 5.5rem; }
-    .p-cell { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
+    .p-cell { display: grid; grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); grid-template-columns: subgrid; gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
     .p-cell.only { display: block; }
     .p-cell dd { margin: 0; min-width: 0; }
+    .trend { inline-size: min(100%, calc(var(--n) * 2.5rem)); }
+    .bars { block-size: 3rem; }
     .p-jump { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-2); }
     .p-jump a, .jump-back { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 650; }
     .p-jump > a { border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel-raised); text-decoration: none; }
@@ -650,12 +699,14 @@
     .p-group h2, .p-row, .p-row :is(summary, a) { scroll-margin-block-start: 6rem; }
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); }
-    .legend { position: fixed; inset-block-start: var(--shell-height, 0px); inset-inline: var(--space-4); z-index: 6; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); margin-block-end: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: var(--t-sm); font-weight: 600; }
+    .legend { position: fixed; inset-block-start: var(--shell-height, 0px); inset-inline: var(--space-4); z-index: 6; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); margin-block-end: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); font-size: var(--t-sm); font-weight: 600; }
     .legend > span { display: flex; align-items: start; gap: var(--space-1); min-width: 0; }
     .legend-name { min-width: 0; }
     .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
     .cands .cand-box { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
     .cands .cand-box .cand-actions { grid-column: 3; }
+    /* Two buttons go under the text: beside it they would squeeze the course name. */
+    .cands .two-actions .cand-actions { grid-column: 2 / -1; }
     .cands .cand-text { display: block; font-size: var(--t-sm); line-height: 1.45; }
     .cands .cand-text > * { display: inline; }
     .cands .cand-title { display: inline-flex; max-inline-size: 100%; margin-inline-end: var(--space-1); font-size: var(--t-base); }
@@ -675,6 +726,7 @@
     .p-row dl { gap: var(--space-1); }
     .p-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
     .p-cell dd { max-inline-size: 100%; }
+    .p-cell.chart dd { flex: 1 1 100%; }
     .p-cell :global(.nums) { white-space: normal; }
     .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
     .p-cell .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
@@ -683,6 +735,8 @@
   /* Without a floating legend, keep each short name beside its column letter. */
   .cell-name { display: none; }
   :global(html[data-large-text]) .p-cell:not(.only), .inline-labels .p-cell:not(.only) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+  /* With names beside the letters, a chart takes its own full line so all of them keep one width. */
+  :global(html[data-large-text]) .p-cell.chart:not(.only) dd, .inline-labels .p-cell.chart:not(.only) dd { flex: 1 1 100%; }
   :global(html[data-large-text]) .p-cell dt, .inline-labels .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
   :global(html[data-large-text]) .cell-name, .inline-labels .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
 </style>

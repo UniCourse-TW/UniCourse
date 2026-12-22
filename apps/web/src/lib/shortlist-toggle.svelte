@@ -39,7 +39,7 @@
     if (!result.ok) return shortlistUi.notify({ text: result.message, tone: 'error' });
     if (!adding) onremoved?.();
     shortlistUi.notify(adding
-      ? { text: `已加入候選（共 ${count(result)} 班）`, tone: 'done', link: { href: compareHref, label: '看候選與比較' } }
+      ? { text: `已加入候選（共 ${count(result)} 班）`, tone: 'done', link: page.url.pathname.startsWith('/shortlist') ? undefined : { href: compareHref, label: '看候選與比較' } }
       : { text: `已移出候選（共 ${count(result)} 班）`, tone: 'done', undo: { label: '復原', run: undo } });
   }
 

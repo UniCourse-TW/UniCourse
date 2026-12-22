@@ -8,7 +8,13 @@ export const searchSorts = [
   { value: 'title', label: '依課名排序' }
 ] as const satisfies readonly { value: SearchSort; label: string }[];
 
+export const courseDays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+
 export interface OverviewSearchFilters {
+  day?: number;
+  period?: string;
+  credits?: number;
+  openSeats?: boolean;
   query: string;
   school: string;
   term: string;
@@ -23,6 +29,10 @@ export function overviewSearchHref(filters: Partial<OverviewSearchFilters> & { p
   if (filters.school) params.set('school', filters.school);
   if (filters.term) params.set('term', filters.term);
   if (filters.department) params.set('department', filters.department);
+  if (filters.day != null) params.set('day', String(filters.day));
+  if (filters.period) params.set('period', filters.period);
+  if (filters.credits != null) params.set('credits', String(filters.credits));
+  if (filters.openSeats) params.set('openSeats', 'true');
   if (filters.sort && filters.sort !== 'relevance') params.set('sort', filters.sort);
   if (filters.group) params.set('group', filters.group);
   if (filters.page && filters.page > 1) params.set('page', String(filters.page));

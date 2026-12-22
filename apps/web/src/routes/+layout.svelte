@@ -74,9 +74,15 @@
 
   afterNavigate(({ from, to }) => {
     accountOpen = false;
-    // An undo offer belongs to the page it was made on.
-    if (shortlistUi.notice?.undo && from && to && from.url.pathname !== to.url.pathname) shortlistUi.dismiss();
+    // A previous page's confirmation or undo prompt must not cover the next task.
+    if (from && to && from.url.pathname !== to.url.pathname) shortlistUi.dismiss();
   });
+
+  function resumeNotice(event: MouseEvent | FocusEvent) {
+    const toast = event.currentTarget as HTMLElement;
+    if (toast.matches(':hover') || (event.relatedTarget instanceof Node && toast.contains(event.relatedTarget))) return;
+    if (!toast.contains(document.activeElement)) shortlistUi.resume();
+  }
 
   const tabs = [
     { href: '/', label: '查課' },
@@ -165,7 +171,8 @@
   {#if notice}
     {#key shortlistUi.serial}
       <!-- svelte-ignore a11y_no_static_element_interactions (Pointer and focus only pause the auto-hide timer.) -->
-      <div class="toast" class:error={notice.tone === 'error'} onmouseenter={() => shortlistUi.hold()} onfocusin={() => shortlistUi.hold()}>
+      <div class="toast" class:error={notice.tone === 'error'} onmouseenter={() => shortlistUi.hold()} onfocusin={() => shortlistUi.hold()}
+          onmouseleave={resumeNotice} onfocusout={resumeNotice}>
         <span class="toast-text">{notice.text}</span>
         {#if notice.link}<a href={notice.link.href} onclick={() => shortlistUi.dismiss()}>{notice.link.label} <span aria-hidden="true">→</span></a>{/if}
         {#if notice.undo}<button type="button" onclick={notice.undo.run}>{notice.undo.label}</button>{/if}
@@ -270,7 +277,7 @@
   .progress { position: absolute; z-index: 1; inset-block-end: -1px; inset-inline-start: 0; height: 2px; width: 35%; background: var(--brand); pointer-events: none; animation: progress 1s ease-in-out infinite alternate; }
   @keyframes progress { from { transform: translateX(0); } to { transform: translateX(185%); } }
   @media (prefers-reduced-motion: reduce) { .progress { width: 100%; animation: none; } }
-  .page { flex: 1; padding-block: clamp(1.5rem, 4vw, 3rem) var(--space-12); }
+  .page { container: page / inline-size; flex: 1; padding-block: clamp(1.5rem, 4vw, 3rem) var(--space-12); }
   .page.course-search-page { padding-block-start: clamp(1rem, 3vw, 2rem); }
   .page.empty-search { flex: 0; padding-block-end: var(--space-6); }
   .page.empty-search ~ .site-footer { flex: 1; }
@@ -321,5 +328,20 @@
   @container shell (max-width: 14rem) {
     .nav-shortlist svg { display: block; }
     .nav-shortlist .label { display: none; }
+  }
+  @container page (max-width: 18rem) {
+    /* When enlarged type leaves very little room, maintain the usual phone gutters
+           inside cards and a 48px touch target. Text continues to follow the user's setting. */
+    .page > :global(*) {
+      overflow-wrap: anywhere;
+      --target-min: 48px;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+    }
   }
 </style>
