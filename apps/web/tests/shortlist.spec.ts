@@ -68,6 +68,7 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(page.getByText('這門課在 115-1 也有開課')).toBeVisible();
 
   // Tick the older one too (only the newest term is pre-ticked) and compare.
+  await expect(page.locator('#compare-hint')).toContainText('再選 1 班');
   await page.getByRole('checkbox', { name: /114-2/ }).check();
   await page.getByRole('button', { name: '比較所選 2 班' }).click();
   await expect(page).toHaveURL(/\/shortlist\/compare\?ids=\d+\.\d+$/);
@@ -81,6 +82,9 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(offering.getByRole('listitem').filter({ hasText: /^教師/ })).toContainText('王示範');
   const history = page.getByRole('region', { name: /這門課的歷年資料/ });
   await expect(history.getByText('累計 113 人次・2/2 期有公布').first()).toBeVisible();
+  // A is current, B is older. Their history is shared, but only B has a newer section.
+  await expect(history.getByRole('link', { name: /看最新班次/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', '/shortlist/plan');
   await expect(page.getByRole('img', { name: /114-2 至 115-1 共 2 期/ }).first()).toBeVisible();
   await page.getByRole('link', { name: /回到搜尋結果/ }).first().click();
   await expect(page).toHaveURL(searchUrl);
@@ -208,6 +212,7 @@ test('dropping a column from the comparison can be undone', async ({ page }) => 
   const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '3' } });
   const ids = ((await response.json()) as { courses: { id: string }[] }).courses.map((course) => course.id).slice(0, 3);
   expect(ids).toHaveLength(3);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
   await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
   await page.getByRole('link', { name: /^不比這班：A（/ }).first().click();
@@ -215,6 +220,50 @@ test('dropping a column from the comparison can be undone', async ({ page }) => 
   await expect(page.getByText('已從這次比較拿掉 A，它仍在候選清單')).toBeVisible();
   await page.getByRole('button', { name: '復原', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
+});
+
+test('a shared comparison does not claim unsaved sections are in the shortlist', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '3' } });
+  const ids = ((await response.json()) as { courses: { id: string }[] }).courses.slice(0, 3).map((o) => o.id);
+  await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
+  await expect(page.getByText(/其中 3 班未加入候選/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveCount(0);
+  await page.getByRole('link', { name: /^不比這班：A/ }).click();
+  await expect(page.getByText('已從這次比較拿掉 A', { exact: true })).toBeVisible();
+  await expect(page.getByText(/其中 2 班未加入候選/)).toBeVisible();
+});
+
+test('unresolved IDs stay distinct from an empty shortlist and can be removed', async ({ page }) => {
+  await page.context().addCookies([{ name: 'uc_shortlist', value: '999999999', domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: '有 1 班找不到資料' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '還沒有候選班次' })).toHaveCount(0);
+  await page.getByText('查看班次 ID 與移出選項').click();
+  await page.getByRole('button', { name: '移出班次 ID 999999999' }).click();
+  await expect(page.getByRole('heading', { name: '還沒有候選班次' })).toBeVisible();
+});
+
+test('at the comparison limit a phone can jump to the first checked row and swap it', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '5' } });
+  const ids = ((await response.json()) as { courses: { id: string }[] }).courses.slice(0, 5).map((o) => o.id);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const selected = page.locator('.pick input:checked');
+  await expect(selected).toHaveCount(4);
+  const first = await selected.first().inputValue();
+  const next = await page.locator('.pick input:not(:checked)').inputValue();
+  await page.getByRole('link', { name: '查看已選' }).click();
+  await expect(page).toHaveURL(new RegExp(`#item-${first}$`));
+  await selected.first().uncheck();
+  await page.locator(`.pick input[value="${next}"]`).check();
+  await expect(selected).toHaveCount(4);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: '比較所選 4 班' }).click();
+  await expect(page.getByRole('heading', { name: '並排比較 4 個班次' })).toBeVisible();
+  await expect(page.locator('.phone .cell-name').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test.describe('without JavaScript', () => {

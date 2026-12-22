@@ -108,6 +108,16 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const fragments = codePrefix ? [codePrefix] : looksLikeName ? [chars.slice(0, chunk).join('').trim(), chars.slice(-chunk).join('').trim()] : [];
   const empty = result?.data?.total === 0;
   const directory = empty ? client.GET('/api/institutions').catch(() => null) : null;
+  // Nothing here: count what each wider scope would find, so the way out is a choice, not a guess.
+  // `null` means the count is unknown (request failed), which is not the same as 0.
+  const countIn = (wider: { school?: string; term?: string; department?: string }) => client.GET('/api/courses/search', {
+    params: { query: { ...wider, q: query || undefined, sort: 'relevance' } }
+  }).then((response) => response.data?.total ?? null).catch(() => null);
+  const widerCounts = Promise.all([
+    empty && scope.term ? countIn({ ...scope, term: undefined }) : null,
+    empty && scope.school && (scope.term || !query) ? countIn({ term: scope.term }) : null,
+    empty && query && (scope.school || scope.term || scope.department) ? countIn({}) : null
+  ]);
   const nearby = empty ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
   }).catch(() => null))) : [];
@@ -129,12 +139,14 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .sort((left, right) => right.terms.length - left.terms.length || right.offerings - left.offerings)
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
+  const [allTerms, allSchools, everywhere] = await widerCounts;
+
   return {
     schools: schools?.data ?? [],
     terms: term !== 'all' && !options.includes(term) ? [term, ...options] : options,
     content: {
       kind: 'search' as const, filters, page, totalPages, result: result?.data ? { ...result.data, courses: result.data.courses.slice(0, searchPageSize) } : null,
-      suggestions, exampleQueries, browseSchools,
+      suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere },
       invalid: result?.response.status === 400,
       departments: departments?.data ?? [...new Set((result?.data?.courses ?? []).flatMap((course) => course.department ? [course.department] : []))].sort()
     }

@@ -31,7 +31,10 @@
 {:else if !data.offerings.length}
   <section>
     <h2>先加入清大或陽明交大的班次</h2>
-    <p>在查課結果按「加入候選」，再回來安排課表。已下架或其他學校的班次會保留在候選清單。</p>
+    {#if data.shortlist.ids.length}
+      <p>目前候選的 {data.shortlist.ids.length} 班來自其他學校、已下架或找不到。仍可回候選清單查看。</p>
+    {/if}
+    <p>在查課結果按「加入候選」，再回來安排課表。</p>
     <a href="/?school=nthu">查清大課程 →</a>
     <a href="/?school=nycu">查陽明交大課程 →</a>
   </section>
@@ -50,7 +53,9 @@
   h1, h2, p { margin: 0; }
   h1 { font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   h2 { font-size: var(--t-lg); }
-  p { margin-block-start: var(--space-1); color: var(--ink-2); }
+  p { margin-block-start: var(--space-1); color: var(--ink-2); font-size: var(--t-base); }
+  header p + p { color: var(--muted); font-size: var(--t-sm); }
+  @media (max-width: 40rem) { h1 { font-size: var(--t-2xl); } }
   .skipped, noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }
   section { padding: var(--space-5); border-radius: var(--radius-panel); background: var(--panel); border: 1px solid var(--line); }
   header > a, section a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 650; }

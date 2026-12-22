@@ -19,6 +19,7 @@
   import StatTile from '$lib/ui/StatTile.svelte';
   import StatusPill from '$lib/ui/StatusPill.svelte';
   import ChartValues from '$lib/ui/ChartValues.svelte';
+  import { detailsPopover } from '$lib/details-popover';
   import { changeQuery } from '$lib/ui/format';
   import type { TableColumn } from '$lib/ui/types';
   import type { PageProps } from './$types';
@@ -294,7 +295,7 @@
       {/if}
     </div>
     {#if data.schools.length === 0}
-      <EmptyState title="沒有符合的學校" description="換個校名，或取消「有第三方站的學校」。">
+      <EmptyState title="沒有符合的學校" description={filters.third ? '換個校名，或取消「有第三方站的學校」。' : '符合的網站都屬於跨校或全國平台，列在下方。'}>
         {#snippet action()}<a class="action" href="/landscape">清除篩選</a>{/snippet}
       </EmptyState>
     {:else}
@@ -333,8 +334,6 @@
     </div>
   </details>
 {/snippet}
-
-<svelte:window onkeydown={(event) => { if (event.key === 'Escape' && filtersOpen) filtersOpen = false; }} />
 
 <div class="landscape" id="top">
   <header class="page-head">
@@ -405,7 +404,7 @@
       }}>
         {filters.status === 'active' ? '取消只看運作中' : '只看運作中'}
       </a>
-      <details class="more" bind:open={filtersOpen}>
+      <details class="more" bind:open={filtersOpen} {@attach detailsPopover}>
         <summary>篩選{#if selectCount}<span class="badge-count">{selectCount}</span>{/if}</summary>
         <!-- svelte-ignore a11y_no_static_element_interactions (change events bubble from the selects inside) -->
         <div class="fields" onchange={() => submitSoon()}>
@@ -759,7 +758,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
   /* Charts: stacked status bars per system and a ranked bar list, side by side and about as tall. */
-  .viz { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-3); align-items: stretch; }
+  .viz { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); gap: var(--space-3); align-items: stretch; }
   .finder { position: relative; display: grid; gap: var(--space-1); flex: 1 1 16rem; min-inline-size: 0; }
   .finder-label { color: var(--ink-2); font-size: var(--t-sm); }
   .finder-list[hidden] { display: none; }
@@ -810,6 +809,7 @@
   section { display: grid; gap: var(--space-3); min-inline-size: 0; }
   .action { display: inline-flex; align-items: center; min-block-size: 2rem; padding: 0 var(--space-1); border-radius: var(--radius-control); font-size: var(--t-base); font-weight: 600; }
   .site-cell { display: block; overflow-wrap: anywhere; }
+  .third { grid-template-columns: minmax(0, 1fr); }
   .third-table :global(table) { table-layout: fixed; }
   .third-table :global(thead a) {
     display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min);

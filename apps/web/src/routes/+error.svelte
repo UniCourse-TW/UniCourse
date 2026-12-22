@@ -75,7 +75,7 @@
     if (route.startsWith('/u/')) {
       return {
         title: '找不到這位使用者',
-        description: '帳號可能已更名或不存在。',
+        description: '請確認帳號拼法，或從論壇文章的署名開啟個人頁。',
         primary: FORUM,
         secondary: { href: '/', label: '回首頁' }
       };

@@ -43,7 +43,7 @@
   let notFound = $derived(status === 404);
   let heading = $derived(title ?? (notFound ? '找不到這個頁面' : '暫時無法顯示'));
   let detail = $derived(
-    description ?? (notFound ? '網址可能有誤，或這個頁面已被移除。' : (message ?? '請稍後再試；查課以外的頁面不受影響。'))
+    description ?? (notFound ? '網址可能有誤，或這個頁面已被移除。' : (message ?? '請稍後再試，或先回首頁。'))
   );
   let first = $derived(primary ?? (notFound ? { href: '/', label: '回首頁' } : { href: retryHref ?? '/', label: '重試' }));
   let second = $derived(secondary ?? (notFound ? { href: '/schools', label: '看各校收錄狀態' } : { href: '/', label: '回首頁' }));
@@ -57,7 +57,8 @@
   let copyStatus = $state<'copied' | 'failed' | ''>('');
   async function copyAddress() {
     try {
-      await navigator.clipboard.writeText(location.href);
+      // Only the displayed dead path belongs in a public report, never a private query or fragment.
+      await navigator.clipboard.writeText(location.origin + location.pathname);
       copyStatus = 'copied';
     } catch {
       copyStatus = 'failed';
@@ -142,7 +143,7 @@
     <div class="diagnostic">
       <p class="diag-label">你開啟的連結・<span class="ui-tabular">{status}</span> 找不到</p>
       <div class="diag-path"><code>{context}</code>{#if canCopy}<button type="button" class="diag-copy" onclick={copyAddress}>複製網址</button>{/if}</div>
-      <p class="diag-report"><a href={PUBLIC_REPORT_URL} rel="noopener external">回報這個失效連結 <span aria-hidden="true">↗</span></a><span class="diag-how" role="status">{copyStatus === 'copied' ? '已複製，可貼到 GitHub 公開回報' : copyStatus === 'failed' ? '無法複製，請從網址列手動複製' : '將網址貼到 GitHub 公開回報'}</span></p>
+      <p class="diag-report"><a href={PUBLIC_REPORT_URL} rel="noopener external">回報這個失效連結 <span aria-hidden="true">↗</span></a><span class="diag-how" role="status">{copyStatus === 'copied' ? '已複製網址（不含查詢參數），可貼到 GitHub 公開回報' : copyStatus === 'failed' ? '無法複製，請手動複製上方路徑' : '僅需提供上方路徑，請勿公開個人資料'}</span></p>
     </div>
   {/if}
 </section>

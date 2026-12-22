@@ -92,6 +92,12 @@ test('registers, rates a course, posts a linked question, replies, votes and log
     await expect(compose.getByLabel('相關課號')).toHaveValue('DEMO201', { timeout: 1000 });
     await expect(compose.getByText('✓ 線性代數')).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  await compose.getByLabel('標題').fill('尚未發出的問題');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('summary', { hasText: '發表文章' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(compose.getByLabel('標題')).toHaveValue('尚未發出的問題');
   await compose.getByRole('radio', { name: '提問' }).check();
   await compose.getByLabel('標題').fill(title);
   await compose.getByLabel('內容', { exact: true }).fill('第一行\n<b>不是粗體</b>');
@@ -276,6 +282,20 @@ test('saves a profile while the phone preview is open', async ({ page }) => {
   await expect(preview).toContainText('公開版本');
   await bio.fill('這次還沒儲存。');
   await expect(page.getByRole('status')).toContainText('有 1 項變更尚未儲存');
+  await page.getByRole('button', { name: '切換為深色主題' }).click();
+  await expect(page.getByRole('button', { name: '切換為淺色主題' })).toBeVisible();
+  await expect(bio).toHaveValue('這次還沒儲存。');
+  await page.route('**/settings', (route) => route.abort());
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('變更仍在表單中');
+  await expect(bio).toHaveValue('這次還沒儲存。');
+  await page.getByRole('button', { name: '還原變更' }).click();
+  await expect(bio).toHaveValue('這是草稿。');
+  await expect(save).toBeDisabled();
+  await openMenu(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('帳號選單')).toBeFocused();
+  await expect(page.locator('details.account')).not.toHaveAttribute('open', '');
 });
 
 test('a missing thread is a 404 page', async ({ page }) => {
@@ -297,7 +317,11 @@ test('the forum lists posts with category counts and an empty state', async ({ p
   await expect(page.getByText('沒有符合的文章')).toBeVisible();
   await expect(page.getByRole('link', { name: '清除篩選' })).toHaveAttribute('href', '/forum');
   // Signed out, 發表文章 leads to sign-in and back to the compose drawer.
-  await expect(page.getByRole('link', { name: '發表文章' }).first()).toHaveAttribute('href', /\/auth\?next=%2Fforum%3Fcompose%3D1/);
+  const compose = page.getByRole('link', { name: '發表文章' }).first();
+  await expect(compose).toHaveAttribute('href', '/auth?next=%2Fforum%3Fq%3Dzzzz-no-such-post%26compose%3D1');
+  await page.goto('/forum?school=nthu&courseCode=DEMO201&sort=oldest');
+  await compose.click();
+  await expect(page.locator('input[name="next"]')).toHaveValue('/forum?school=nthu&courseCode=DEMO201&sort=oldest&compose=1');
 });
 
 test.describe('without JavaScript', () => {

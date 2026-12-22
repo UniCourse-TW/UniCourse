@@ -47,6 +47,13 @@
   let chipRow = $state<HTMLOListElement>();
   /** Phones: 「全部章節」 wraps the chip row into a full list, so every section is one tap away. */
   let listAll = $state(false);
+  let toggle = $state<HTMLButtonElement>();
+  function collapse(event: KeyboardEvent) {
+    if (event.key === 'Escape' && listAll) {
+      listAll = false;
+      toggle?.focus({ preventScroll: true });
+    }
+  }
   let hydrated = $state(false);
   /** The row fades at the side that still has chips beyond it. */
   let fadeEnd = $state(true);
@@ -61,7 +68,7 @@
     const id = shownId;
     if (!chipRow || chipRow.scrollWidth <= chipRow.clientWidth) return;
     const chip = chipRow.querySelector<HTMLElement>(`a[href="#${id}"]`);
-    if (chip) chipRow.scrollTo({ left: chip.offsetLeft - chipRow.clientWidth / 2 + chip.offsetWidth / 2, behavior: 'smooth' });
+    if (chip) chipRow.scrollTo({ left: chip.offsetLeft - chipRow.clientWidth / 2 + chip.offsetWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   });
 
   onMount(() => {
@@ -93,6 +100,8 @@
   });
 </script>
 
+<svelte:window onkeydown={collapse} />
+
 <article class="doc" id="top-of-doc">
   <header class="doc-head">
     <h1>{title}</h1>
@@ -115,7 +124,7 @@
     {/if}
     <nav class="doc-toc" id="toc" aria-label="目錄" class:all={listAll}>
       <!-- Phones only: the sticky chip row can open into the full list of sections. -->
-      {#if hydrated}<button type="button" class="toc-all" aria-expanded={listAll} aria-controls="toc-list" onclick={() => { listAll = !listAll; }}>{listAll ? '收合' : '全部章節'}<span aria-hidden="true">{listAll ? ' ▴' : ' ▾'}</span></button>{/if}
+      {#if hydrated}<button type="button" class="toc-all" bind:this={toggle} aria-expanded={listAll} aria-controls="toc-list" onclick={() => { listAll = !listAll; }}>{listAll ? '收合' : '全部章節'}<span aria-hidden="true">{listAll ? ' ▴' : ' ▾'}</span></button>{/if}
       <!-- Open in the markup: desktop shows the sticky list, phones show the sections as a row of chips near the
            top (the jump list), which the reader can still fold away. -->
       <details open>
@@ -172,7 +181,7 @@
   :is(.meta, .doc-toc, .next, .prose) :global(a:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); border-radius: 2px; }
 
   .doc-layout { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: var(--space-5) var(--space-8); align-items: start; }
-  .doc-toc { grid-column: 1; grid-row: 1; align-self: start; position: sticky; inset-block-start: 4.75rem; font-size: var(--t-md); }
+  .doc-toc { grid-column: 1; grid-row: 1; align-self: start; position: sticky; inset-block-start: calc(var(--shell-height) + var(--space-4)); max-block-size: calc(100dvh - var(--shell-height) - var(--space-8)); overflow-y: auto; font-size: var(--t-md); }
   .has-gist .doc-toc { grid-row: 1 / span 2; }
   .prose { grid-column: 2; }
   /* The first h2 sits as far below the gist as every h2 sits below the previous section. */
@@ -311,13 +320,13 @@
     .gist { order: 1; }
     .prose { order: 2; }
     /* Under the one-row site header (two rows below 39 rem, see the rule after this block). */
-    .doc-toc { position: sticky; inset-block-start: calc(3.75rem + 1px); z-index: 5; margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); margin-block: calc(-1 * var(--space-2)) 0; background: var(--bg); border-block-end: 1px solid var(--line); }
+    .doc-toc { position: sticky; inset-block-start: var(--shell-height); z-index: 5; margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); margin-block: calc(-1 * var(--space-2)) 0; background: var(--bg); border-block-end: 1px solid var(--line); }
     .doc-toc { display: flex; align-items: center; }
     .doc-toc details { flex: 1 1 auto; min-inline-size: 0; border: 0; border-radius: 0; background: none; }
     /* 「全部章節」 leads the row (never scrolls away); opened, the chips wrap into the full list. */
     .toc-all { display: inline-flex; flex: none; align-items: center; min-block-size: var(--target-min); margin-inline-start: clamp(1rem, 3vw, 2.5rem); padding: 0 var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: 650 var(--t-base) / 1 var(--font-sans); cursor: pointer; touch-action: manipulation; }
     .toc-all:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-    .doc-toc.all { align-items: flex-start; padding-block: var(--space-1); }
+    .doc-toc.all { max-block-size: 50dvh; overscroll-behavior: contain; align-items: flex-start; padding-block: var(--space-1); }
     .doc-toc.all ol { flex-wrap: wrap; overflow: visible; padding-block: 0; }
     .doc-toc:has(.toc-all) ol { padding-inline-start: var(--space-2); }
     /* A fade on the cut side says the row scrolls. */
@@ -333,10 +342,8 @@
     .doc-toc .sub a::before { content: '└'; margin-inline-end: var(--space-1); color: var(--ink-2); }
     .doc-toc li a[aria-current] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); font-weight: 650; }
     .doc-toc .sibling { display: none; }
-    .prose :global(h2), .prose :global(h3), .prose :global(.doc-fold summary) { scroll-margin-block-start: 9.75rem; }
+    .prose :global(h2), .prose :global(h3), .prose :global(.doc-fold summary) { scroll-margin-block-start: calc(var(--target-min) + var(--space-4)); }
     .prose :global(section + section .h2-row) { margin-block-start: var(--space-5); }
   }
-  @media (max-width: 39rem) {
-    .doc-toc { inset-block-start: var(--shell-height, 0px); }
-  }
+  :global(html[data-large-text]) .doc-toc { position: static; }
 </style>

@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { API, WEB } from './servers';
 
-test('keeps sign-in and error pages neutral and shows progress during client navigation', async ({ page }) => {
+test('marks sign-in as current, keeps error pages neutral and shows progress during client navigation', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: '主要導覽' });
   const login = nav.getByRole('link', { name: '登入／註冊' });
   const progress = page.locator('.site-header .progress');
   await page.goto('/auth?next=%2Fschools');
   await expect(login).toHaveAttribute('href', '/auth?next=%2Fschools');
-  await expect(nav.locator('[aria-current]')).toHaveCount(0);
+  await expect(login).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('.tabs [aria-current]')).toHaveCount(0);
 
   expect((await page.goto('/courses/999999999'))?.status()).toBe(404);
   await expect(nav.locator('[aria-current]')).toHaveCount(0);

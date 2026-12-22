@@ -17,7 +17,7 @@
     candidate, offering: current.find((o) => o.id === candidate.id)!
   })));
   let chosen = $derived(sections.filter(({ offering }) => plan?.offeringIds.includes(offering.id)));
-  let otherWarnings = $derived(sections.filter((s) => !chosen.includes(s) && s.candidate.warnings.length));
+  let otherWarnings = $derived(sections.filter((s) => !chosen.includes(s) && (s.candidate.uncertain || s.candidate.warnings.length)));
   let file = $derived(calendar(chosen));
 </script>
 
@@ -42,7 +42,12 @@
     </h2>
     <a href="#plan-settings">修改排課條件 ↑</a>
   </div>
-  <p class="help">{result.candidates.length} 班候選 · 已檢查 {result.examined.toLocaleString('zh-TW')} 個搜尋節點 · {result.complete ? '搜尋完成' : '搜尋未完成'}</p>
+  <p class="summary ui-tabular">
+    {request.offeringIds.length} 班納入 · {request.requiredIds.length} 班必留 · {request.minCredits}–{request.maxCredits} 學分 · 跨校緩衝 {request.travelMinutes} 分鐘
+    {#if request.unavailable.length} · 保留 {request.unavailable.length} 個時段{/if}
+    {#if request.avoidEarly} · 避早八優先{/if}
+  </p>
+  <p class="help">{result.complete ? '搜尋完成' : '搜尋未完成'} · 已檢查 {result.examined.toLocaleString('zh-TW')} 個搜尋節點</p>
   {#if !result.complete && !result.reasons.length}
     <p class="note">已達運算上限。{plan ? '目前列出已找到的方案，仍可能有更合適的組合。' : '仍可能有符合條件的組合。'}請減少候選班次後再試。</p>
   {/if}
@@ -65,16 +70,28 @@
     <div class="options" role="group" aria-label="切換方案">
       {#each result.plans as option, i}
         <button type="button" aria-label={`方案 ${i + 1}`} aria-describedby={`summary-${i}`} aria-pressed={i === index} onclick={() => index = i}>
-          方案 {i + 1}
-          <span id={`summary-${i}`}>{option.credits} 學分 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}</span>
+          方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}
+          <span id={`summary-${i}`}>{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}</span>
         </button>
       {/each}
     </div>
 
-    <section class="score" aria-live="polite" aria-atomic="true">
-      <h3>方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分</h3>
+    <section class="score">
+      <h3 aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
       <p>{plan.explanations.join(' ')}</p>
       {#if plan.uncertain}<p class="note"><strong>時間待確認，仍可能衝堂。</strong>保留時段和通勤緩衝也須自行核對。</p>{/if}
+      <details class="roster">
+        <summary>核對方案 {index + 1} 的 {chosen.length} 個班次</summary>
+        <ul>
+          {#each chosen as { offering, candidate } (offering.id)}
+            <li>
+              <a href={`/courses/${offering.id}`}>{offering.title}（{schoolShort(offering.schoolName)} · {sectionCode(offering)}）</a>
+              {#if request.requiredIds.includes(offering.id)}<strong>必留</strong>{/if}
+              {#if !candidate.slots.length}<strong>無已知時段</strong>{/if}
+            </li>
+          {/each}
+        </ul>
+      </details>
     </section>
     {#if chosen.some(({ candidate }) => candidate.uncertain || candidate.warnings.length)}
       <div class="note">{@render warnings(chosen)}</div>
@@ -89,7 +106,7 @@
 
     <section id="export" class="export" tabindex="-1">
       <div>
-        <h3>匯出行事曆</h3>
+        <h3>匯出行事曆 · 方案 {index + 1}</h3>
         {#if file.events.length}
           <p>將下載本學期全部 {file.events.length} 筆已確認的上課時段，包含已過日期（Asia/Taipei），請以校方最新公告為準。</p>
           <details>
@@ -129,16 +146,20 @@
 
 <style>
   #plan-results { margin-block-start: var(--space-6); }
-  #plan-results:focus { outline: none; }
+  .summary { color: var(--ink-2); font-weight: 600; }
+  .roster a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
+  .roster strong { color: var(--brand-ink); font-size: var(--t-sm); }
+  .roster li { border-block-start: 1px solid var(--line); }
   .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); margin-block: var(--space-4); gap: var(--space-2); }
   .options button { text-align: start; padding: var(--space-2) var(--space-3); font-size: var(--t-md); }
-  .options span { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
+  .options .selected { margin-inline-start: var(--space-2); }
+  .options span[id] { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .score p { margin-block-start: var(--space-1); }
   h3 { font-size: var(--t-lg); }
   .score { margin-block-end: var(--space-4); }
   .bar { margin-block-end: var(--space-2); }
   .bar a, .relax a { display: inline-flex; align-items: center; min-height: var(--target-min); font-weight: 650; }
-  .relax { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+  .relax { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
   .export { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-4); margin-block-start: var(--space-4); border-radius: var(--radius-card); background: var(--panel); border: 1px solid var(--line); }
   .export div { flex: 1 1 18rem; }
   .warnings, ul.note { list-style-position: inside; padding-inline-start: var(--space-3); }

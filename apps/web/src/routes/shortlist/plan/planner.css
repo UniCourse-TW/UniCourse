@@ -1,4 +1,5 @@
 .uc-plan {
+  container: planner / inline-size;
   font-size: var(--t-base);
   overflow-wrap: anywhere;
   --pad: clamp(var(--space-3), 2vw, var(--space-5));
@@ -31,31 +32,41 @@
 .uc-plan .bar, .uc-plan .submit { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .uc-plan .term { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .uc-plan .term select { inline-size: auto; flex: 1; min-inline-size: min(100%, 10rem); }
-.uc-plan .add { display: flex; gap: var(--space-4); flex-wrap: wrap; }
-.uc-plan .add a, .uc-plan .skip { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
+.uc-plan .add, .uc-plan .jumps { display: flex; gap: 0 var(--space-4); flex-wrap: wrap; }
+.uc-plan .jumps { border-block-start: 1px solid var(--line); margin-block-start: var(--space-2); font-size: var(--t-sm); }
+.uc-plan .failure { display: grid; gap: var(--space-2); padding: var(--space-3); margin-block-start: var(--space-4); border: 1px solid var(--down); border-radius: var(--radius-card); }
+.uc-plan .add a, .uc-plan .jumps a, .uc-plan .submit a, .uc-plan .skip { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
 .uc-plan .note { margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); color: var(--ink); border-radius: var(--radius-control); }
 .uc-plan .muted { font-size: var(--t-sm); font-weight: 500; color: var(--muted); }
 .uc-plan .help { color: var(--muted); margin-block-start: var(--space-1); }
 .uc-plan [role='alert'] { color: var(--down); font-weight: 600; }
 .uc-plan .editor { display: grid; grid-template-columns: minmax(19rem, 1fr) minmax(0, 2fr); gap: var(--space-4); margin-block-start: var(--space-4); align-items: start; }
 .uc-plan .panel { padding: var(--space-3) var(--pad); min-inline-size: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.uc-plan .settings [aria-invalid='true'] { border-color: var(--down); }
 .uc-plan .settings { background: var(--panel); }
 .uc-plan .settings hr { border: 0; border-block-start: 1px solid var(--line); margin-block: var(--space-4); }
 .uc-plan .settings .help { font-size: var(--t-sm); margin-block-end: var(--space-1); }
 .uc-plan .limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-block: var(--space-2) var(--space-3); }
 .uc-plan .list { padding: 0; margin: var(--space-3) 0 0; list-style: none; }
 .uc-plan .list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
+.uc-plan .list li.excluded { background: var(--panel); }
+.uc-plan .list li.excluded a { color: var(--ink-2); }
 .uc-plan .list li.pinned { background: var(--brand-wash); box-shadow: inset 3px 0 var(--brand); }
 .uc-plan .course { flex: 1 1 16rem; min-inline-size: 0; }
 .uc-plan .course a { display: inline-flex; min-block-size: var(--target-min); align-items: center; font-size: var(--t-md); font-weight: 650; }
 .uc-plan .course p { font-size: var(--t-sm); color: var(--ink-2); }
-.uc-plan .switches { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.uc-plan .switches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.uc-plan .switches label { padding-inline: var(--space-2); border-radius: var(--radius-control); }
+.uc-plan .switches label:has(:checked) { color: var(--brand-ink); font-weight: 700; }
+.uc-plan .switches label:hover { background: var(--hover-row); }
 .uc-plan .submit { padding: var(--space-4) var(--pad); border-radius: var(--radius-panel); background: var(--brand-wash); margin-block-start: var(--space-4); }
 .uc-plan .submit > div { flex: 1 1 18rem; }
 .uc-plan .submit .help { font-size: var(--t-sm); color: var(--ink-2); }
-@media (max-width: 52rem) {
+@container planner (max-width: 49rem) {
   .uc-plan .editor { grid-template-columns: minmax(0, 1fr); }
   .uc-plan .term, .uc-plan .primary { inline-size: 100%; }
   .uc-plan .list li { padding-inline: var(--space-2); }
-  .uc-plan .switches { gap: 0 var(--space-6); }
+  .uc-plan .switches { flex: 1 1 100%; margin-block-start: var(--space-2); }
+  .uc-plan .switches label { flex: 1; justify-content: center; background: var(--panel-raised); border: 1px solid var(--control-line); }
+  .uc-plan .switches label:has(:checked) { border-color: var(--brand); background: var(--brand-wash); }
 }

@@ -32,6 +32,18 @@
   let details: HTMLDetailsElement | undefined = $state();
   let titleInput: HTMLInputElement | undefined = $state();
   let submitting = $state(false);
+  let disconnected = $state(false);
+  let dialog: HTMLDialogElement;
+
+  // The details element works on its own without scripting. Upgrade its contents to a
+  // modal so focus and swipes cannot reach the page behind the drawer.
+  $effect(() => {
+    if (!open || !dialog) return;
+    const modal = dialog;
+    modal.showModal();
+    void focusTitle();
+    return () => modal.close();
+  });
 
   // Live state, seeded from the draft (a failed submission keeps what was typed). Writable
   // deriveds so SSR renders the seeded values too.
@@ -44,8 +56,8 @@
 
   onMount(() => {
     hydrated = true;
-    if (open) void focusTitle();
     if (courseCode) check();
+    return () => { clearTimeout(timer); lookup?.abort(); };
   });
 
   async function focusTitle() {
@@ -53,22 +65,21 @@
     titleInput?.focus();
   }
 
-  function close(event?: Event) {
+  async function close(event?: Event) {
     event?.preventDefault();
     open = false;
+    await tick();
+    details?.querySelector('summary')?.focus();
   }
 
   function onToggle() {
     open = details?.open ?? false;
-    if (open) void focusTitle();
   }
 
-  function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && open) close(event);
-  }
-
+  let lookup: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   function scheduleCheck() {
+    lookup?.abort();
     clearTimeout(timer);
     course = { status: 'idle' };
     if (school && courseCode.trim()) timer = setTimeout(check, 350);
@@ -79,10 +90,13 @@
     body.set('school', school);
     body.set('courseCode', courseCode.trim());
     if (!school || !courseCode.trim()) return;
+    lookup = new AbortController();
+    const { signal } = lookup;
     course = { status: 'checking' };
     try {
-      const response = await fetch('/forum?/checkCourse', { method: 'POST', body, headers: { 'x-sveltejs-action': 'true' } });
+      const response = await fetch('/forum?/checkCourse', { signal, method: 'POST', body, headers: { 'x-sveltejs-action': 'true' } });
       const result = deserialize(await response.text());
+      if (signal.aborted) return;
       if (result.type !== 'success' || !result.data) throw new Error('unavailable');
       const found = result.data.found as { title: string } | false | null;
       if (result.data.unavailable) course = { status: 'unavailable' };
@@ -90,7 +104,7 @@
       else if (found === false) course = { status: 'missing' };
       else course = { status: 'idle' };
     } catch {
-      course = { status: 'unavailable' };
+      if (!signal.aborted) course = { status: 'unavailable' };
     }
   }
 
@@ -102,6 +116,7 @@
   }
 
   function onTagKey(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
       event.preventDefault();
       addTag();
@@ -115,10 +130,9 @@
   let tagCount = $derived(parseTags(tagValue).length);
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 <details class="compose" bind:this={details} {open} ontoggle={onToggle}>
   <summary class="cm-btn"><span aria-hidden="true">＋</span> 發表文章</summary>
+  <dialog bind:this={dialog} aria-labelledby="{id}-title" oncancel={close}>
   <a class="backdrop" href={closeHref} onclick={close} tabindex="-1" aria-hidden="true"></a>
   <section class="drawer" aria-labelledby="{id}-title">
     <header>
@@ -132,7 +146,13 @@
       class="cm-form"
       use:enhance={() => {
         submitting = true;
-        return async ({ update }) => {
+        disconnected = false;
+        return async ({ result, update }) => {
+          if (result.type === 'error') {
+            submitting = false;
+            disconnected = true;
+            return;
+          }
           await update({ reset: false });
           submitting = false;
         };
@@ -209,16 +229,23 @@
         {/if}
       </div>
 
-      {#if message}<p class="cm-alert" role="alert">{message}</p>{/if}
+      {#if disconnected}<p class="cm-alert" role="alert">連線中斷，草稿仍在這裡。請先確認文章是否已發表，再重試。</p>
+      {:else if message}<p class="cm-alert" role="alert">{message}</p>{/if}
       <div class="submit">
         <button class="cm-btn" aria-busy={submitting} disabled={submitting}>{submitting ? '發表中…' : '發表'}</button>
         <a class="cm-btn quiet" href={closeHref} onclick={close}>取消</a>
       </div>
     </form>
   </section>
+  </dialog>
 </details>
 
 <style>
+  /* Keep the no-JS disclosure usable. A closed details hides this fallback as well. */
+  dialog { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; background: none; }
+  .compose[open] dialog { display: block; }
+  dialog::backdrop { background: transparent; }
+  :global(html:has(.compose[open])) { overflow: hidden; }
   .compose > summary { list-style: none; }
   .compose > summary::-webkit-details-marker { display: none; }
   .backdrop {
@@ -244,7 +271,7 @@
     background: var(--bg);
     box-shadow: -10px 0 24px rgb(0 0 0 / 0.2);
   }
-  header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  header { position: sticky; inset-block-start: calc(-1 * var(--space-5)); z-index: 1; background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
   .close {
     display: inline-flex;
     align-items: center;
@@ -327,11 +354,15 @@
     font-size: 1rem;
     cursor: pointer;
   }
-  .submit { display: flex; gap: var(--space-2); align-items: center; padding-block-start: var(--space-1); }
+  .submit { position: sticky; inset-block-end: calc(-1 * var(--space-8)); z-index: 1; display: flex; gap: var(--space-2); align-items: center; padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); border-block-start: 1px solid var(--line); background: var(--bg); }
+  .drawer { scroll-padding-block: 4rem 6rem; }
+  @media (max-height: 30rem) { header, .submit { position: static; } }
 
   @media (max-width: 40rem) {
+    header { inset-block-start: calc(-1 * var(--space-4)); }
     .drawer { padding: var(--space-4) var(--space-4) var(--space-8); border: 0; box-shadow: none; }
     .pair { grid-template-columns: 1fr; }
+    textarea.cm-input { block-size: 8rem; }
     .segmented label, .tag-input input { min-block-size: var(--target-min); }
     .tag-chip button { inline-size: var(--target-min); block-size: var(--target-min); }
     .submit .cm-btn:first-child { flex: 1; }

@@ -126,13 +126,14 @@
       {#if institution?.note && institution.note !== '每日更新'}<p class="browse-note">{institution.note}</p>{/if}
     </div>
     <div class="school-actions">
-      <form class="term-lookup" action="/" method="GET" aria-label="查本校課程">
+      <form class="term-lookup" action="/" method="GET" role="search" aria-label="查本校課程">
         <input type="hidden" name="school" value={school.slug} />
+        <input class="lookup-query" name="q" type="search" maxlength="100" placeholder="課名、教師或課號" aria-label="本校課程關鍵字" />
         <FilterSelect name="term" label="查課學期" allLabel={null} value="all" options={[{ value: 'all', label: '所有收錄學期' }, ...termOptions]} />
         <button class="browse-button browse-primary">查本校課程</button>
         {#if institution?.website && isHttpUrl(institution.website)}<a class="browse-button" href={institution.website} rel="external">官網 ↗</a>{/if}
       </form>
-      <p class="browse-note term-scope">學期只套用於「查本校課程」。</p>
+      <p class="browse-note term-scope">關鍵字可留空，列出本校該學期的所有班次。</p>
     </div>
   </header>
 
@@ -267,6 +268,10 @@
   .unit-total :global(.bar-cell) { display: grid; grid-template-columns: minmax(0, 1fr) 6ch; }
   .chart-header, .term-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .term-lookup { align-items: end; }
+  .school-actions { flex: 0 1 34rem; min-inline-size: 0; }
+  .lookup-query { flex: 1 1 100%; min-inline-size: 0; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: 1rem var(--font-sans); }
+  .lookup-query::placeholder { color: var(--muted); opacity: 1; }
+  .term-lookup > :global(.field) { flex: 1 1 auto; }
   .term-lookup button { cursor: pointer; font-family: inherit; }
   .school-page { --t-sm: .8125rem; --t-xs: .8125rem; }
   .browse-crumbs a, .back-to-top { min-inline-size: var(--target-min); justify-content: center; }

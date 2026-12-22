@@ -21,7 +21,7 @@
     oldestFirst?: boolean;
     order?: { column: string; direction: 'ascending' | 'descending' };
     groupTerms?: ReadonlyMap<string, readonly (readonly [string, number])[]>;
-    /** A compact 加入候選 toggle per section (the instructor page), like the search results. */
+    /** A compact 加入候選 toggle per section, like the search results (instructor lists: newest term only). */
     saveable?: boolean;
     /** The instructor whose page this is: their name is not linked (co-teachers are). */
     selfName?: string;
@@ -31,7 +31,7 @@
   /** Only sections of the newest listed term get 加入 here; older ones are history (their course page still can). */
   let latestTerm = $derived(offerings.reduce((latest, { term }) => (term > latest ? term : latest), ''));
   const courseHref = (row: Offering) => `/courses/${row.id}`;
-  const termColumn: TableColumn<Offering> = { id: 'term', label: '學期', value: (row) => row.term, sortable: true };
+  const termColumn: TableColumn<Offering> = { id: 'term', label: '學期', value: (row) => row.term, sortable: true, width: '4.5rem' };
   const gradeColumn: TableColumn<Offering> = { id: 'grade', label: '年級', value: (row) => row.grade, align: 'center', width: '3.5rem' };
   let groups = $derived.by(() => {
     const grouped = new Map<string, Offering[]>();
@@ -69,11 +69,12 @@
   let columns = $derived<TableColumn<Offering>[]>([
     { id: 'course', label: '課程', width: 'min(30%, 18rem)', value: (row) => row.title, sortable: true },
     ...(showTerm ? [termColumn] : []),
-    { id: 'teachers', label: '授課教師', width: '12rem' },
+    { id: 'teachers', label: '授課教師', width: saveable ? '9rem' : '12rem' },
     ...(offerings.some(({ grade }) => grade) ? [gradeColumn] : []),
     { id: 'category', label: '學分／類別', width: '8.75rem' },
     { id: 'enrollment', label: '匯入時人數／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '9rem' },
-    { id: 'schedule', label: '時間地點' }
+    { id: 'schedule', label: '時間地點' },
+    ...(saveable ? [{ id: 'save', label: '候選', align: 'end' as const, width: '6rem' }] : [])
   ]);
 
   function groupLabel(group: Offering[]) {
@@ -171,7 +172,7 @@
     </details>
   {/if}
   <div class="table-view department-table">
-    <DataTable {caption} rows={offerings} {columns} rowKey={(row) => row.id} {order} minWidth="47rem" maxHeight="none" scrollHint={false}>
+    <DataTable {caption} rows={offerings} {columns} rowKey={(row) => row.id} {order} minWidth={saveable ? '53rem' : '47rem'} maxHeight="none" scrollHint={false}>
       {#snippet cell(row, column)}{@render cellContent(row, column)}{/snippet}
     </DataTable>
   </div>
@@ -237,10 +238,12 @@
   {:else if column.id === 'teachers'}{@render teachers(row)}
   {:else if column.id === 'enrollment'}{@render enrollment(row)}{@render rating(row)}
   {:else if column.id === 'schedule'}{@render schedule(row)}
+  {:else if column.id === 'save'}<ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" />
   {:else if column.id === 'category'}
     <span title={row.credits === 0 ? '校方列為 0 學分' : requirement(row)}>
       {#if credits(row)}<span class="credit-value">{credits(row)}{#if category(row)} · {/if}</span>{/if}{category(row) ?? (credits(row) ? '' : '—')}
     </span>
+  {:else if column.id === 'term'}<span class="term-cell">{row.term}</span>
   {:else}{displayValue(column.value?.(row))}{/if}
 {/snippet}
 
@@ -275,7 +278,8 @@
       </div>
       <div class="secondary-meta">
         <div class="people">{@render teachers(row)}</div>
-        <div class="meeting">{@render schedule(row)}</div>
+        <div class="meeting" class:beside-save={saveable}>{@render schedule(row)}</div>
+        {#if saveable}<div class="card-save"><ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" /></div>{/if}
         {@render rating(row)}
       </div>
     </div>
@@ -304,7 +308,7 @@
   .table-view .teachers > summary { min-height: 1.5rem; }
   .table-view .course-link strong { font-weight: 650; }
   .card-view, .open-label, .phone-only { display: none; }
-  .credit-value { white-space: nowrap; }
+  .credit-value, .term-cell { white-space: nowrap; }
   .enrollment { display: grid; min-inline-size: 3rem; gap: .15rem; }
   .enrollment-value { display: flex; align-items: center; justify-content: end; gap: var(--space-1); font-weight: 700; white-space: nowrap; }
   .meter-line { display: flex; align-items: center; justify-content: end; gap: var(--space-1); }
@@ -386,6 +390,8 @@
     .department .secondary-meta { display: contents; }
     .department .people { display: flex; flex-wrap: wrap; align-items: center; min-block-size: var(--target-min); grid-column: 2; }
     .department .meeting { grid-column: 1 / -1; color: var(--ink-2); }
+    .department .meeting.beside-save { grid-column: 1; align-self: center; }
+    .card-save { position: relative; grid-column: 2; justify-self: end; align-self: end; padding-block-end: var(--space-1); }
     .department .rating-sample { grid-column: 1 / -1; justify-self: start; }
     .department .teacher-link { min-inline-size: var(--target-min); }
     .department .people .publication-note { min-block-size: var(--target-min); align-content: center; }

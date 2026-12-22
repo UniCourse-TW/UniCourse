@@ -42,6 +42,13 @@
     {#snippet actions()}<a class="action" href="#states">查看狀態範例</a>{/snippet}
   </SectionHeader>
 
+  <nav aria-label="展示項目">
+    <a href="#rankings">篩選與排行</a>
+    <a href="#trend">歷年趨勢</a>
+    <a href="#departments">單位規模</a>
+    <a href="#coverage">收錄狀態</a>
+    <a href="#matrix">開課紀錄</a>
+  </nav>
   <StatRow label="課程資料總覽">
     <StatTile label="已收錄班次" value={123941} unit="班" />
     <StatTile label="跨學期課程" value={28412} unit="門" />
@@ -170,6 +177,8 @@
   .spark-example p, .coverage-example p { margin: 0 0 var(--space-2); }
   .increase { color: var(--up); }
   .decrease { color: var(--down); }
+  nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); border-block: 1px solid var(--line); }
+  nav a { display: inline-flex; align-items: center; min-height: var(--target-min); font-size: var(--t-base); font-weight: 600; }
   .action {
     display: inline-flex;
     align-items: center;

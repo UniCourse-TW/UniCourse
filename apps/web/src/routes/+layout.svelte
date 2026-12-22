@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { enhance } from '$app/forms';
+  import type { SubmitFunction } from '@sveltejs/kit';
   import { afterNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { clearOtherDraft } from '$lib/planner-draft';
+  import { detailsPopover } from '$lib/details-popover';
   import { initial } from '$lib/community-format';
   import { loginHref, profileHref } from '$lib/community-paths';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
@@ -15,6 +18,27 @@
   let onSearch = $derived(page.status < 400 && pathname === '/' && page.data.content?.kind === 'search');
   let searchTarget = $derived(pathname === '/' && page.status < 400 ? '#course-keyword' : '/#course-keyword');
   let accountOpen = $state(false);
+  // The ordinary POST redirects back for no-JS visitors. With JS, keep the page (including
+  // unsent reviews, replies and search filters) mounted while the action writes the cookie.
+  let theme = $derived(data.theme);
+  let switching = $state(false);
+  const changeTheme: SubmitFunction = ({ formData, formElement, submitter, cancel }) => {
+    const next = formData.get('theme');
+    if (switching || (next !== 'light' && next !== 'dark')) return cancel();
+    switching = true;
+    return async ({ result }) => {
+      switching = false;
+      if (result.type !== 'redirect') {
+        shortlistUi.notify({ tone: 'error', text: '未能儲存主題，請再試一次。' });
+        return;
+      }
+      const restore = document.activeElement === submitter;
+      theme = next;
+      await tick();
+      if (restore) formElement.querySelector('button')?.focus({ preventScroll: true });
+    };
+  };
+
   let shortlistCount = $derived(data.shortlist.ids.length);
   let notice = $derived(shortlistUi.notice);
 
@@ -82,7 +106,7 @@
 {/snippet}
 
 <a class="skip" href="#main-content">跳至主要內容</a>
-<header class="site-header" data-shell-theme={data.theme} bind:this={header}>
+<header class="site-header" data-shell-theme={theme} bind:this={header}>
   <nav class="bar" aria-label="主要導覽">
     <a href="/" class="wordmark" aria-label="UniCourse 首頁">
       <img src="/unicourse.png" alt="" width="28" height="28" />
@@ -102,31 +126,31 @@
         <span class="label">候選</span><span class="count ui-tabular" class:zero={!shortlistCount} aria-hidden="true">{shortlistCount}</span>
       </a>
       <a href={searchTarget} class="nav-search icon-action" aria-label="前往查課" title="前往查課" aria-current={onSearch ? 'location' : undefined}>{@render searchIcon()}<span>前往查課</span></a>
-      <form method="POST" action="/?/theme" class="theme-form">
+      <form method="POST" action="/?/theme" class="theme-form" use:enhance={changeTheme} aria-busy={switching}>
         <input type="hidden" name="returnTo" value={here} />
-        {#if data.theme !== 'dark'}
+        {#if theme !== 'dark'}
           <button name="theme" value="dark" class="icon-action set-dark" aria-label="切換為深色主題" title="切換為深色主題">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14a8.25 8.25 0 0 1-10.45-10.5A8.5 8.5 0 1 0 20.5 14Z" /></svg>
           </button>
         {/if}
-        {#if data.theme !== 'light'}
+        {#if theme !== 'light'}
           <button name="theme" value="light" class="icon-action set-light" aria-label="切換為淺色主題" title="切換為淺色主題">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></svg>
           </button>
         {/if}
       </form>
       {#if data.user}
-        <details class="account" bind:open={accountOpen}>
+        <details class="account" {@attach detailsPopover} bind:open={accountOpen}>
           <summary aria-label="帳號選單"><span class="initial" aria-hidden="true">{initial(data.user.displayName || data.user.username)}</span><span class="handle">@{data.user.username}</span><span class="caret" aria-hidden="true">▾</span></summary>
           <div class="account-links">
-            <p class="menu-who">@{data.user.username}</p>
-            <a href={profileHref(data.user.username)}>個人頁面</a>
-            <a href="/settings">設定</a>
+            <p class="menu-who">{#if data.user.displayName}<strong>{data.user.displayName}</strong>{/if}@{data.user.username}</p>
+            <a href={profileHref(data.user.username)} aria-current={pathname === profileHref(data.user.username) ? 'page' : undefined}>個人頁面</a>
+            <a href="/settings" aria-current={pathname === '/settings' ? 'page' : undefined}>設定</a>
             <form method="POST" action="/auth?/logout"><button>登出</button></form>
           </div>
         </details>
       {:else}
-        <a href={pathname === '/auth' ? here : loginHref(here)} class="login" aria-label="登入／註冊">登入</a>
+        <a href={pathname === '/auth' ? here : loginHref(here)} class="login" aria-label="登入／註冊" aria-current={pathname === '/auth' ? 'page' : undefined}>登入</a>
       {/if}
     </div>
   </nav>
@@ -177,12 +201,15 @@
   .skip { position: fixed; z-index: 12; top: var(--space-2); left: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--bg); transform: translateY(-150%); }
   .skip:focus { transform: none; }
   .site-header { position: sticky; inset-block-start: 0; z-index: 10; border-block-end: 1px solid var(--line); background: var(--bg); }
-  :global(html[data-shell-static]) .site-header { position: static; }
+  :global(html[data-shell-static]) .site-header { position: relative; }
   .bar, .page, .footer-inner { width: min(100% - 2 * clamp(1rem, 3vw, 2.5rem), 73rem); margin-inline: auto; }
   .bar, .tools, .tabs, .wordmark { display: flex; align-items: center; }
   .bar { gap: clamp(0.75rem, 2vw, 2rem); min-block-size: 3.75rem; }
   .wordmark { gap: var(--space-2); min-block-size: var(--target-min); font-size: var(--t-lg); font-weight: 750; letter-spacing: -0.025em; color: var(--ink); text-decoration: none; }
-  .wordmark img { flex: none; }
+  .wordmark img { flex: none; border-radius: 24%; }
+  .tabs a:hover { color: var(--brand-ink); background: var(--panel); }
+  .tabs a:focus-visible { outline-offset: -3px; }
+  .theme-form[aria-busy="true"] button { cursor: progress; }
   .tabs { align-self: stretch; gap: var(--space-2); }
   .tabs a { display: flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block-end: 2px solid transparent; color: var(--ink-2); font-weight: 650; white-space: nowrap; text-decoration: none; }
   .tabs a[aria-current] { border-block-end-color: var(--brand); color: var(--brand-ink); }
@@ -203,17 +230,15 @@
   .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
   .nav-shortlist { white-space: nowrap; }
   .nav-shortlist .count.zero { background: var(--chip); color: var(--ink-2); }
-  /* Phones: the bookmark and its count (0 included) stay; the word goes, so the header keeps one row
-     beside the wordmark even when signed in. Wider screens show「候選」 as well. */
   /* Phones keep the word 「候選」 (the destination after 加入); only very narrow screens drop it. */
-  @media (max-width: 20rem) { .nav-shortlist .label { display: none; } }
+  @media (max-width: 22rem) { .nav-shortlist .label { display: none; } }
   .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
   /* Phones: the shortlist's compare bar is pinned to the bottom, so notices (with 復原) sit above it. */
   @media (max-width: 40rem) {
     :global(body:has(.compare-bar)) .toast-region { inset-block-end: calc(max(var(--space-4), env(safe-area-inset-bottom)) + 4.5rem); }
   }
   .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); max-inline-size: min(36rem, 100%); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--ink); color: var(--bg); box-shadow: 0 10px 24px rgb(0 0 0 / 0.2); font-size: var(--t-base); pointer-events: auto; }
-  .toast.error { background: var(--down); color: #fff; }
+  .toast.error { background: var(--down); color: var(--bg); }
   .toast-text { padding-block: var(--space-2); font-weight: 600; }
   .toast a, .toast button { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
   .toast .toast-close { min-inline-size: var(--target-min); justify-content: center; margin-inline-start: auto; text-decoration: none; font-size: var(--t-lg); }
@@ -237,7 +262,10 @@
   .account summary .handle { max-width: clamp(5rem, 14vw, 12rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Phones show an initial instead of a clipped @handle; the menu still names the account. */
   .account summary .initial { display: none; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); }
-  .account-links { position: absolute; inset-inline-end: 0; margin-top: var(--space-1); min-width: 9rem; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); box-shadow: 0 5px 16px rgb(0 0 0 / 0.12); }
+  .account-links { position: absolute; inset-inline-end: 0; margin-top: var(--space-1); width: min(16rem, 85vw); z-index: 11; max-height: 70dvh; overflow-y: auto; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); box-shadow: 0 5px 16px rgb(0 0 0 / 0.12); }
+  .menu-who strong { display: block; font-size: var(--t-md); color: var(--ink); }
+  .account-links a[aria-current], .login[aria-current] { color: var(--brand-ink); background: var(--brand-wash); }
+  .account-links form { border-block-start: 1px solid var(--line); }
   .menu-who { margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--t-sm); overflow-wrap: anywhere; }
   .account-links :is(a, button) { display: flex; align-items: center; width: 100%; min-height: var(--target-min); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; text-decoration: none; cursor: pointer; }
   .tools :is(a, button, summary):hover { background: var(--hover-row); }
@@ -262,7 +290,7 @@
   @media (max-width: 39rem) {
     /* Phones: the header scrolls away (also before hydration), so page bars pin at the very top. */
     :global(html) { --shell-height: 0px; }
-    .site-header { position: static; }
+    .site-header { position: relative; }
     .account summary .handle { display: none; }
     .account summary .initial { display: grid; }
     /* Signed in, the avatar fits the same row as the signed-out 登入: no caret, no side padding. */
@@ -270,6 +298,10 @@
     .account summary .caret { display: none; }
     .bar { flex-wrap: wrap; gap: 0; padding-block-start: var(--space-1); }
     .tabs { order: 1; flex: 1 0 100%; }
-    .tabs a { padding-inline: var(--space-2); }
+    .tabs a { flex: 1 0 auto; justify-content: center; padding-inline: var(--space-1); }
+    .tabs { gap: var(--space-1); }
+    .page { padding-block-start: var(--space-4); }
+    .tools { gap: 0; }
+    .nav-shortlist { padding-inline: var(--space-1); }
   }
 </style>

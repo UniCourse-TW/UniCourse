@@ -101,7 +101,7 @@
     {@render searchButton()}
     {#if keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId)} id={hintId}>{keywordHint}{#if empty && ready && filters?.query}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>選學校、學期會立即更新；改關鍵字後按「搜尋」</p>{/if}
+    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">選學校、學期會立即更新；改關鍵字後按「搜尋」</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
@@ -147,6 +147,8 @@
   .advanced, .department-field, .form-note { grid-column: 1 / -1; min-width: 0; }
   .department-field { display: grid; gap: 2px; }
   .apply-note { margin: 0; color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
+  .static-note { display: none; }
+  @media (scripting: none) { .live-note { display: none; } .static-note { display: inline; } }
   .form-note { margin-block-start: calc(-1 * var(--space-1)); }
   input[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
   summary { width: fit-content; min-height: var(--target-min); padding-inline: 0 var(--space-2); align-content: center; border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; cursor: pointer; }

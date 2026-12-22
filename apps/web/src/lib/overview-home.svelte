@@ -72,6 +72,8 @@
   });
   let latest = $derived(overview.latest);
   let period = $derived(coveragePeriod(overview.totals?.terms ?? []));
+  /** Neither menu loaded: the catalog itself is down, so do not promise that searching still works. */
+  let down = $derived(!schools.length && !terms.length && !overview.institutions);
   let hasDemo = $derived(rows.some((course) => course.isDemo));
   let coveredSchools = $derived((overview.institutions ?? []).filter(hasImportedOfferings)
     .sort((left, right) => right.offerings - left.offerings || left.code.localeCompare(right.code)));
@@ -113,7 +115,7 @@
     <h1>跨校查課，看十年修課人數。</h1>
     <p class="dek">比較各校班次、教師與歷年修課人數。</p>
     <p class="metadata">
-      {#if latest}<span>更新於 <time datetime={latest} title={importedAt(latest)}>{shortImportedAt(latest)}</time>・臺北時間</span>{:else}<span>更新時間未公布</span>{/if}
+      {#if latest}<span>更新於 <time datetime={latest} title={importedAt(latest)}>{shortImportedAt(latest)}</time>・臺北時間</span>{:else}<span>{overview.institutions ? '更新時間未公布' : '暫時無法取得更新時間'}</span>{/if}
       <a href="#coverage">資料來源</a>
     </p>
   </div>
@@ -142,9 +144,9 @@
     <StatTile label="開課班次" value={overview.totals?.offerings ?? null} note="可搜尋的班次" />
     <StatTile label="跨學期課程" value={overview.totals?.courses ?? null} note="同校同課號合併" />
     <StatTile label="已收錄大專校院" value={overview.totals && overview.institutions ? `${displayValue(overview.totals.schools)} / ${displayValue(overview.institutions.length)}` : overview.totals?.schools ?? null} note={overview.institutions ? '已收錄／全臺校院' : undefined} />
-    <StatTile label="已收錄學期" value={overview.totals?.terms.length ?? null} note={overview.totals?.terms[0] ? `最新學期 ${overview.totals.terms[0]}` : '最新學期未公布'} />
+    <StatTile label="已收錄學期" value={overview.totals?.terms.length ?? null} note={overview.totals?.terms[0] ? `最新學期 ${overview.totals.terms[0]}` : overview.totals ? '最新學期未公布' : undefined} />
   </StatRow>
-  {#if !overview.totals}<p class="metadata">暫時無法取得統計，仍可使用搜尋。</p>{/if}
+  {#if !overview.totals}<p class="metadata">{down ? '課程資料庫暫時無法連線，搜尋與統計請稍後再試。' : '暫時無法取得統計，仍可使用搜尋。'}</p>{/if}
 </section>
 
 {#snippet courseTitle(course: RankedCourse)}

@@ -63,6 +63,8 @@
     const academic = now.getFullYear() - 1911 - (now.getMonth() < 7 ? 1 : 0);
     return Number.isFinite(year) && year >= academic && history.rows[0]?.term === course.term;
   });
+  /** Schools that publish a bare digit mean the year of study; on its own「1」 says nothing. */
+  let gradeLabel = $derived(course.grade && /^\d$/.test(course.grade) ? `${course.grade} 年級` : course.grade);
   let titleEn = $derived(englishTitle(course.titleEn));
   let externalTotal = $derived(data.externalReviews?.sources.reduce((sum, source) => sum + source.count, 0) ?? 0);
   /** Indexed posts naming this offering's teacher, when every post is listed (same rule as the section). */
@@ -130,7 +132,7 @@
       if (current !== inView) {
         inView = current;
         const chip = chipRow?.querySelector<HTMLElement>(`[data-section="${current}"]`);
-        if (chip && chipRow) chipRow.scrollTo({ left: chip.offsetLeft - chipRow.clientWidth / 2 + chip.offsetWidth / 2, behavior: 'smooth' });
+        if (chip && chipRow) chipRow.scrollTo({ left: chip.offsetLeft - chipRow.clientWidth / 2 + chip.offsetWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }
     };
     update();
@@ -189,7 +191,7 @@
         <span class="item mono">{course.courseCode}{#if course.classCode}<span class="nowrap">&nbsp;· 班次&nbsp;{course.classCode}</span>{/if}</span>
         {#if course.language}<span class="item">{course.language}授課</span>{/if}
         {#if course.campus}<span class="item">{course.campus}</span>{/if}
-        {#if course.grade}<span class="item">{course.grade}</span>{/if}
+        {#if course.grade}<span class="item">{gradeLabel}</span>{/if}
       </p>
       <!-- The facts students decide on, each on its own labelled line (same order on every screen). -->
       <dl class="key-facts">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { BlockedTime } from '@unicourse/api-client';
   import { clock, weekdays } from './calendar';
 
@@ -11,6 +12,8 @@
   let start = $state('12:00');
   let end = $state('13:00');
   let error = $state('');
+  let list: HTMLUListElement;
+  let custom: HTMLElement;
 
   function indexOf({ day, start, end }: BlockedTime) {
     return blocks.findIndex((b) => b.day === day && b.start === start && b.end === end);
@@ -19,6 +22,24 @@
   function remove(index: number) {
     blocks.splice(index, 1);
     error = '';
+  }
+
+  async function removeFromList(index: number) {
+    remove(index);
+    await tick();
+    const next = list.querySelectorAll('button')[Math.min(index, blocks.length - 1)];
+    (next ?? custom).focus();
+  }
+
+  function addCustom() {
+    add({ day, start: minutes(start), end: end === '00:00' ? 1440 : minutes(end) });
+  }
+
+  // Enter in a time field belongs to this editor, not the outer "產生課表" form.
+  function confirmTime(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    addCustom();
   }
 
   function add({ day, start, end }: BlockedTime) {
@@ -52,34 +73,35 @@
     {/each}
   </div>
 
-  <ul aria-live="polite">
+  <ul bind:this={list} aria-live="polite" aria-label="已保留時段">
     {#each blocks as block, index}
       {@const label = weekdays[block.day - 1] + ' ' + clock(block.start) + '–' + clock(block.end)}
       <li><span class="ui-tabular">{label}</span>
-        <button type="button" aria-label={`移除 ${label}`} onclick={() => remove(index)}>移除</button>
+        <button type="button" aria-label={`移除 ${label}`} onclick={() => removeFromList(index)}>移除</button>
       </li>
     {/each}
   </ul>
 
   <details>
-    <summary>自訂時段</summary>
+    <summary bind:this={custom}>自訂時段</summary>
     <div class="custom">
       <label>星期<select bind:value={day}>{#each weekdays as label, i}<option value={i + 1}>{label}</option>{/each}</select></label>
-      <label>開始<input type="time" bind:value={start} /></label>
-      <label>結束<input type="time" bind:value={end} /></label>
+      <label>開始<input type="time" aria-describedby="times-help" onkeydown={confirmTime} oninput={() => error = ''} bind:value={start} /></label>
+      <label>結束<input type="time" aria-describedby="times-help" onkeydown={confirmTime} oninput={() => error = ''} bind:value={end} /></label>
     </div>
-    <p>結束選 00:00 表示到當天結束。整天請將開始和結束都設為 00:00。</p>
-    <button type="button" onclick={() => add({ day, start: minutes(start), end: end === '00:00' ? 1440 : minutes(end) })}>加入時段</button>
+    <p id="times-help">結束選 00:00 表示到當天結束。整天請將開始和結束都設為 00:00。</p>
+    <button type="button" onclick={addCustom}>加入時段</button>
   </details>
   {#if error}<p role="alert">{error}</p>{/if}
 </section>
 
 <style>
   h3 { margin: 0 0 var(--space-2); font-size: var(--t-md); }
+  .presets [aria-pressed="true"]::before { content: '✓ '; }
   .presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   ul { padding: 0; margin: var(--space-2) 0 0; list-style: none; }
   li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-block-end: 1px solid var(--line); }
-  li button { border-color: transparent; background: transparent; }
+  li button { flex: none; border-color: transparent; background: transparent; }
   summary { padding-block: var(--space-3); min-height: var(--target-min); font-weight: 650; color: var(--brand-ink); cursor: pointer; }
   .custom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: var(--space-2); }
   p { margin: var(--space-2) 0; font-size: var(--t-sm); color: var(--muted); }

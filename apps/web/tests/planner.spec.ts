@@ -52,6 +52,9 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   await page.reload();
   await refresh;
   await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('link', { name: /查看排課結果/ })).toHaveAttribute('href', '#plan-results');
+  await page.getByText(/核對方案 2 的/).click();
+  await expect(page.locator('.roster').getByText('必留')).toBeVisible();
   await expect(page.getByLabel('跨校緩衝（分鐘）')).toHaveValue('45');
   await expect(page.getByLabel('希望避開早八')).toBeChecked();
   await expect(page.getByRole('button', { name: '週五全空' })).toHaveAttribute('aria-pressed', 'true');
@@ -110,4 +113,54 @@ test('a partial search with no results cannot be mistaken for a proof of infeasi
   await expect(page.locator('#plan-results')).toContainText('仍可能有符合條件的組合');
   await expect(page.getByText('找不到符合條件的課表')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /下載 ICS/ })).toHaveCount(0);
+});
+
+test('planner errors point back to the relevant controls, and required sections are included', async ({ page }) => {
+  await shortlist(page);
+  const generate = page.getByRole('button', { name: '產生課表', exact: true });
+  const min = page.getByLabel('最低學分');
+  await min.fill('22');
+  await expect(min).toHaveAccessibleDescription('最低學分不能超過最高學分。');
+  await expect(generate).toBeDisabled();
+  await page.getByRole('link', { name: /修正學分範圍/ }).click();
+  await expect(min).toBeFocused();
+  await min.fill('3');
+  for (const box of await page.getByRole('checkbox', { name: /^納入 / }).all()) await box.uncheck();
+  await expect(page.getByRole('alert')).toHaveText('請至少納入一個班次。');
+  await expect(generate).toBeDisabled();
+  await page.getByRole('checkbox', { name: /^必留 線性代數/ }).check();
+  await expect(page.getByRole('checkbox', { name: /^納入 線性代數/ })).toBeChecked();
+  await expect(generate).toBeEnabled();
+});
+
+test('custom time Enter adds a block, and removing the last block keeps focus in the editor', async ({ page }) => {
+  await shortlist(page);
+  const custom = page.getByText('自訂時段', { exact: true });
+  await custom.click();
+  const end = page.getByLabel('結束', { exact: true });
+  await end.fill('11:00');
+  await end.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('結束必須晚於開始');
+  await end.fill('14:00');
+  await end.press('Enter');
+  await page.getByRole('button', { name: '移除 週一 12:00–14:00' }).click();
+  await expect(custom).toBeFocused();
+  await expect(page.locator('#plan-results')).toHaveCount(0);
+});
+
+test('a busy planner retries the same request and returns focus to the new result', async ({ page }) => {
+  await shortlist(page);
+  await page.getByLabel('跨校緩衝（分鐘）').fill('47');
+  let sent: string | null = null;
+  await page.route('**/shortlist/plan/solve', (route) => {
+    sent = route.request().postData();
+    return route.fulfill({ status: 429, json: { message: '排課服務忙碌中。' } });
+  }, { times: 1 });
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('排課服務忙碌中');
+  const retried = page.waitForRequest('**/shortlist/plan/solve');
+  await page.getByRole('button', { name: '再試一次' }).click();
+  expect((await retried).postData()).toBe(sent);
+  await expect(page.locator('#result-heading')).toBeVisible();
+  await expect(page.locator('#plan-results')).toBeFocused();
 });

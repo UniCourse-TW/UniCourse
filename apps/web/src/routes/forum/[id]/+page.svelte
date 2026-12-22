@@ -77,14 +77,22 @@
   const submitReply: SubmitFunction = () => {
     replying = true;
     announcement = '';
-    return async ({ result, update }) => {
+    return async ({ result, update, formElement }) => {
+      if (result.type === 'error') {
+        replying = false;
+        announcement = '連線中斷，回覆保留在下方。請確認是否已送出再重試。';
+        return;
+      }
       await update();
       replying = false;
       if (result.type === 'success' && result.data?.replied) {
         replyText = '';
         announcement = '已送出回覆。';
         await tick();
-        document.getElementById(`reply-${result.data.replied}`)?.scrollIntoView({ block: 'center' });
+        formElement.querySelector('textarea')?.style.removeProperty('block-size');
+        const posted = document.getElementById(`reply-${result.data.replied}`);
+        posted?.focus({ preventScroll: true });
+        posted?.scrollIntoView({ block: 'center' });
       }
     };
   };
@@ -181,6 +189,12 @@
           <form method="POST" action="?/delete" class="confirm" use:enhance>
             <input type="hidden" name="target" value={item.id} />
             <p>{kind === '文章' ? '刪除後整串討論（含所有回覆）都會隱藏，無法復原。' : '刪除這則回覆後無法復原。'}</p>
+            {#if hydrated}
+              <button type="button" class="cm-btn quiet" onclick={(event) => {
+                const panel = event.currentTarget.closest('details');
+                if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
+              }}>取消</button>
+            {/if}
             <button class="cm-btn danger">確定刪除</button>
           </form>
         </details>
@@ -331,7 +345,7 @@
       {#if post.replies.length > 0}
         <ol>
           {#each replies as reply (reply.id)}
-            <li id="reply-{reply.id}">
+            <li id="reply-{reply.id}" tabindex="-1">
               <article class="reply" aria-label="{authorName(reply.author)} 的回覆">
                 {@render byline(reply, '回覆')}
                 <div class="content">{#each paragraphs(reply.content) as paragraph, index (index)}<p>{paragraph}</p>{/each}</div>
@@ -357,16 +371,17 @@
               <label for="reply-content" class="cm-sr">{replyLabel}</label>
             {/if}
             {#if firstReplyGuide}<p class="reply-guide" id="reply-guide">{firstReplyGuide}</p>{/if}
-            <textarea id="reply-content" class="cm-input" name="content" required rows="2" maxlength="20000" defaultValue={replyDraft}
+            <textarea id="reply-content" class="cm-input" name="content" required readonly={replying} rows="2" maxlength="20000" defaultValue={replyDraft}
               placeholder={post.replies.length ? replyPrompt : undefined}
               aria-describedby={firstReplyGuide ? 'reply-guide reply-identity reply-status' : 'reply-identity reply-status'}
-              oninput={(event) => { replyText = event.currentTarget.value; autogrow(event.currentTarget); }}></textarea>
+              oninput={(event) => { announcement = ''; replyText = event.currentTarget.value; autogrow(event.currentTarget); }}></textarea>
             {#if !post.replies.length}{@render identity(replyAuthor)}{/if}
           </div>
           {#if form?.action === 'reply' && 'message' in form}<p class="cm-alert" role="alert">{form.message}</p>{/if}
           <div class="row submit-row">
             <p class="status" id="reply-status" role="status">
-              {#if announcement}<span class="ok"><span aria-hidden="true">✓</span> {announcement}</span>
+              {#if announcement && announcement !== '已送出回覆。'}<span class="retry">{announcement}</span>
+              {:else if announcement}<span class="ok"><span aria-hidden="true">✓</span> {announcement}</span>
               {:else if replying}<span class="hint">送出中，請稍候…</span>
               {:else}<span class="hint">{hydrated && replyEmpty ? '輸入內容後才能送出' : '純文字，保留換行'}</span>{/if}
             </p>
@@ -382,6 +397,8 @@
 </div>
 
 <style>
+  .retry { color: var(--down); }
+  li:focus { background: var(--brand-wash); border-radius: var(--radius-control); }
   .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-end: var(--space-3); color: var(--muted); font-size: var(--t-base); }
   .crumbs a { display: inline-flex; align-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
   .crumbs a:not(:last-child)::after { content: '/' / ''; margin-inline-start: var(--space-2); color: var(--muted); }

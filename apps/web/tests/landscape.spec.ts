@@ -112,3 +112,14 @@ test('unknown pages and courses get a helpful 404 with a search box', async ({ p
   await page.getByRole('button', { name: '搜尋課程' }).click();
   await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.get('term') === 'all' && url.searchParams.get('q') === '資料');
 });
+
+test('tablet widths keep the wide directory inside its own scroll region', async ({ page }) => {
+  await page.goto('/landscape', { waitUntil: 'networkidle' });
+  for (const width of [641, 768, 820, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const track = page.locator('.stack .track').first();
+    await expect(track).toBeVisible();
+    expect((await track.boundingBox())!.width).toBeGreaterThan(60);
+  }
+});

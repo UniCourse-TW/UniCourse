@@ -45,16 +45,12 @@
   onMount(() => {
     hydrated = true;
     typedUsername = (document.getElementById('username') as HTMLInputElement | null)?.value ?? '';
-    // The nav's「登入」 is this page: mark it current for assistive tech.
-    const navLogin = document.querySelector<HTMLAnchorElement>('.site-header a.login');
-    navLogin?.setAttribute('aria-current', 'page');
     // 「忘記密碼？」 followed before hydration (or a shared #reset-help link) still opens the folded help.
     const openFromHash = () => { if (location.hash === '#reset-help') resetOpen = true; };
     openFromHash();
     window.addEventListener('hashchange', openFromHash);
     return () => {
       window.removeEventListener('hashchange', openFromHash);
-      navLogin?.removeAttribute('aria-current');
       stopWaiting();
     };
   });
@@ -66,7 +62,7 @@
     event.preventDefault();
     resetOpen = true;
     await tick();
-    document.getElementById('reset-help')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    document.getElementById('reset-help')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     document.querySelector<HTMLElement>('#reset-help summary')?.focus({ preventScroll: true });
   }
   /** A few passwords every guesser tries first; long enough to pass the length rule, still weak. */
@@ -93,6 +89,10 @@
     if (path.startsWith('/courses/')) return '課程頁';
     if (/^\/forum\/\d+/.test(path)) return '討論串';
     if (path === '/forum') return url.searchParams.get('compose') === '1' ? '論壇發文' : '論壇';
+    if (path === '/shortlist') return '候選清單';
+    if (path === '/shortlist/compare') return '班次比較';
+    if (path === '/shortlist/plan') return '清交智慧排課';
+    if (path === '/landscape') return '課程網站總覽';
     if (path === '/settings') return '設定';
     if (path.startsWith('/u/')) return '個人頁';
     if (path.startsWith('/instructors/')) return '教師頁';

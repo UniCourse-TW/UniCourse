@@ -10,13 +10,14 @@
   import SchoolsSectionLinks from '$lib/schools-section-links.svelte';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import FilterChip from '$lib/ui/FilterChip.svelte';
   import FilterBar from '$lib/ui/FilterBar.svelte';
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
   import Pagination from '$lib/ui/Pagination.svelte';
   import SectionHeader from '$lib/ui/SectionHeader.svelte';
   import StatRow from '$lib/ui/StatRow.svelte';
   import StatTile from '$lib/ui/StatTile.svelte';
-  import { displayValue } from '$lib/ui/format';
+  import { changeQuery, displayValue } from '$lib/ui/format';
   import '$lib/schools-browse.css';
   import type { PageProps } from './$types';
 
@@ -40,14 +41,16 @@
     : data.courses);
   let ratedCourses = $state<HTMLDetailsElement>();
   let enhancedFilters = $state(false);
-  onMount(() => { enhancedFilters = true; });
+  let openedAt = 0;
+  onMount(() => { enhancedFilters = true; openedAt = history.length; });
 
   /** History back keeps the course page's scroll position when it is the previous page; otherwise the
    *  link opens the section like any link (and works without JavaScript or after a reload). */
   function backToCourse(event: MouseEvent) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const previous = document.referrer ? new URL(document.referrer, location.href) : null;
-    if (history.length < 2 || !data.from || previous?.pathname !== `/courses/${data.from.id}` || previous.origin !== location.origin) return;
+    // Any step taken on this page since (a filter, a jump link) means「上一頁」 is no longer the course.
+    if (history.length < 2 || history.length !== openedAt || !data.from || previous?.pathname !== `/courses/${data.from.id}` || previous.origin !== location.origin) return;
     event.preventDefault();
     history.back();
   }
@@ -57,8 +60,15 @@
     event.currentTarget.form?.requestSubmit();
   }
 
-  const ratedCourseHref = (code: string) => `${base}?${new URLSearchParams({ course: code })}#offerings`;
-  const yearOfferingsHref = (course: string, year: string) => `${base}?${new URLSearchParams({ course, year })}#offerings`;
+  /** Narrowing the list keeps the way back to the course this page was opened from. */
+  let origin = $derived<Record<string, string>>(data.from ? { from: data.from.id } : {});
+  function listHref(params: Record<string, string> = {}) {
+    const query = new URLSearchParams({ ...params, ...origin }).toString();
+    return `${base}${query ? `?${query}` : ''}#offerings`;
+  }
+  const ratedCourseHref = (code: string) => listHref({ course: code });
+  const yearOfferingsHref = (course: string, year: string) => listHref({ course, year });
+  let chipUrl = $derived(new URL(changeQuery(new URL('#offerings', page.url), (params) => params.delete('page')), page.url));
 </script>
 
 <svelte:head><title>{instructor.name} · {instructor.schoolName}｜UniCourse</title></svelte:head>
@@ -132,12 +142,12 @@
     {/if}
     {#if truncated}<p class="browse-note">這裡可篩選最近 {displayValue(data.listed)} 班（共 {displayValue(summary.offerings)} 班）。<a href={`/?${new URLSearchParams({ school: instructor.school, term: 'all', q: instructor.name })}`}>按教師姓名查找較早班次</a></p>{/if}
     {#if data.rows.length}
-      {#if data.totalPages > 1 || filtered}<p class="browse-note">{displayValue(data.firstRow)}–{displayValue(data.firstRow + data.rows.length - 1)}／{displayValue(data.matched)} 班</p>{/if}
+      {#if data.totalPages > 1 || filtered}<p class="browse-note">{#if data.totalPages > 1}第 {displayValue(data.firstRow)}–{displayValue(data.firstRow + data.rows.length - 1)} 班，{/if}{filtered ? '符合' : '共'} {displayValue(data.matched)} 班</p>{/if}
       <SchoolsOfferingTable offerings={data.rows} groupTerms={data.termsByCourse} ratings={data.summaryRatings} mode="instructor" caption="授課班次" oldestFirst={data.oldestFirst} showTerm saveable selfName={instructor.name} />
       <Pagination url={new URL('#offerings', page.url)} page={data.page} totalPages={data.totalPages} label="授課班次分頁" />
     {:else}
       <EmptyState title="沒有符合條件的開課班次" description={truncated ? '這個條件在已列出的班次中沒有結果。' : '試試其他學期或課程。'}>
-        {#snippet action()}<a href={base}>清除篩選</a>{/snippet}
+        {#snippet action()}<a href={listHref()}>清除篩選</a>{/snippet}
       </EmptyState>
     {/if}
   </section>
@@ -157,9 +167,15 @@
   </StatTile>
 {/snippet}
 
+{#snippet appliedFilters()}
+  {#if data.year}<FilterChip url={chipUrl} name="year" label={`${data.year} 學年`} />{/if}
+  {#if data.term}<FilterChip url={chipUrl} name="term" label={`${data.term} 學期`} />{/if}
+  {#if data.courseCode}<FilterChip url={chipUrl} name="course" label={courseOptions.find(({ value }) => value === data.courseCode)?.label ?? data.courseCode} />{/if}
+{/snippet}
+
 {#snippet offeringFilters()}
   <div class="instructor-filters" data-sveltekit-keepfocus>
-    <FilterBar action={`${base}#offerings`} label="開課列表篩選" hidden={data.year ? { year: data.year } : undefined} clearHref={filtered || data.oldestFirst ? `${base}#offerings` : undefined}>
+    <FilterBar action={`${base}#offerings`} label="開課列表篩選" hidden={{ ...(data.year ? { year: data.year } : {}), ...origin }} clearHref={filtered || data.oldestFirst ? listHref() : undefined} chips={filtered ? appliedFilters : undefined}>
       <FilterSelect name="term" label="學期" value={data.term} options={termOptions} onchange={submitFilter} />
       <FilterSelect name="course" label="課程" value={data.courseCode} options={courseOptions} onchange={submitFilter} />
       <FilterSelect name="sort" label="分組排序" allLabel={null} value={data.oldestFirst ? 'oldest' : 'newest'} options={sortOptions} onchange={submitFilter} />

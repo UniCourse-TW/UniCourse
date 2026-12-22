@@ -186,9 +186,9 @@
                 <td class="num when"><time datetime={rating.updatedAt} title={dateTime(rating.updatedAt)}>{slashDate(rating.updatedAt)}</time></td>
                 <td class="review">
                   {#if rating.review}
-                    <span class="text" class:clamp={long && !expanded.includes(id)} title={long && !expanded.includes(id) ? rating.review : undefined}>{expanded.includes(id) ? rating.review : oneLine(rating.review)}</span>
+                    <span class="text" class:clamp={hydrated && long && !expanded.includes(id)}>{hydrated && long && !expanded.includes(id) ? oneLine(rating.review) : rating.review}</span>
                     {#if hydrated && long}
-                      <button type="button" class="more" aria-expanded={expanded.includes(id)} onclick={() => toggle(id)}>{expanded.includes(id) ? '收合' : '展開全文'}</button>
+                      <button type="button" class="more" aria-label={`${expanded.includes(id) ? '收合' : '展開全文'}：${rating.title ?? rating.courseCode}`} aria-expanded={expanded.includes(id)} onclick={() => toggle(id)}>{expanded.includes(id) ? '收合' : '展開全文'}</button>
                     {/if}
                   {:else}<span class="none">—</span>{/if}
                 </td>

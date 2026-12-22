@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { beforeNavigate } from '$app/navigation';
   import { onMount } from 'svelte';
   import '$lib/community-ui.css';
   import { initial, slashDate } from '$lib/community-format';
@@ -23,6 +24,8 @@
 
   let hydrated = $state(false);
   let saving = $state(false);
+  let connectionError = $state(false);
+  let restored = $state(false);
   let current = $derived({ ...values });
   let savedVisible = $derived(Boolean(form && 'saved' in form));
   let changes = $derived(
@@ -30,6 +33,21 @@
   );
   let dirty = $derived(changes > 0);
   onMount(() => (hydrated = true));
+  beforeNavigate(({ cancel, willUnload, to, from }) => {
+    if (!dirty || saving || (to && from && to.url.pathname === from.url.pathname)) return;
+    if (willUnload || !confirm('公開資料尚未儲存。確定要離開並捨棄變更嗎？')) cancel();
+  });
+
+  function restore(form: HTMLFormElement) {
+    for (const [name, value] of Object.entries(stored)) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) field.value = value;
+    }
+    current = { ...stored };
+    connectionError = false;
+    restored = true;
+    form.querySelector('input')?.focus({ preventScroll: true });
+  }
 
   let schoolNames = $derived(Object.fromEntries(data.schools.map((school) => [school.slug, school.name])));
   let previewName = $derived(current.displayName.trim() || data.profile.username);
@@ -42,7 +60,14 @@
   // message is the status beside it.
   const save: SubmitFunction = () => {
     saving = true;
-    return async ({ update }) => {
+    connectionError = false;
+    restored = false;
+    return async ({ result, update }) => {
+      if (result.type === 'error') {
+        saving = false;
+        connectionError = true;
+        return;
+      }
       await update({ reset: false });
       saving = false;
     };
@@ -52,6 +77,7 @@
     const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
     if (target.name in current) current = { ...current, [target.name]: target.value };
     savedVisible = false;
+    restored = false;
   }
 
   const length = (text: string) => [...text].length;
@@ -123,15 +149,20 @@
           </span>
           <p id="school-hint" class="cm-hint">只顯示在公開個人頁。</p>
         </div>
-        {#if form && 'message' in form}<p class="cm-alert" role="alert">{form.message}</p>{/if}
+        {#if connectionError}<p class="cm-alert" role="alert">無法確認是否已儲存。變更仍在表單中，請再試一次。</p>
+        {:else if !restored && form && 'message' in form}<p class="cm-alert" role="alert">{form.message}</p>{/if}
         <!-- Button and its state on one line: why it is greyed out, what is unsaved, or the saved result with
              the one link to the updated profile (the header link steps aside meanwhile). -->
         <div class="save-row">
           <button class="cm-btn" aria-busy={saving} disabled={saving || (hydrated && !dirty)} aria-describedby="save-status">{saving ? '儲存中…' : '儲存'}</button>
+          {#if hydrated && dirty}
+            <button type="button" class="cm-btn quiet" disabled={saving} onclick={(event) => restore(event.currentTarget.form!)}>還原變更</button>
+          {/if}
           <!-- A fixed message line: the same height idle, unsaved and saved, so nothing below moves. The
                public page is the header link (one name for it everywhere). -->
           <div class="status" id="save-status" role="status">
             {#if saving}<span class="cm-sr">儲存中…</span>
+            {:else if restored}<span>已還原公開資料</span>
             {:else if savedVisible}<span class="ok"><span class="tick" aria-hidden="true">✓</span><span>已儲存<span class="saved-long">，個人頁已更新</span></span></span><a class="see" href={profile} aria-label="查看公開個人頁"><span>查看<span class="see-long">公開個人頁</span></span><span aria-hidden="true">→</span></a>
             {:else if hydrated && dirty}<span class="pending">有 {changes} 項變更尚未儲存</span><span class="preview-note">預覽已即時更新</span>
             {:else if hydrated}<span class="idle">沒有待儲存的變更</span>{/if}

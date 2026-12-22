@@ -6,6 +6,7 @@
   import { schoolHref } from '$lib/overview-paths';
   import { changeQuery, displayValue } from '$lib/ui/format';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import FilterChip from '$lib/ui/FilterChip.svelte';
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
   import Heatstrip from '$lib/ui/Heatstrip.svelte';
   import Pagination from '$lib/ui/Pagination.svelte';
@@ -17,6 +18,23 @@
   let { data }: PageProps = $props();
   let filters = $derived(data.filters);
   let filtered = $derived(Object.values(filters).some(Boolean));
+  let depth = $derived([
+    { id: 'longer', label: '4 期以上', count: data.breadth.longer, color: 'var(--seq-4)' },
+    { id: 'recent', label: '1–3 期', count: data.breadth.recent, color: 'var(--seq-2)' },
+    { id: 'empty', label: '尚無班次', count: data.total - data.coverage.schools, color: 'var(--control-line)' }
+  ]);
+  let depthFilter = $derived(depth.find(({ id }) => id === filters.depth));
+  let directoryUrl = $derived(new URL(changeQuery(new URL('#directory', page.url), (params) => params.delete('page')), page.url));
+  /** Clearing the filters keeps the chosen order and page size, and stays at the list. */
+  let clearHref = $derived(changeQuery(directoryUrl, (params) => { for (const name of Object.keys(filters)) params.delete(name); }));
+  let applied = $derived([
+    { name: 'q', label: filters.q && `「${filters.q}」` },
+    { name: 'depth', label: depthFilter?.label },
+    { name: 'system', label: filters.system && systemLabels[filters.system] },
+    { name: 'ownership', label: filters.ownership && ownershipLabels[filters.ownership] },
+    { name: 'status', label: filters.status && directoryStatusLabels[filters.status] },
+    { name: 'source', label: filters.source && '校方來源' }
+  ].flatMap(({ name, label }) => label ? [{ name, label }] : []));
   const sortLabels: Record<SchoolSort, string> = { status: '收錄狀態', name: '校名', terms: '學期數', offerings: '班次', updated: '更新日期' };
   let period = $derived(coveragePeriod(data.coverage.terms));
   let yearsLabel = $derived(data.years.length > 1 ? `${data.years[0]}–${data.years.at(-1)}` : data.years[0]);
@@ -50,12 +68,6 @@
   const resourceNetwork = /^資料來源：(大學校院|技職校院)課程資源網（每週更新）(?:；\s*)?/;
   const ownershipOptions = ownerships.map((value) => ({ value, label: ownershipLabels[value] }));
   const statusOptions = statuses.map((value) => ({ value, label: directoryStatusLabels[value] }));
-  let depth = $derived([
-    { id: 'longer', label: '4 期以上', count: data.breadth.longer, color: 'var(--seq-4)' },
-    { id: 'recent', label: '1–3 期', count: data.breadth.recent, color: 'var(--seq-2)' },
-    { id: 'empty', label: '尚無班次', count: data.total - data.coverage.schools, color: 'var(--control-line)' }
-  ]);
-  let depthFilter = $derived(depth.find(({ id }) => id === filters.depth));
   let csv = $derived('data:text/csv;charset=utf-8,' + encodeURIComponent('\ufeff' + [
     ['學校', '代碼', '收錄狀態', '學期', '已匯入班次', '更新時間（臺北時間）', '資料來源'],
     ...data.rows.map((school) => [school.name, school.code, directoryStatusLabels[directoryStatus(school)],
@@ -209,10 +221,9 @@
       </details>
     </form>
     {#if filtered}
-      <div class="filter-state">
-        <p class="browse-note">已篩選{#if filters.q || filters.system || filters.ownership || filters.status || filters.source} · {[filters.q, filters.system && systemLabels[filters.system], filters.ownership && ownershipLabels[filters.ownership], filters.status && directoryStatusLabels[filters.status], filters.source && '校方來源'].filter(Boolean).join(' · ')}{/if}</p>
-        {#if depthFilter}<a class="depth-chip" href={depthHref(depthFilter.id)} aria-label={`移除篩選：${depthFilter.label}`}>{depthFilter.label} ×</a>{/if}
-        <a href="/schools">清除篩選</a>
+      <div class="filter-state" role="group" aria-label="已套用的篩選">
+        {#each applied as { name, label } (name)}<FilterChip url={directoryUrl} {name} {label} />{/each}
+        <a class="clear-filters" href={clearHref}>清除篩選</a>
       </div>
     {/if}
 
@@ -225,7 +236,7 @@
         <p class="browse-note">{filtered ? '符合條件' : '共'} {displayValue(data.shown)} 所 · 顯示 {data.start + 1}–{data.end} 所{#if uniformStatus} · 本頁皆{directoryStatusLabels[uniformStatus]}{/if}</p>
         {#if data.totalPages > 1}<a class="page-jump" href="#directory-pages">前往分頁 ↓</a>{/if}
       </div>
-      {#if data.years.length}
+      {#if data.years.length && importedRows.length}
         <div class="legend browse-note" aria-label="學年覆蓋圖例">
           <strong>學年覆蓋</strong>
           {#each legend as item (item.value)}
@@ -234,14 +245,14 @@
         </div>
       {/if}
       <div class="table-notes">
-        {#if data.maxOfferings}<p class="browse-note" id="directory-scale">班次條採線性比例，滿格 {displayValue(data.maxOfferings)} 班。</p>{/if}
+        {#if data.maxOfferings && importedRows.length}<p class="browse-note" id="directory-scale">班次條採線性比例，滿格 {displayValue(data.maxOfferings)} 班。</p>{/if}
         {#if commonTerm || commonDay}
           <p class="browse-note common-meta">本頁已收錄學校{#if commonTerm}多收錄至 {commonTerm}{/if}{#if commonTerm && commonDay}，{/if}{#if commonDay}多於 {commonDay} 更新（臺北時間）{/if}。</p>
         {/if}
       </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (The named table region is horizontally scrollable.) -->
       <div class="directory-frame" role="region" aria-label="大專校院收錄狀態（表格）" tabindex="0">
-        <table aria-describedby={data.maxOfferings ? 'directory-scale' : undefined} style:--coverage-years={Math.max(1, data.years.length)}>
+        <table aria-describedby={data.maxOfferings && importedRows.length ? 'directory-scale' : undefined} style:--coverage-years={Math.max(1, data.years.length)}>
           <caption>大專校院收錄狀態</caption>
           <thead>
             <!-- svelte-ignore a11y_no_redundant_roles (Keep Safari table semantics when mobile rows use grid.) -->
@@ -249,11 +260,13 @@
             <th role="columnheader" scope="col" class="school-name" aria-sort={sortState('name')}>{@render sortLabel('name', '學校')}</th>
             {#if !uniformStatus}<th role="columnheader" scope="col" class="wide-column" aria-sort={sortState('status')}>{@render sortLabel('status', '收錄狀態')}</th>{/if}
             <th role="columnheader" scope="col" class="coverage" aria-label={yearsLabel ? `學年覆蓋 ${yearsLabel}` : '學年覆蓋'}>
-              <span class="coverage-ticks" aria-hidden="true">
+              <!-- Three-digit years need more room than one or two cells: a short span is written as a range. -->
+              {#if data.years.length < 5}<span class="coverage-range" aria-hidden="true">{yearsLabel}</span>
+              {:else}<span class="coverage-ticks" aria-hidden="true">
                 {#each data.years as year, index (year)}
                   <span>{#if index === 0 || index === data.years.length - 1}{year}{:else if index % 4 === 0 && index < data.years.length - 2}<span class="middle-tick">{year}</span>{/if}</span>
                 {/each}
-              </span>
+              </span>{/if}
             </th>
             <th role="columnheader" scope="col" class="numeric term-column" aria-sort={sortState('terms')}>{@render sortLabel('terms', '學期')}</th>
             <th role="columnheader" scope="col" class="numeric offering-column" aria-sort={sortState('offerings')}>{@render sortLabel('offerings', '班次')}</th>
@@ -324,7 +337,7 @@
       {/if}
     {:else if filtered}
       <EmptyState title="沒有符合條件的學校" description="試試簡稱、學校代碼，或放寬篩選條件。">
-        {#snippet action()}<a href="/schools">清除篩選</a>{/snippet}
+        {#snippet action()}<a class="clear-filters" href={clearHref}>清除篩選</a>{/snippet}
       </EmptyState>
     {:else}
       <EmptyState title="目前沒有學校名錄" description="名錄正在整理，稍後再來看看。" />
@@ -340,9 +353,9 @@
 <style>
   .directory-page h1 { font-size: var(--t-2xl); font-weight: 650; }
   .directory-page { gap: var(--space-4); --t-sm: .8125rem; --t-xs: .8125rem; }
-  .filter-state { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; }
-  .filter-state a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
-  .depth-chip { padding-inline: var(--space-2); background: var(--chip); border-radius: var(--radius-pill); }
+  .filter-state { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; }
+  .clear-filters { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
+  .coverage-range { font: var(--t-sm) / 1.2 var(--font-mono); }
   .depth-key a[aria-current] { background: var(--brand-wash); box-shadow: inset 0 -2px var(--brand); color: var(--brand-ink); }
   .directory-page .browse-stack { gap: var(--space-2); }
   .directory { padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }

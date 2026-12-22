@@ -3,7 +3,8 @@
   import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
   import { credits } from '$lib/format';
   import { loadDraft, saveDraft } from '$lib/planner-draft';
-  import { meetingLines, offeringLabel, schoolShort, sectionCode, teachers } from '$lib/shortlist-format';
+  import { offeringLabel, schoolShort, sectionCode, teachers } from '$lib/shortlist-format';
+  import { meetingLabels } from '../offerings';
   import Blocks from './blocks.svelte';
   import Results from './results.svelte';
   import './planner.css';
@@ -25,8 +26,9 @@
     offeringIds: ids.filter((id) => !excluded.includes(id)),
     requiredIds: ids.filter((id) => required.includes(id))
   });
-  let problem = $derived(!request.offeringIds.length ? '請至少納入一個班次。'
-    : settings.minCredits > settings.maxCredits ? '最低學分不能超過最高學分。' : '');
+  let inverted = $derived(settings.minCredits > settings.maxCredits);
+  let empty = $derived(!request.offeringIds.length);
+  let problem = $derived(inverted || empty);
 
   // Never present results (or a download) for a different set of constraints.
   let signature = $derived(JSON.stringify(request));
@@ -129,6 +131,13 @@
           <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>找陽明交大課程</a>
         </div>
       </div>
+      <nav class="jumps" aria-label="排課步驟">
+        <a href="#sections">選擇班次（{request.offeringIds.length} 班）</a>
+        <a href="#generate">產生課表 ↓</a>
+        {#if result || error}
+          <a href="#plan-results">{error ? '查看排課錯誤' : '查看排課結果'} ↓</a>
+        {/if}
+      </nav>
       {#if changed}<p class="note">候選清單有異動。新班次已納入，已移除的班次不再必留，請確認後重新產生課表。</p>{/if}
       {#if current.some((o) => o.isDemo)}<p class="note">包含示範資料，請勿當作校方實際開課紀錄。</p>{/if}
 
@@ -139,37 +148,42 @@
             <button type="button" class="quiet" onclick={reset}>重設條件</button>
           </div>
           <div class="limits">
-            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" bind:value={settings.minCredits} /></label>
-            <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" bind:value={settings.maxCredits} /></label>
+            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.minCredits} /></label>
+            <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
           </div>
-          {#if !settings.minCredits}
+          {#if inverted}
+            <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
+          {/if}
+          {#if settings.minCredits === 0}
             <p class="help">最低設為 0 時，只有一班也可能排在前面。</p>
             <button type="button" class="quiet" onclick={fullSemester}>設定為 18–21 學分</button>
           {/if}
-          <label>跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" bind:value={settings.travelMinutes} /></label>
-          <p class="help">跨校或已知校區不同時，兩堂課至少間隔這麼久。請依實際路程設定。</p>
-          <label class="tick"><input type="checkbox" bind:checked={settings.avoidEarly} />希望避開早八</label>
-          <p class="help">09:00 前開始的課會扣分。要完全避開，請保留相應時段。</p>
+          <label>跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
+          <p class="help" id="travel-help">跨校或已知校區不同時，兩堂課至少要間隔的時間。依路程設定 0–240 分鐘。</p>
+          <label class="tick"><input type="checkbox" aria-describedby="early-help" bind:checked={settings.avoidEarly} />希望避開早八</label>
+          <p class="help" id="early-help">09:00 前開始的課會扣分。要完全避開，請保留相應時段。</p>
           <hr />
           {#key resetCount}<Blocks bind:blocks={settings.unavailable} />{/key}
         </section>
 
         <section class="panel choices" aria-labelledby="sections">
           <div class="bar">
-            <h2 id="sections" tabindex="-1">候選班次 <span class="muted">{request.offeringIds.length} / {ids.length}</span></h2>
-            <button type="button" class="quiet" onclick={() => excluded = excluded.filter((id) => !ids.includes(id))}>全部納入</button>
+            <h2 id="sections" tabindex="-1">候選班次 <span class="muted ui-tabular">納入 {request.offeringIds.length} / {ids.length} 班</span></h2>
+            <button type="button" class="quiet" disabled={request.offeringIds.length === ids.length} onclick={() => excluded = excluded.filter((id) => !ids.includes(id))}>全部納入</button>
           </div>
           <p class="help">從「納入」的班次中挑選，勾「必留」才會固定排入。同校同課號最多選一班，即使專題名稱不同也會視為同一門課。</p>
+          {#if empty}<p role="alert">請至少納入一個班次。</p>{/if}
           {#if current.length > 5}<a class="skip" href="#generate">跳到產生課表 ↓</a>{/if}
           <ul class="list">
             {#each current as o (o.id)}
               {@const included = request.offeringIds.includes(o.id)}
               {@const pinned = request.requiredIds.includes(o.id)}
               {@const label = `${offeringLabel(o)} ID ${o.id}`}
-              {@const meetings = meetingLines(o)}
-              <li class:pinned>
+              {@const meetings = meetingLabels(o)}
+              <li class:pinned class:excluded={!included}>
                 <div class="course">
-                  <a href={`/courses/${o.id}`}>{o.title}</a>
+                  <a href={`/courses/${o.id}`} aria-label={label}>{o.title}</a>
+                  {#if !included}<span class="muted">未納入</span>{/if}
                   <p>{schoolShort(o.schoolName)} · {sectionCode(o)} · ID {o.id} · {credits(o.credits) ?? '學分未公布'}</p>
                   <p>{teachers(o) ?? '教師未公布'} · {meetings.length ? meetings.join('；') : '時間待確認'}</p>
                 </div>
@@ -196,14 +210,24 @@
       <div>
         <strong aria-live="polite">{term} 學期 · 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班</strong>
         <p class="help">{canSave ? '條件只暫存在這個分頁，重新整理後會重新計算已產生的課表。' : '這個瀏覽器無法暫存條件，重新整理後請再設定一次。'}</p>
-        {#if problem}<p role="alert">{problem}</p>{/if}
+        {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>{/if}
+        {#if empty}<a href="#sections">至少納入一班 ↑</a>{/if}
+        {#if pending}<p role="status">正在檢查上課時間與排課條件…</p>
+        {:else if completed?.result && !result}<p role="status">條件已變更，請重新產生課表。</p>{/if}
       </div>
-      <button type="submit" class="primary" disabled={!ready || pending || !!problem} aria-busy={pending}>{pending ? '排課中…' : '產生課表'}</button>
+      <button type="submit" class="primary" disabled={!ready || pending || problem} aria-busy={pending}>{pending ? '排課中…' : '產生課表'}</button>
     </div>
   </form>
 
   {#if error}
-    <p id="plan-results" role="alert" tabindex="-1">{error} <a href="/shortlist">回候選清單</a></p>
+    <div id="plan-results" class="failure" tabindex="-1">
+      <p role="alert">{error}</p>
+      <div class="add">
+        <button type="submit" form="plan-settings">再試一次</button>
+        <a href="#plan-settings">修改排課條件</a>
+        <a href="/shortlist">回候選清單</a>
+      </div>
+    </div>
   {:else if result}
     <Results {result} {request} {current} {term} bind:index />
   {/if}

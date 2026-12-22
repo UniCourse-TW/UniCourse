@@ -10,6 +10,7 @@
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
   import Pagination from '$lib/ui/Pagination.svelte';
   import SectionHeader from '$lib/ui/SectionHeader.svelte';
+  import { detailsPopover } from '$lib/details-popover';
   import { changeQuery, displayValue } from '$lib/ui/format';
   import '$lib/schools-browse.css';
   import type { PageProps } from './$types';
@@ -96,7 +97,7 @@
       </div>
       {#if termOptions.length > 2}
         {#key data.term}
-          <details class:wide-picker={termOptions.length <= 6}>
+          <details class:wide-picker={termOptions.length <= 6} {@attach detailsPopover}>
             <summary>按學年 <span aria-hidden="true">⌄</span></summary>
             <ul class="semester-years" aria-label="依學年切換學期" role="list">
               {#each termsByYear as [year, terms] (year)}
@@ -149,7 +150,7 @@
             <input type="search" name="q" defaultValue={data.query} maxlength="100" placeholder="課名、教師或課號" aria-label="搜尋教師或課程" />
           </label>
           <div class="timetable-options">
-            <FilterSelect name="sort" label="排序" allLabel={null} value={data.sort} options={orderOptions} />
+            <FilterSelect name="sort" label="排序" allLabel={null} value={data.sort} options={orderOptions} onchange={(event) => event.currentTarget.form?.requestSubmit()} />
             <button class="browse-button">套用</button>
           </div>
         </form>
@@ -178,10 +179,10 @@
         {/if}
         <p class="browse-note import-note">匯入時：修課人數／校方名額（人）。{#if data.offerings.some(({ credits }) => credits === 0)} <span>0 學分依校方資料。</span>{/if}</p>
       </div>
-      <SchoolsOfferingTable offerings={data.offerings} ratings={data.ratings} mode="department" caption={`${termLabel}開課班次`} showTerm={data.term === 'all'} order={tableOrder} />
+      <SchoolsOfferingTable offerings={data.offerings} ratings={data.ratings} mode="department" caption={`${termLabel}開課班次`} showTerm={data.term === 'all'} order={tableOrder} saveable />
     {:else}
-      {#snippet showAllTerms()}<a href={termHref('all')}>查看所有學期</a>{/snippet}
-      <EmptyState title={data.classInPage ? '本頁沒有此類別的班次' : data.query || data.classFilter ? '沒有符合條件的班次' : `${termLabel}沒有開課紀錄`} description={data.classInPage ? '可切換類別或查看其他頁。' : data.query ? '試試其他教師名、課名或課號。' : data.classFilter ? '可切換類別或學期。' : '可切換上方學期，查看這個開課單位的課表。'} action={data.query || data.classFilter ? undefined : showAllTerms} />
+      {#snippet showAllTerms()}<a href={termHref('all')}>{data.query ? `在所有學期找「${data.query}」` : '查看所有學期'}</a>{/snippet}
+      <EmptyState title={data.classInPage ? '本頁沒有此類別的班次' : data.query || data.classFilter ? '沒有符合條件的班次' : `${termLabel}沒有開課紀錄`} description={data.classInPage ? '可切換類別或查看其他頁。' : data.query ? '試試其他教師名、課名或課號。' : data.classFilter ? '可切換類別或學期。' : '可切換上方學期，查看這個開課單位的課表。'} action={data.term === 'all' || data.classInPage ? undefined : showAllTerms} />
     {/if}
     {#if !data.resultsError && data.totalPages > 1}
       <div class="table-footer">

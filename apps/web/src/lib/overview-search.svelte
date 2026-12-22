@@ -17,6 +17,7 @@
   import FilterChip from './ui/FilterChip.svelte';
   import FilterSelect from './ui/FilterSelect.svelte';
   import Pagination from './ui/Pagination.svelte';
+  import { detailsPopover } from './details-popover';
   import { displayValue } from './ui/format';
 
   let { schools, terms, search }: { schools: School[]; terms: string[]; search: Extract<PageData['content'], { kind: 'search' }> } = $props();
@@ -230,6 +231,11 @@
   </div>
 {/snippet}
 
+<!-- A wider scope with its number of sections; the ones that would find something stand out. -->
+{#snippet widen(to: string, label: string, count: number | null)}
+  <a class="widen" class:found={count} href={to}>{label}{#if count !== null} <span class="ui-tabular">{displayValue(count)} 班</span>{/if}</a>
+{/snippet}
+
 {#snippet fixQuery()}
   {@const long = Array.from(filters.query).length > 100}
   <div class="fix-actions">
@@ -271,10 +277,11 @@
         keywordHint="可改用較短的課名、完整課號或教師姓名。" />
       {#if hasFilters}
         <div class="empty-actions">
-          {#if filters.term !== 'all'}<a class="text-action" href={allTerms}>查全部學期</a>{/if}
-          {#if filters.school && allSchools !== relaxed}<a class="text-action" href={allSchools}>改搜所有學校</a>{/if}
+          <strong>放寬條件</strong>
+          {#if filters.term !== 'all'}{@render widen(allTerms, '查全部學期', search.wider.allTerms)}{/if}
+          {#if filters.school && allSchools !== relaxed}{@render widen(allSchools, '改搜所有學校', search.wider.allSchools)}{/if}
           {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
-          <a class="text-action" href={relaxed}>{filters.query ? '保留關鍵字，清除篩選' : '清除篩選'}</a>
+          {@render widen(relaxed, filters.query ? '保留關鍵字，清除篩選' : '清除篩選', search.wider.everywhere)}
         </div>
       {/if}
       {#if !search.suggestions.length && shorterQuery}
@@ -314,7 +321,8 @@
       </div>
       <FilterSelect name="sort" form="course-search" label={groupMode === 'none' ? '排序' : '組內排序'} options={sortOptions} allLabel={null} value={filters.sort}
         onchange={(event) => event.currentTarget.form?.requestSubmit()} />
-      <details name="result-display" bind:this={displayMenu}>
+      <noscript><button class="button secondary" form="course-search">套用排序</button></noscript>
+      <details name="result-display" bind:this={displayMenu} {@attach detailsPopover}>
         <summary>班次分組</summary>
         <div class="display-options">
           <label class="result-sort">分組方式 <select form="course-search" name="group" onchange={(event) => event.currentTarget.form?.requestSubmit()}>
@@ -327,7 +335,7 @@
       </details>
       {#if facetEntries.length > 1}
         {#key `${href}|${result.offset}`}
-          <details class="facet-menu" name="result-display">
+          <details class="facet-menu" name="result-display" {@attach detailsPopover}>
             <summary>本頁{facetLabel} <span class="ui-tabular">{facetEntries.length} {facetKind === 'school' ? '校' : '期'}</span></summary>
             <div class="display-options">
               <p>班次數只計本頁。選取{facetLabel}可篩選全部結果。</p>
@@ -460,7 +468,13 @@
   .result-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); }
   .demo-note { margin: 0; color: var(--muted); font-size: var(--t-base); }
   .demo-note { margin-block-start: var(--space-1); font-size: var(--t-sm); }
-  .empty-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-block-start: var(--space-1); }
+  .empty-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-3); font-size: var(--t-base); }
+  .empty-actions strong { flex-basis: 100%; }
+  .widen { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); font-weight: 600; text-decoration: none; }
+  .widen span { color: var(--ink-2); font-size: var(--t-sm); }
+  .widen.found { border-color: var(--brand); background: var(--brand-wash); }
+  .widen.found span { color: var(--ink); font-weight: 700; }
+  .widen:hover { border-color: var(--brand-ring); text-decoration: underline; }
   .empty-recovery { margin: var(--space-3) 0 0; padding: clamp(.75rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); overflow-wrap: anywhere; }
   .empty-examples { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); font-size: var(--t-base); }
   .empty-examples .button { border-radius: var(--radius-pill); }
@@ -475,7 +489,7 @@
   .text-action { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); }
   .button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target-min); padding-inline: var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); text-decoration: none; font: inherit; font-weight: 650; cursor: pointer; }
   .button:hover { text-decoration: underline; }
-  .secondary { border-color: var(--control-line); }
+  .secondary { border-color: var(--control-line); background: transparent; color: var(--brand-ink); }
   .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   /* Results: one list of SectionSummary rows on every viewport. The list owns the column template, so the
      wide header row and each row's facts share the same tracks (SectionSummary reads --summary-cols). */
@@ -511,7 +525,7 @@
       padding: 0 var(--space-3); border-block-end: 1px solid var(--line); border-start-start-radius: var(--radius-panel); border-start-end-radius: var(--radius-panel);
       background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650;
     }
-    .head-facts { display: grid; grid-template-columns: var(--search-facts); gap: 0 var(--space-4); }
+    .head-facts { display: grid; grid-template-columns: var(--search-facts); align-items: center; gap: 0 var(--space-4); }
     .head-save { text-align: end; }
     .result { padding-block: var(--space-2); }
     .result :global(.section-summary) { grid-template-columns: var(--search-grid); align-items: start; }

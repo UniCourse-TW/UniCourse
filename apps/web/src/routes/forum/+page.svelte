@@ -36,8 +36,8 @@
     }
   );
   let composeOpen = $derived(data.compose || Boolean(created));
-  let closeHref = $derived(forumHref(filters));
-  let composeHref = $derived(`${forumHref(filters)}${forumHref(filters).includes('?') ? '&' : '?'}compose=1`);
+  let closeHref = $derived(filterHref(filters));
+  let composeHref = $derived(`${closeHref}${closeHref.includes('?') ? '&' : '?'}compose=1`);
   let composeOrLogin = $derived(data.user ? composeHref : loginHref(composeHref));
 
   const fmt = new Intl.NumberFormat('zh-TW');
@@ -86,7 +86,7 @@
           message={created?.message}
         />
       {:else}
-        <a class="cm-btn" href={loginHref('/forum?compose=1')}><span aria-hidden="true">＋</span> 發表文章</a>
+        <a class="cm-btn" href={composeOrLogin}><span aria-hidden="true">＋</span> 發表文章</a>
       {/if}
     </div>
   </header>
@@ -111,7 +111,7 @@
         <FilterSelect name="school" label="學校" options={schoolOptions} value={filters.school} allLabel="全部學校" />
         <label class="code-field">
           <span>課號</span>
-          <input name="courseCode" maxlength="100" defaultValue={filters.courseCode} placeholder="例如 CS2001"
+          <input name="courseCode" maxlength="100" defaultValue={filters.courseCode} aria-describedby="code-scope" placeholder="例如 CS2001"
             autocapitalize="characters" spellcheck="false" />
         </label>
         <label class="code-field">
@@ -128,6 +128,7 @@
           </div>
         {/if}
       </div>
+      <p id="code-scope">課號需搭配學校，選擇「全部學校」時會略過課號。</p>
     </details>
     {#if filters.type}<input type="hidden" name="type" value={filters.type} />{/if}
     {#if filtered || filters.courseCode}<a class="clear" href="/forum">清除</a>{/if}
@@ -320,6 +321,7 @@
   .scope[open] .chev::before { content: '−' / ''; }
   .scope summary:hover { background: var(--hover-row); }
   .scope-note { color: var(--muted); font-size: var(--t-sm); font-weight: 400; }
+  #code-scope { margin-block-start: var(--space-1); color: var(--muted); font-size: var(--t-sm); }
   .scope-fields { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding-block-start: var(--space-2); }
   .scope-fields :global(.field label) { font-size: 0.8125rem; }
   .code-field {

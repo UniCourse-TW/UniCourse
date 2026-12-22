@@ -86,11 +86,11 @@
   .missing { font-weight: 650; }
   .none { text-align: center; color: var(--muted); }
   .blocked { background: var(--chip); color: var(--ink-2); border: 1px dashed var(--axis); }
-  @media (max-width: 68rem) {
+  @container planner (max-width: 65rem) {
     .week { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); background: transparent; gap: var(--space-2); border: 0; }
     section { border: 1px solid var(--line); border-radius: var(--radius-card); }
   }
-  @media (max-width: 39rem) {
+  @container planner (max-width: 37rem) {
     .week { grid-template-columns: minmax(0, 1fr); }
     section { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-content: start; gap: var(--space-2); }
     h4 { grid-row: 1; padding-block: var(--space-2); }

@@ -15,12 +15,15 @@
   import { recall, remember, type CachedList } from '$lib/offline-cache';
   import OfflineList from '$lib/offline-list.svelte';
   import { displayValue } from '$lib/ui/format';
+  import { eligibleForPlanner } from './offerings';
   import type { PageProps } from './$types';
 
   const COMPARE_LIMIT = 4;
   let { data, form }: PageProps = $props();
   let shortlist = $derived(data.shortlist);
   let items = $derived(data.items);
+  let missing = $derived(shortlist.ids.filter((id) => !items.some(({ offering }) => offering.id === id)));
+  let eligible = $derived(items.filter(({ offering }) => eligibleForPlanner(offering)));
   let signedIn = $derived(Boolean(data.user));
   /** Newest term first; within a term, the order the items were saved (newest first). */
   let groups = $derived.by(() => {
@@ -32,7 +35,6 @@
     }
     return [...byTerm].sort(([left], [right]) => compareTerms(right, left));
   });
-  /** Pre-ticked: the first offerings of the newest term, up to the comparison limit. */
   /** First visit: the newest term's sections, sections of the same course first (the usual comparison). */
   let defaultPicked = $derived.by(() => {
     const list = groups[0]?.[1] ?? [];
@@ -45,6 +47,7 @@
   let capNudge = $state(false);
   let picked = $state<string[] | null>(null);
   let chosen = $derived((picked ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
+  let ordered = $derived(groups.flatMap(([, list]) => list.map((item) => item.offering.id)).filter((id) => chosen.includes(id)));
   let full = $derived(chosen.length >= COMPARE_LIMIT);
   let here = $derived(page.url.pathname + page.url.search);
   let importing = $state(false);
@@ -56,7 +59,10 @@
     // Coming back from a comparison keeps the boxes the student ticked (this tab only).
     try {
       const kept = JSON.parse(sessionStorage.getItem(PICKED_KEY) ?? 'null');
-      if (Array.isArray(kept)) picked = kept.filter((id): id is string => typeof id === 'string');
+      if (Array.isArray(kept)) {
+        const saved = [...new Set(kept.filter((id): id is string => typeof id === 'string' && shortlist.ids.includes(id)))];
+        if (!kept.length || saved.length) picked = saved.slice(0, COMPARE_LIMIT);
+      }
     } catch { /* storage unavailable */ }
   });
 
@@ -75,6 +81,7 @@
 
   const PICKED_KEY = 'uc:compare-picked';
   function toggle(id: string, checked: boolean) {
+    capNudge = false;
     const current = chosen.filter((value) => value !== id);
     picked = checked ? [...current, id].slice(0, COMPARE_LIMIT) : current;
     try { sessionStorage.setItem(PICKED_KEY, JSON.stringify(picked)); } catch { /* the default pick is fine */ }
@@ -84,7 +91,6 @@
     event.preventDefault();
     if (chosen.length < 2) return;
     // Keep the list's order, so columns match what the reader sees here.
-    const ordered = groups.flatMap(([, list]) => list.map((item) => item.offering.id)).filter((id) => chosen.includes(id));
     goto(`/shortlist/compare?ids=${ordered.join('.')}`);
   }
 
@@ -129,7 +135,12 @@
       {#if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}，換裝置登入也看得到</span>
       {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
     </p>
-    {#if shortlist.ids.length && !data.listError}<p class="explain">候選是<strong>某學期的一個班次</strong>；比較時也會列出同校同課號的<strong>歷年資料</strong>。</p>{/if}
+    {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}
+      <div class="local">
+        <span>清除瀏覽資料或換裝置就看不到。登入後可選擇把清單存到帳號。</span>
+        <a href={loginHref('/shortlist')}>登入並存到帳號</a>
+      </div>
+    {/if}
   </header>
 
   {#if form?.message}
@@ -140,13 +151,7 @@
     <ErrorState level={2} title="暫時無法讀取候選清單" description={shortlist.unavailable ? '帳號裡的清單沒有遺失，請稍後再試。' : '清單沒有遺失，但目前無法取得班次資料，請稍後再試。'} retryHref={here} />
   {/if}
 
-  <!-- After a load error the recovery links come first; the heading line already says where the list is. -->
-  {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}
-    <section class="storage" aria-label="清單存放位置">
-      <p><strong>只存在這個瀏覽器。</strong>清除瀏覽資料或換裝置就看不到；登入後可以存到帳號。</p>
-      <a class="button" href={loginHref('/shortlist')}>登入並存到帳號</a>
-    </section>
-  {:else if shortlist.source === 'account' && shortlist.pendingLocal.length}
+  {#if shortlist.source === 'account' && shortlist.pendingLocal.length && !shortlist.unavailable}
     <section class="storage pending" aria-label="尚未存到帳號的候選">
       <p><strong>這個瀏覽器還有 {shortlist.pendingLocal.length} 班</strong>是登入前加入的，還沒存到帳號。</p>
       <div class="storage-actions">
@@ -166,10 +171,10 @@
             await update({ reset: false });
           };
         }}>
-          <button class="button primary" aria-busy={importing}>{importing ? '存入中…' : `把 ${shortlist.pendingLocal.length} 班存到帳號`}</button>
+          <button class="button primary" disabled={importing} aria-busy={importing}>{importing ? '存入中…' : `把 ${shortlist.pendingLocal.length} 班存到帳號`}</button>
         </form>
         <form method="POST" action="?/discard" use:enhance>
-          <button class="button">不用了，清除這個瀏覽器的清單</button>
+          <button class="button" disabled={importing}>不用了，清除這個瀏覽器的清單</button>
         </form>
       </div>
     </section>
@@ -188,7 +193,7 @@
       </section>
     {/if}
     <p class="after-error"><a href="/#course-search">去查課 →</a></p>
-  {:else if !items.length}
+  {:else if !shortlist.ids.length}
     <div class="empty">
       <h2>還沒有候選班次</h2>
       <p>在搜尋結果或課程頁按「加入」，存 2–{COMPARE_LIMIT} 班就能在這裡並排比較。清大和陽明交大的班次也能用來排課。</p>
@@ -196,21 +201,54 @@
       <p class="empty-note">{#if signedIn}加入的班次會存到帳號 @{data.user?.username}，換裝置登入也看得到。{:else}未登入時清單只存在這個瀏覽器；<a href={loginHref('/shortlist')}>登入</a>後加入的班次會存到帳號。{/if}</p>
     </div>
   {:else}
-    {#if items.some(({ offering }) => offering.school === 'nthu' || offering.school === 'nycu')}
-      <section class="storage plan-link">
-        <p><strong>想把候選排成課表？</strong>可另選同學期的清大、陽明交大班次，設定必留課、空堂和跨校緩衝，再下載行事曆。不限下方勾選的 4 班。</p>
-        <a class="button primary" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
+    {#if missing.length}
+      <section class="fallback" aria-labelledby="missing-title">
+        <h2 id="missing-title">有 {missing.length} 班找不到資料</h2>
+        <p>這些班次仍占用候選名額，暫時無法比較或排課。<a href={here} data-sveltekit-reload>重新讀取</a></p>
+        <details>
+          <summary>查看班次 ID 與移出選項</summary>
+          <p>找不到的班次移出後無法復原。</p>
+          {#each missing as id (id)}
+            <form method="POST" action="?/remove">
+              <input type="hidden" name="id" value={id} />
+              <button class="button">移出班次 ID {id}</button>
+            </form>
+          {/each}
+        </details>
       </section>
     {/if}
+    {#if eligible.length}
+      <section class="storage plan-link">
+        <p><strong>清大、陽明交大共 {eligible.length} 班可排課。</strong>另選同學期班次，設定必留與空堂，匯出行事曆。不限下方勾選的班次。</p>
+        <a class="button" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
+      </section>
+    {/if}
+  {/if}
+
+  {#if items.length}
+    <p class="explain">
+      <strong>勾選 2–{COMPARE_LIMIT} 班並排比較</strong>，可跨學期查看班次與同校同課號的歷年資料。
+      {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
+      {:else if picked === null}預選最新學期 {defaultPicked.length} 班，同一門課優先。{/if}
+    </p>
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
-      <form id="compare-form" class="compare-bar" class:capped={enhanced && full} action="/shortlist/compare" method="GET" onsubmit={compare}>
-        <p class="hint" id="compare-hint">
-          <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}</span>
-          <span class="hint-rest" class:nudge={capNudge && full}>{#if enhanced && full}・已達上限，先取消一班{:else if picked === null && defaultPicked.length > 1}・已先勾最新學期 {defaultPicked.length} 班，同一門課優先{:else}・勾 2–{COMPARE_LIMIT} 班並排比較{/if}</span>
+      <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
+        <p class="hint" id="compare-hint" role="status" aria-atomic="true">
+          {#if enhanced}
+            <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}</span>
+            {#if full && items.length > COMPARE_LIMIT}
+              <span class="hint-rest" class:nudge={capNudge}>{capNudge ? '請先取消一班' : '已達上限'}</span>
+            {:else if chosen.length < 2}
+              <span class="hint-rest">{chosen.length ? '再選 1 班' : '至少選 2 班'}</span>
+            {/if}
+          {:else}勾選 2–{COMPARE_LIMIT} 班{/if}
         </p>
-        <button class="button primary" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
-          比較所選 <span class="ui-tabular">{chosen.length}</span> 班
+        {#if enhanced && full && items.length > COMPARE_LIMIT}
+          <a class="review" href={`#item-${ordered[0]}`}>查看已選</a>
+        {/if}
+        <button class="button primary ui-tabular" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
+          {enhanced ? `比較所選 ${chosen.length} 班` : '比較所選'}
         </button>
       </form>
       {#each groups as [term, list] (term)}
@@ -223,8 +261,8 @@
               {@const checked = chosen.includes(offering.id)}
               {@const next = neighbour(offering.id)}
               {@const clashes = clashTags(data.clashes, offering.id, nameOf)}
-              <li class="item" class:picked={checked} id={`item-${offering.id}`}>
-                <SectionSummary {offering} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
+              <li class="item" tabindex="-1" id={`item-${offering.id}`}>
+                <SectionSummary {offering} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
                       <!-- At the cap an unticked box keeps its normal look (a greyed native box is hard to read);
@@ -242,7 +280,7 @@
                   {/snippet}
                   {#snippet tags()}
                     {#each clashes as clash (clash.id)}
-                      <span class="clash"><span aria-hidden="true">⚠</span> {clash.text}（ID {clash.id}）</span>
+                      <a class="clash" href={`#item-${clash.id}`}><span aria-hidden="true">⚠</span> {clash.text}（ID {clash.id}）</a>
                     {/each}
                   {/snippet}
                   {#snippet extra()}
@@ -260,11 +298,15 @@
 </div>
 
 <style>
-  .shortlist-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .shortlist-page { overflow-wrap: anywhere; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .head h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
   .dek span:first-child { color: var(--ink); font-weight: 650; }
-  .explain { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--t-base); }
+  .local { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-3); font-size: var(--t-sm); color: var(--ink-2); }
+  .local a, .explain a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
+  .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
+  .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
+  .explain { margin: 0 0 calc(-1 * var(--space-3)); color: var(--ink-2); font-size: var(--t-base); }
   .explain strong { color: var(--ink); font-weight: 650; }
   .notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); font-size: var(--t-base); }
   .notice.error { border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel-raised)); color: var(--ink); }
@@ -289,20 +331,23 @@
   /* Large text: nothing pinned; the bar stays where it is in the page. */
   :global(html[data-large-text]) .compare-bar { position: static; box-shadow: none; }
   .picked-count { color: var(--ink); font-weight: 700; }
-  .hint-rest { color: var(--ink-2); white-space: nowrap; }
+  .hint-rest { display: inline-block; color: var(--ink-2); }
+  .review { margin-inline-end: auto; font-size: var(--t-sm); }
+  .item, .item :global(:focus) { scroll-margin-block-start: 5rem; }
+  .item:target { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
   /* Same row on every screen (SectionSummary): tick to compare · what it is · remove, then the four facts. */
   .item { padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); }
-  .item.picked { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand); }
+  .item:has(.pick input:checked) { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand); }
   .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
   /* At the cap the unticked boxes stay plainly visible (no fading); the bar above says why they are off. */
   .pick:has(input[aria-disabled='true']), .pick input[aria-disabled='true'] { cursor: not-allowed; }
   .hint-rest.nudge { color: var(--ink); font-weight: 700; }
   .mono { font-family: var(--font-mono); }
-  .clash { display: inline-flex; align-items: baseline; gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
+  .clash { display: inline-flex; align-items: center; min-block-size: var(--target-min); gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
   .clash span { color: var(--warn); }
   /* Inline padding gives a taller tap target without opening up the line spacing. */
   .empty-note a { padding-block: 0.75rem; font-weight: 650; }
@@ -313,6 +358,7 @@
   .fallback ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; }
   .fallback a, .after-error a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 600; }
   .after-error { margin: 0; }
+  .newer a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -320,11 +366,22 @@
     .head h1 { font-size: var(--t-2xl); }
     .item { padding-inline-end: var(--space-2); }
     /* On phones the compare action follows the reader at the bottom, so ticks lower down are one tap away. */
-    .compare-bar { position: sticky; inset-block: auto max(0px, env(safe-area-inset-bottom)); order: 99; flex-wrap: nowrap; margin-inline: calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); border-block: 1px solid var(--line) 0; box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3); }
+    .compare-bar { position: sticky; inset-block: auto max(0px, env(safe-area-inset-bottom)); order: 99; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); border-block: 1px solid var(--line) 0; box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3); }
     .compare-bar .hint { flex: 1 1 auto; font-size: var(--t-sm); }
-    /* One line on phones: the count, and the reason only when the cap blocks a tick. */
-    .compare-bar .hint-rest { display: none; }
-    .compare-bar.capped .hint-rest { display: inline; }
-    .compare-bar .button { flex: none; }
+    .compare-bar .hint-rest { display: block; }
+    .compare-bar .button, .review { flex: none; }
+    .compare-bar .button { font-size: var(--t-base); padding-inline: var(--space-2); }
+    .item, .item :global(:focus) { scroll-margin-block: var(--space-2) 5rem; }
+  }
+  /* At high text zoom the remove button and checkbox can leave less than a word for the title. */
+  @container (max-width: 18rem) {
+    .item :global(.section-summary .head) { grid-column: 2 / -1; }
+    .item :global(.section-summary .actions) { grid-column: 2 / -1; justify-content: start; }
+    .item :global(.section-summary .facts), .item :global(.section-summary .extra) { grid-column: 1 / -1; }
+    .item :global(.section-summary .fact) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .item :global(.section-summary .name), .item :global(.seat-figure .nums) { white-space: normal; overflow-wrap: anywhere; }
+  }
+  @media (max-width: 22rem) {
+    .compare-bar { column-gap: var(--space-1); }
   }
 </style>
