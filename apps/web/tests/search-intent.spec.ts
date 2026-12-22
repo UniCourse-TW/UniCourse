@@ -6,7 +6,6 @@ test('a department draft survives school and term changes and is applied once', 
   const original = page.url();
   const form = page.getByRole('search');
   await form.getByRole('button', { name: '篩選', exact: true }).click();
-  await form.locator('.advanced summary').click();
   const department = form.getByLabel('開課單位');
   await department.fill('示範數學系');
   await form.getByLabel('學校', { exact: true }).selectOption('nthu');
@@ -66,7 +65,6 @@ for (const [query, facet, value, label] of [
     const start = page.url();
     const form = page.getByRole('search');
     await form.getByRole('button', { name: '篩選', exact: true }).click();
-    await form.locator('.advanced summary').click();
     await form.getByLabel('開課單位').fill('示範數學系');
     await form.getByLabel('學分', { exact: true }).fill('3');
     await page.locator('.facet-menu summary').click();

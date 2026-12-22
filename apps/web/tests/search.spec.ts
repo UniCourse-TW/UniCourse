@@ -390,12 +390,12 @@ test('meeting, credits and availability use the full result set, including on a 
       await page.goto('/?school=nthu&term=all', { waitUntil: 'networkidle' });
       const form = page.getByRole('search');
       if (javaScriptEnabled) await page.getByRole('button', { name: '篩選', exact: true }).click();
-      await form.locator('.advanced summary').click();
+      else await form.locator('.advanced summary').click();
       await form.getByLabel('星期').selectOption('2');
       await form.getByLabel('節次代號').fill('4');
       await form.getByLabel('學分', { exact: true }).fill('3');
       await form.getByLabel('匯入時尚有名額').check();
-      await form.getByRole('button', { name: '套用進階條件' }).click();
+      await form.getByRole('button', { name: '搜尋所有條件' }).click();
       await expect(page.getByText('共 1 班次', { exact: true })).toBeVisible();
       await expect(page.getByRole('article')).toContainText('線性代數');
       await expect(page.getByRole('link', { name: '移除篩選：週二' })).toBeVisible();
@@ -425,10 +425,9 @@ test('a hidden invalid credit filter can be corrected after a keyword search', a
   await page.goto('/?term=all', { waitUntil: 'networkidle' });
   const form = page.getByRole('search');
   await page.getByRole('button', { name: '篩選', exact: true }).click();
-  const advanced = form.locator('.advanced summary');
-  await advanced.click();
   await form.getByLabel('學分', { exact: true }).fill('-1');
-  await advanced.click();
+  await form.getByRole('button', { name: '篩選', exact: true }).click();
+  await expect(form.locator('[name=credits]')).toBeHidden();
   await form.getByRole('searchbox').fill('線性');
   await form.getByRole('searchbox').press('Enter');
   await expect(page.getByRole('heading', { name: '請檢查進階條件' })).toBeVisible();
@@ -454,12 +453,11 @@ test('arrowing through schools and editing advanced filters wait for confirmatio
   await expect(page).toHaveURL(new RegExp('school=' + value));
   await page.goto('/?school=nthu&term=115-1', { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: '篩選', exact: true }).click();
-  await form.locator('.advanced summary').click();
   await form.getByLabel('星期').selectOption('2');
   await form.getByLabel('學期', { exact: true }).selectOption('all');
   await expect(form.getByRole('status')).toContainText('結果尚未更新');
   await expect(page).toHaveURL('/?school=nthu&term=115-1');
-  await form.getByRole('button', { name: '套用進階條件' }).click();
+  await form.getByRole('button', { name: '搜尋所有條件' }).click();
   await expect(page).toHaveURL(/term=all.*day=2/);
   await expect(form.getByRole('status')).toHaveCount(0);
 });
@@ -543,7 +541,6 @@ test('a school facet cannot silently submit a draft on the next menu change', as
   await expect(page.getByRole('article').first()).toBeInViewport();
   await filters.click();
   await form.getByRole('searchbox').fill('線性');
-  await form.locator('.advanced summary').click();
   await form.getByLabel('學分', { exact: true }).fill('6');
   await page.locator('.facet-menu summary').click();
   const applied = page.url();
@@ -574,4 +571,21 @@ test('resuming from home in the same tab returns to the last section', async ({ 
   await expect(page).toHaveURL('/?term=all');
   await expect(page.locator(`[data-offering="${id}"]`)).toBeFocused();
   await expect(title).toBeInViewport();
+});
+
+test('a keyboard shortcut bypasses both the header and the filter controls when there are results', async ({ page }) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/?term=all', { waitUntil: 'networkidle' });
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: '跳至主要內容' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: '跳至查課結果' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#search-results')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#search-results :focus')).toBeInViewport();
+  }
+  await page.goto('/?q=zzzz-no-such-course');
+  await expect(page.getByRole('link', { name: '跳至查課結果' })).toHaveCount(0);
 });

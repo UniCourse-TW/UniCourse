@@ -121,6 +121,9 @@
 {/snippet}
 
 <a class="skip" href="#main-content">跳至主要內容</a>
+{#if pathname === '/' && page.data.content?.kind === 'search' && page.data.content.result?.courses.length}
+  <a class="skip" href="#search-results">跳至查課結果</a>
+{/if}
 <header class="site-header" data-shell-theme={theme} bind:this={header}>
   <nav class="bar" aria-label="主要導覽">
     <a href="/" class="wordmark" aria-label="UniCourse 首頁">

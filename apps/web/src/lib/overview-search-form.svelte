@@ -152,7 +152,7 @@
     {#if filters}
       {#if inlineDepartment}{@render departmentField(filters.department)}{/if}
       <div class="form-foot">
-        <details class="advanced" oninput={() => pendingFilters = true}>
+        <details class="advanced" open={collapsible && expanded} oninput={() => pendingFilters = true}>
           <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
             {#if !inlineDepartment}{@render departmentField(filters.department)}{/if}
@@ -180,7 +180,7 @@
                 {/each}
               </select>
             </label>{/if}
-            <button type="submit" class="advanced-apply">套用進階條件並搜尋</button>
+            <button type="submit" class="advanced-apply" aria-busy={loading}>{loading ? '搜尋中…' : '搜尋所有條件'}</button>
           </div>
         </details>
         {#if !pendingFilters}{@render applied?.()}{/if}
@@ -261,7 +261,10 @@
     .compact > .term-field { grid-column: 2 / 4; }
     .compact .keyword-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     form:not(.compact) :is(.school-field, .term-field) :global(select) { padding-inline: var(--space-1) .125rem; font-size: var(--t-sm); }
-    .advanced-fields { grid-template-columns: minmax(0, 1fr); }
+    .advanced-fields { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); }
+    .advanced-fields .available { font-size: var(--t-sm); }
+    /* On phones the form's 篩選 button already opens these fields. */
+    .foldable.expanded .advanced[open] > summary { display: none; }
     /* Above results the form is for adjusting, so it takes one line per row of fields: the keyword's label is
        spoken (its placeholder says the same) and 開課單位 sits inside its frame like 學校 and 學期. */
     .result-filters .keyword-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
