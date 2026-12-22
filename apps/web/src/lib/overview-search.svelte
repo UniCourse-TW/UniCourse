@@ -162,11 +162,14 @@
     return place?.dataset.offering;
   }
 
-  function focusSection(id: string | undefined) {
-    const target = id ? [...document.querySelectorAll<HTMLElement>(`[data-offering="${id}"]`)].find((element) => element.offsetParent !== null) : undefined;
-    if (!target) return;
+  function focusSection(id: string | undefined, instructorPath?: string) {
+    const title = id ? [...document.querySelectorAll<HTMLElement>(`[data-offering="${id}"]`)].find((element) => element.offsetParent !== null) : undefined;
+    if (!title) return;
+    // A teacher can still be visible when the title has already scrolled behind the page header.
+    const links = title.closest('article')?.querySelectorAll<HTMLAnchorElement>('.teachers a');
+    const target = instructorPath && links ? [...links].find((link) => link.pathname === instructorPath) ?? title : title;
     // A saved pixel offset can land several rows away after a rotation, text resize or
-    // desktop ↔ phone layout change. Keep the original offset when the title is still in view.
+    // desktop ↔ phone layout change. Keep the original offset when the original link is still in view.
     const box = target.getBoundingClientRect();
     const top = Math.max(0, ...[...document.querySelectorAll('.site-header, .page-pin, .list-head')]
       .filter((bar) => getComputedStyle(bar).position === 'sticky').map((bar) => bar.getBoundingClientRect().bottom));
@@ -185,6 +188,7 @@
       scope: [schoolName && schoolShort(schoolName), filters.term !== 'all' && filters.term, filters.department,
         ...extraLabels.map(({ label }) => label), !result.total && '0 班次'].filter(Boolean).join('・'),
       scrollY: Math.round(window.scrollY),
+      instructorPath: to.url.pathname.startsWith('/instructors/') ? to.url.pathname : undefined,
       anchor: opened && courses.some((course) => course.id === opened) ? opened : readingAnchor()
     });
   });
@@ -199,12 +203,12 @@
       // Back to the remembered place: the same scroll position, focus on the result that was opened or in view.
       requestAnimationFrame(() => {
         window.scrollTo({ top: restore.scrollY, behavior: 'instant' });
-        focusSection(restore.anchor);
+        focusSection(restore.anchor, restore.instructorPath);
       });
     } else if (type === 'popstate' && from && from.url.pathname !== '/') {
       // The browser's own Back restores the scroll position but leaves the focus on the page body.
       const last = lastSearch();
-      if (last?.href === page.url.pathname + page.url.search) requestAnimationFrame(() => focusSection(last.anchor));
+      if (last?.href === page.url.pathname + page.url.search) requestAnimationFrame(() => focusSection(last.anchor, last.instructorPath));
     }
     refocusMenu();
     if (displayMenu?.open) {

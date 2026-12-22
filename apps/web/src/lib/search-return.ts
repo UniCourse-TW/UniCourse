@@ -14,6 +14,8 @@ export interface LastSearch {
   scrollY: number;
   /** Offering ID of the result that was opened, if any. */
   anchor?: string;
+  /** The teacher link within that section, when the reader followed one. */
+  instructorPath?: string;
 }
 
 const KEY = 'uc:last-search';

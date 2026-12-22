@@ -589,3 +589,23 @@ test('a keyboard shortcut bypasses both the header and the filter controls when 
   await page.goto('/?q=zzzz-no-such-course');
   await expect(page.getByRole('link', { name: '跳至查課結果' })).toHaveCount(0);
 });
+
+test('returning to a teacher link does not recenter the partly visible course card', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 550 });
+  await page.goto('/?term=all', { waitUntil: 'networkidle' });
+  const card = page.locator('.result:has(.teachers a)').nth(2);
+  const teacher = card.locator('.teachers a').first();
+  for (const via of ['link', 'back']) {
+    await teacher.evaluate((a) => window.scrollBy(0, a.getBoundingClientRect().top - 57));
+    const before = await page.evaluate(() => window.scrollY);
+    expect((await card.locator('[data-offering]').boundingBox())!.y).toBeLessThan(0);
+    // Tap at the actual reading position without Playwright scrolling the link into its preferred margins.
+    const box = (await teacher.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForURL(/\/instructors\//);
+    if (via === 'link') await page.getByRole('link', { name: /回到搜尋結果/ }).first().click();
+    else await page.goBack();
+    await expect(teacher).toBeFocused();
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(1);
+  }
+});
