@@ -634,6 +634,8 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   expect(bodies[0]).toMatchObject({ minCredits: 0, maxCredits: 21 });
   expect(await names()).toEqual(byCredits);
   await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards.nth(0)).toContainText('週一、二');
+  await expect(cards.nth(1)).toContainText('週二、三');
   await page.getByText('比較這 4 份的差異與班次').click();
   await expect(shown).toHaveAccessibleDescription(/只重排這 4 份，沒有重新搜尋，編號不變/);
 

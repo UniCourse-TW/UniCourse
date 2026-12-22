@@ -147,7 +147,7 @@
       <p class="draft-note form-note" role="status">結果尚未更新。按「搜尋」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
     {:else if departmentHint || keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId || departmentHint)} id={hintId}>{departmentHint || keywordHint}{#if empty && ready && filters?.query && !departmentHint}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>{ready ? '換學校或學期會立即更新。修改文字或進階條件後，按「搜尋」一起套用。' : '調整條件後按「搜尋」'}</p>{/if}
+    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>{ready ? '換學校或學期會立即更新。其他修改按「搜尋」套用。' : '調整條件後按「搜尋」'}</p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if inlineDepartment}{@render departmentField(filters.department)}{/if}
@@ -301,10 +301,6 @@
       form.foldable:not(.compact) > .toggle-filters { grid-area: 2 / 1 / 3 / -1; }
     }
   }
-  /* Phones: the menus visibly update the list below, so the note is only spoken. Without JavaScript it stays. */
-  @media (max-width: 37rem) and (scripting: enabled) {
-    .result-filters .apply-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  }
-  /* Large text: the how-it-applies note folds away so the first result stays within about a screen. */
-  :global(html[data-large-text]) .apply-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* On a narrow screen the note appears with the menus it describes. */
+  :global(html[data-large-text]) form:not(.expanded) .apply-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

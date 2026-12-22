@@ -1018,7 +1018,8 @@ test('when all remaining sections fit, earlier terms can be included in one acti
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
   const checks = page.locator('.pick input:checked');
   await expect(checks).toHaveCount(2);
-  await page.getByRole('button', { name: '補選其餘 1 班（114-2）' }).click();
+  await expect(page.locator('#compare-hint')).toContainText('1 班未選');
+  await page.locator('.compare-bar').getByRole('button', { name: /補選其餘 1 班.*114-2/ }).click();
   await expect(checks).toHaveCount(3);
   await expect(page.locator('#compare-hint')).toContainText('跨學期');
 });

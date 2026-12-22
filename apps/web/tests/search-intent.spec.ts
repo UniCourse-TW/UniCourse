@@ -6,6 +6,7 @@ test('a department draft survives school and term changes and is applied once', 
   const original = page.url();
   const form = page.getByRole('search');
   await form.getByRole('button', { name: '篩選', exact: true }).click();
+  await expect(form.getByText(/換學校或學期會立即更新/)).toBeInViewport();
   const department = form.getByLabel('開課單位');
   await department.fill('示範數學系');
   await form.getByLabel('學校', { exact: true }).selectOption('nthu');

@@ -272,10 +272,6 @@
         <button class="button" onclick={() => setPicked([...chosen, ...otherTerms.map(({ id }) => id)])}>
           跨學期補選同課 {otherTerms.length} 班（{[...new Set(otherTerms.map(({ term }) => term))].join('、')}）
         </button>
-      {:else if enhanced && remaining.length && !quickCompare.length}
-        <button class="button" onclick={() => setPicked([...chosen, ...remaining.map(({ id }) => id)])}>
-          補選其餘 {remaining.length} 班（{[...new Set(remaining.map(({ term }) => term))].join('、')}）
-        </button>
       {/if}
       {#if selection !== null}
         {#if enhanced}<button class="restore" onclick={() => setPicked(null)}>恢復預選</button>
@@ -298,12 +294,18 @@
             <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}{#if crossTerm}（跨學期）{/if}</span>
             {#if full && items.length > COMPARE_LIMIT}
               <span class="hint-rest" class:nudge={swapping !== null}>{swapping !== null ? '請選要換掉的班次' : '勾其他班可替換'}</span>
+            {:else if remaining.length && !quickCompare.length}
+              <span class="hint-rest">{remaining.length} 班未選</span>
             {:else if chosen.length < 2}
               <span class="hint-rest">{quickCompare.length ? '或再選 1 班' : chosen.length ? '再選 1 班' : '至少選 2 班'}</span>
             {/if}
           {:else}勾選 2–{COMPARE_LIMIT} 班{/if}
         </p>
-        {#if enhanced && full && items.length > COMPARE_LIMIT}
+        {#if enhanced && remaining.length && !quickCompare.length}
+          <button type="button" class="review include" onclick={() => setPicked([...chosen, ...remaining.map(({ id }) => id)])}>
+            補選其餘 {remaining.length} 班<span class="sr-only">（{[...new Set(remaining.map(({ term }) => term))].join('、')}）</span>
+          </button>
+        {:else if enhanced && full && items.length > COMPARE_LIMIT}
           <a class="review" href={`#item-${ordered[0]}`}>查看已選</a>
         {/if}
         {#if enhanced && quickCompare.length}
@@ -402,6 +404,7 @@
   :global(html[data-large-text]) .compare-bar { position: static; box-shadow: none; }
   .picked-count { color: var(--ink); font-weight: 700; }
   .hint-rest { display: inline-block; color: var(--ink-2); }
+  .include { background: none; color: var(--brand-ink); border: 0; padding: 0; font-family: inherit; cursor: pointer; text-decoration: underline; }
   .review { margin-inline-end: auto; font-size: var(--t-sm); }
   .item, .item :global(:focus) { scroll-margin-block-start: 5rem; }
   .item:target { outline: var(--focus-ring); outline-offset: var(--focus-offset); }

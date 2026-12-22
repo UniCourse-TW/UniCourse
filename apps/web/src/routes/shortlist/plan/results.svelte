@@ -101,6 +101,19 @@
     });
   });
 
+  // Distinguish otherwise identical choices before the reader switches schedules.
+  function optionHint(i: number) {
+    const option = result.plans[i];
+    const ties = shown.filter((j) => j !== i && result.plans[j].credits === option.credits && previews[j].days === previews[i].days);
+    if (!ties.length) return '';
+    const sameDays = ties.filter((j) => previews[j].when === previews[i].when);
+    if (!sameDays.length) return previews[i].when.replaceAll('、週', '、');
+    const distinct = current.find((o) => option.offeringIds.includes(o.id) && sameDays.every((j) => !result.plans[j].offeringIds.includes(o.id)));
+    if (!distinct) return previews[i].when;
+    const { title, classCode } = distinct;
+    return classCode && current.some((o) => o.id !== distinct.id && o.title === title) ? `班次 ${classCode}` : title;
+  }
+
   /** How plan `a` differs from plan `b`, e.g. 多 4 學分、多 1 班、多 1 天、評分低 2 分. */
   function difference(a: number, b: number) {
     const [x, y] = [result.plans[a], result.plans[b]];
@@ -203,11 +216,13 @@
       <div class="options" role="group" aria-label="切換方案">
         {#each shown as i (i)}
           {@const option = result.plans[i]}
+          {@const hint = optionHint(i)}
           <button type="button" aria-pressed={i === index} onclick={() => index = i}>
             <span>方案 {i + 1}</span>
             <span class="facts ui-tabular"><span>{option.credits} 學分</span>
               {#if previews[i].days}<span>{previews[i].days} 天</span>{/if}
               {#if option.uncertain}<span>待確認</span>{/if}</span>
+            {#if hint}<span class="option-hint" title={hint}>{hint}</span>{/if}
           </button>
         {/each}
       </div>
@@ -338,7 +353,8 @@
   #plan-results { margin-block-start: var(--space-6); }
   .summary { color: var(--ink-2); font-weight: 600; }
   .options { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-  .options button { flex: 1 1 3.35rem; max-inline-size: 12rem; display: grid; align-content: start; justify-items: center; padding: var(--space-1) 0; font-size: var(--t-base); line-height: 1.4; }
+  .options button { flex: 1 1 3.35rem; min-inline-size: min(100%, 3.35rem); grid-template-columns: minmax(0, 1fr); max-inline-size: 12rem; display: grid; align-content: start; justify-items: center; padding: var(--space-1) 0; font-size: var(--t-base); line-height: 1.4; }
+  .option-hint { max-inline-size: 100%; font-size: var(--t-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .options button[aria-pressed='true'] { background: var(--brand); color: var(--on-brand); }
   .facts { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   [aria-pressed='true'] .facts { color: inherit; }

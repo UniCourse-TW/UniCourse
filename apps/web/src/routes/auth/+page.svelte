@@ -362,7 +362,7 @@
               {#if credentialError}
                 <!-- Which half is wrong is unknown: the summary offers both fixes (and the password help) as targets. -->
                 <!-- Says what was kept and cleared, then the two fixes; password help stays beside the field (one entry). -->
-                <p class="alert-note">帳號已保留，密碼已清空。</p>
+                <p class="alert-note">帳號已保留，密碼已清空。重設密碼需用 GitHub 私密回報，通常七天內回覆。</p>
                 <p class="alert-fix">
                   <a class="fix-main" href="#password" onclick={(event) => fixField(event, 'password')}>重新輸入密碼</a>
                   <a href="#username" onclick={(event) => fixField(event, 'username')}>修改帳號</a>

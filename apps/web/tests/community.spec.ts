@@ -250,6 +250,7 @@ test('rejects a wrong password inline and keeps next on the same origin', async 
   // Focus lands on the error summary, which offers both fields to fix (which half was wrong is unknown).
   const summary = page.locator('#auth-error');
   await expect(summary).toBeFocused();
+  await expect(summary).toContainText('GitHub 私密回報，通常七天內回覆');
   await summary.getByRole('link', { name: '修改帳號' }).click();
   await expect(page.getByLabel('帳號')).toBeFocused();
   await expect(page.locator('input[name="next"]')).toHaveValue('/');
