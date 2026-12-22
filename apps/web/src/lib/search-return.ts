@@ -10,6 +10,7 @@ export interface LastSearch {
   query: string;
   page: number;
   scope?: string;
+  savedAt?: string;
   scrollY: number;
   /** Offering ID of the result that was opened, if any. */
   anchor?: string;
@@ -28,7 +29,7 @@ function storage() {
 
 export function rememberSearch(entry: LastSearch) {
   try {
-    storage()?.setItem(KEY, JSON.stringify(entry));
+    storage()?.setItem(KEY, JSON.stringify({ savedAt: new Date().toISOString(), ...entry }));
   } catch {
     // Storage full or blocked: the link simply does not appear.
   }

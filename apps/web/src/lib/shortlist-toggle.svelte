@@ -62,27 +62,25 @@
 </script>
 
 <form method="POST" action={shown ? '/shortlist?/remove' : '/shortlist?/add'} class="shortlist-toggle {size}" class:primary class:remove-only={removeOnly} onsubmit={submit}>
-  <!-- Full size: the saved state is a status beside a plain 「移出候選」 button, so the button says only what it does. -->
+  <!-- The status is never a removal target, including in compact lists. -->
   {#if size === 'regular' && !removeOnly && saved && !busy}<span class="status"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>已在候選清單</span>{/if}
+  {#if size === 'compact' && !removeOnly && saved && !busy}<span class="status">已加入</span>{/if}
   <input type="hidden" name="id" value={id} />
   <input type="hidden" name="returnTo" value={here} />
   <button class:on={shown} aria-busy={busy}
     aria-disabled={busy || undefined}
-    aria-label={busy ? `${optimistic ? '加入中' : '移出中'}：${label}` : shown ? removeOnly || size === 'regular' ? `移出候選：${label}` : `已加入 移出候選：${label}` : `加入候選：${label}`}>
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill={shown ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
-      <path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" />
-      {#if !shown}<path d="M12 7.5v6M9 10.5h6" stroke-linecap="round" />{/if}
-    </svg>
+    aria-label={busy ? `${optimistic ? '加入中' : '移出中'}：${label}` : shown ? `移出候選：${label}` : `加入候選：${label}`}>
+    {#if !shown || size === 'regular'}
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill={shown ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+        <path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" />
+        {#if !shown}<path d="M12 7.5v6M9 10.5h6" stroke-linecap="round" />{/if}
+      </svg>
+    {/if}
     {#if busy}
       <!-- Not 「已加入」 until the server has answered. -->
       <span>{optimistic ? '加入中…' : '移出中…'}</span>
-    {:else if shown && removeOnly}
-      <span>移出</span>
-    {:else if shown && size === 'regular'}
-      <span>移出候選</span>
     {:else if shown}
-      <!-- Saved: say so, and say what pressing it does. -->
-      <span>已加入</span><span class="verb" aria-hidden="true">移出</span>
+      <span>{removeOnly || size === 'compact' ? '移出' : '移出候選'}</span>
     {:else}
       <span>{size === 'compact' ? '加入' : '加入候選'}</span>
     {/if}
@@ -106,8 +104,8 @@
   svg { flex: none; inline-size: 1.15em; block-size: 1.15em; }
   .primary button:not(.on) { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   .primary button:not(.on):hover { border-color: var(--brand-ink); background: var(--brand-ink); }
-  .verb { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; }
-  .verb::before { content: ''; inline-size: 1px; block-size: 1em; background: var(--control-line); }
+  .compact { gap: var(--space-1); justify-content: end; }
+  .compact .status { font-size: var(--t-sm); }
   /* In rows and cards: a light frame, so it reads as the row's action without outweighing the title. */
   .compact button { padding-inline: var(--space-2); border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: transparent; font-size: var(--t-sm); }
   .compact button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }

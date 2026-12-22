@@ -439,6 +439,109 @@ test('phones keep the generate action in reach without covering focused controls
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('wide screens keep the generate action on the first screen without covering controls or results', async ({ page }) => {
+  test.skip(test.info().project.name !== 'Desktop Chromium', 'Phones have their own bar test.');
+  await shortlist(page);
+  const bar = page.locator('#generate');
+  const generate = page.getByRole('button', { name: '產生課表', exact: true });
+  const min = page.getByLabel('最低學分', { exact: true });
+  const order = page.locator('#plan-settings').getByRole('radiogroup', { name: '先看哪種方案' });
+  const box = async (target: typeof bar) => (await target.boundingBox())!;
+  for (const [width, height, size] of [[1280, 720, '100%'], [768, 1024, '100%'], [1280, 800, '150%']] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((size) => { document.documentElement.style.fontSize = size; scrollTo(0, 0); }, size);
+    await expect(bar).toHaveCSS('position', 'sticky');
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    expect((await box(bar)).height).toBeLessThan(height * 0.15);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (size === '100%') {
+      // The minimum decides what is searched for, so it is readable at once and comes before the display order.
+      const input = await box(min);
+      expect(input.y + input.height).toBeLessThan((await box(bar)).y);
+    }
+    expect((await box(min)).y).toBeLessThan((await box(order)).y);
+    // Tab down to the button and back up. Nothing focused may sit behind the bar or the site header.
+    await page.getByLabel('排課學期').focus();
+    for (const key of ['Tab', 'Shift+Tab']) {
+      let steps = 0;
+      for (; steps < 60; steps++) {
+        const state = await page.evaluate(() => {
+          const focused = document.activeElement!;
+          const bar = document.querySelector('#generate')!;
+          if (bar.contains(focused)) return 'bar';
+          if (focused.matches('.term select')) return 'start';
+          const { top, bottom } = focused.getBoundingClientRect();
+          const covered = bottom > bar.getBoundingClientRect().top + 1
+            || top < document.querySelector('.site-header')!.getBoundingClientRect().bottom - 1;
+          return covered ? `covered: ${focused.getAttribute('aria-label') ?? focused.textContent}` : 'clear';
+        });
+        if (state === (key === 'Tab' ? 'bar' : 'start')) break;
+        if (state !== 'bar' && state !== 'start') expect(state).toBe('clear');
+        await page.keyboard.press(key);
+      }
+      expect(steps).toBeGreaterThan(10);
+      expect(steps).toBeLessThan(60);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; scrollTo(0, 0); });
+  await solve(page);
+  await expect(page.locator('#plan-results')).toBeFocused();
+  await expect(page.locator('#result-heading')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.week article strong').first()).toBeInViewport({ ratio: 1 });
+  const overlap = () => page.evaluate(() => document.querySelector('#generate')!.getBoundingClientRect().bottom
+    - document.querySelector('#plan-results')!.getBoundingClientRect().top);
+  expect(await overlap()).toBeLessThanOrEqual(0);
+  await page.evaluate(() => scrollBy(0, 300));
+  expect(await overlap()).toBeLessThanOrEqual(0);
+
+  // Doubled text leaves the bar in the page and offers the jump link instead.
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await expect(bar).toHaveCSS('position', 'static');
+  await page.locator('.jumps').getByRole('link', { name: '產生課表' }).click();
+  await expect(generate).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('every plan names the deductions behind its score and why a single class can lead', async ({ page }) => {
+  const offerings = await shortlist(page);
+  const [a, b] = offerings.filter((o) => o.term === '115-1');
+  const slot = { day: 1, start: 490, end: 540, campus: null, weeks: [1], dates: ['2026-09-07'] };
+  const candidate = { uncertain: false, partialDates: false, warnings: [] };
+  const plan = { uncertain: false, explanations: [] };
+  const result: PlanResponse = {
+    complete: true, examined: 4, reasons: [],
+    candidates: [
+      { ...candidate, id: a.id, school: a.school, courseCode: a.courseCode, slots: [slot, { ...slot, start: 550, end: 600 }] },
+      { ...candidate, id: b.id, school: b.school, courseCode: b.courseCode, slots: [{ ...slot, day: 2, start: 610, end: 660 }] }
+    ],
+    plans: [
+      { ...plan, offeringIds: [b.id], credits: 2, score: 98 },
+      { ...plan, offeringIds: [a.id], credits: 3, score: 88 },
+      { ...plan, offeringIds: [a.id, b.id], credits: 5, score: 86 }
+    ]
+  };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result }));
+  await page.getByLabel('希望避開早八').check();
+  await solve(page);
+  const why = page.locator('#plan-results .why');
+  await expect(why).toHaveText('扣 2 分：上課 1 天 × 2 分。學分不加分，最低 0 學分時單班也會列入。');
+  // Two early periods on one day count once, as in the solver.
+  await page.getByRole('button', { name: /^方案 2/ }).click();
+  await expect(why).toContainText('扣 12 分：上課 1 天 × 2 分，早八 1 天 × 10 分。');
+  await page.getByRole('button', { name: /^方案 3/ }).click();
+  await expect(why).toHaveText('扣 14 分：上課 2 天 × 2 分，早八 1 天 × 10 分。學分不加分。');
+  await expect(page.locator('.options button')).toHaveCount(3);
+
+  // Without the early preference those mornings cost nothing. A total that does not add up is never itemized.
+  await page.getByLabel('希望避開早八').uncheck();
+  result.plans = [{ ...plan, offeringIds: [a.id], credits: 3, score: 98 }, { ...plan, offeringIds: [b.id], credits: 2, score: 91 }];
+  await solve(page);
+  await expect(why).toContainText('扣 2 分：上課 1 天 × 2 分。');
+  await page.getByRole('button', { name: /^方案 2/ }).click();
+  await expect(why).toContainText('共扣 9 分。');
+});
+
 test('viewing higher credits first rearranges only the returned plans and survives a reload', async ({ page }) => {
   const offerings = await shortlist(page);
   const [a, b, c] = offerings.filter((o) => o.term === '115-1');

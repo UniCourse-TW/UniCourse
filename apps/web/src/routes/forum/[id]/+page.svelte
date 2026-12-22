@@ -166,7 +166,7 @@
       {#key `${item.updatedAt}|${item.title}|${item.content}`}
         {#if isAuthor}
           {@const draft = editDraft(item)}
-          <details class="panel" open={form?.action === 'edit' && form.target === item.id && 'message' in form}>
+          <details class="panel editing" open={form?.action === 'edit' && form.target === item.id && 'message' in form}>
             <summary class="action">編輯<span class="cm-sr">這則{kind}</span></summary>
             <form method="POST" action="?/edit" class="cm-form" use:enhance={keepValues}>
               <input type="hidden" name="target" value={item.id} />
@@ -368,6 +368,7 @@
         {/if}
       {/if}
       {#if user}
+        {@const uncertain = Boolean(announcement && announcement !== '已送出回覆。') || (form?.action === 'reply' && page.status >= 500)}
         {@const replyAuthor = user.displayName || `@${user.username}`}
         <form method="POST" action="?/reply" class="reply-form cm-form" id="reply-form" use:enhance={submitReply}>
           {#snippet identity(name: string)}
@@ -386,17 +387,19 @@
               oninput={(event) => { announcement = ''; replyText = event.currentTarget.value; autogrow(event.currentTarget); }}></textarea>
             {#if !post.replies.length}{@render identity(replyAuthor)}{/if}
           </div>
-          {#if form?.action === 'reply' && 'message' in form}<p class="cm-alert" role="alert">{form.message}</p>{/if}
-          {#if (announcement && announcement !== '已送出回覆。') || (form?.action === 'reply' && page.status >= 500)}
-            <a class="action" href={sortHref('newest')} target="_blank" rel="noopener">查看最新回覆（另開分頁）</a>
-          {/if}
           <div class="row submit-row">
-            <p class="status" id="reply-status" role="status">
-              {#if announcement && announcement !== '已送出回覆。'}<span class="retry">{announcement}</span>
-              {:else if announcement}<span class="ok"><span aria-hidden="true">✓</span> {announcement}</span>
-              {:else if replying}<span class="hint">送出中，請稍候…</span>
-              {:else}<span class="hint">{hydrated && replyEmpty ? '輸入內容後才能送出' : '純文字，保留換行'}</span>{/if}
-            </p>
+            <div class="status" class:cm-alert={uncertain}>
+              {#if form?.action === 'reply' && 'message' in form}<p role="alert">{form.message}</p>{/if}
+              <p id="reply-status" role="status">
+                {#if announcement && announcement !== '已送出回覆。'}<span class="retry">{announcement}</span>
+                {:else if announcement}<span class="ok"><span aria-hidden="true">✓</span> {announcement}</span>
+                {:else if replying}<span class="hint">送出中，請稍候…</span>
+                {:else if !uncertain}<span class="hint">{hydrated && replyEmpty ? '輸入內容後才能送出' : '純文字，保留換行'}</span>{/if}
+              </p>
+              {#if uncertain}
+                <a class="action" href={sortHref('newest')} target="_blank" rel="noopener">查看最新回覆（另開分頁）</a>
+              {/if}
+            </div>
             <!-- Without JavaScript the button is always live; with it, an empty box cannot be sent. -->
             <button class="cm-btn send" aria-busy={replying} aria-describedby="reply-status" disabled={replying || (hydrated && replyEmpty)}>{replying ? '送出中…' : '送出回覆'}</button>
             <span class="cm-count" aria-live="polite">{fmt.format(replyLength)} / 20,000 字</span>
@@ -409,6 +412,10 @@
 </div>
 
 <style>
+  .meta:has(.more[open] .editing[open]) + .content { display: none; }
+  .submit-row .status p { margin: 0; }
+  .submit-row .status.cm-alert { flex-basis: 100%; }
+  .submit-row .status .action { color: var(--brand-ink); }
   .retry { color: var(--down); }
   li:focus { background: var(--brand-wash); border-radius: var(--radius-control); }
   .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-end: var(--space-3); color: var(--muted); font-size: var(--t-base); }

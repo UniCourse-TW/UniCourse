@@ -148,7 +148,9 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   await openAuthorTools(reply);
   await reply.locator('details.panel > summary', { hasText: '編輯' }).click();
   await reply.getByLabel('內容').fill('不送出');
+  await expect(reply.locator('.content')).toBeHidden();
   await reply.getByRole('button', { name: '取消編輯' }).click();
+  await expect(reply.locator('.content')).toBeVisible();
   const edit = reply.locator('details.panel > summary', { hasText: '編輯' });
   await expect(edit).toBeFocused();
   await edit.click();

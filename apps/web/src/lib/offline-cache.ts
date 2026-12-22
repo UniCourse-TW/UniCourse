@@ -71,7 +71,7 @@ export function recentSearch(ids?: string[]) {
     const anchor = ids?.find((id) => list.items.some((item) => item?.id === id));
     if (ids && !anchor) continue;
     const params = new URLSearchParams(key.slice('search:'.length));
-    return { href: `/?${params}`, query: params.get('q') ?? '', page: Number(params.get('page')) || 1, anchor, scrollY: 0 };
+    return { href: `/?${params}`, query: params.get('q') ?? '', page: Number(params.get('page')) || 1, anchor, scrollY: 0, savedAt: list.savedAt };
   }
   return null;
 }

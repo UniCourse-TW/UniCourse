@@ -284,3 +284,24 @@ test('keeps school and department navigation usable without JavaScript', async (
     await context.close();
   }
 });
+
+test('tabbing through the header follows each visible row from left to right', async ({ page }) => {
+  await page.goto('/schools', { waitUntil: 'networkidle' });
+  const nav = page.getByRole('navigation', { name: '主要導覽' });
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const controls = nav.locator('a:visible, input:visible, button:visible');
+    const count = await controls.count();
+    await expect(nav.getByRole('link', { name: '網站總覽' })).toHaveCount(1);
+    await controls.first().focus();
+    let last = (await controls.first().boundingBox())!;
+    for (let i = 1; i < count; i++) {
+      await page.keyboard.press('Tab');
+      await expect(controls.nth(i)).toBeFocused();
+      const box = (await controls.nth(i).boundingBox())!;
+      expect(box.y + box.height / 2).toBeGreaterThanOrEqual(last.y + last.height / 2 - 1);
+      if (box.y < last.y + last.height) expect(box.x).toBeGreaterThan(last.x);
+      last = box;
+    }
+  }
+});

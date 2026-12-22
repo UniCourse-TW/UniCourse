@@ -50,6 +50,7 @@
   /** The section whose box was ticked at the cap: its row asks which ticked section it replaces. */
   let swapping = $state<string | null>(null);
   let enhanced = $state(false);
+  let compact = $state(false);
   let picked = $state<string[] | null>(null);
   let selection = $derived(enhanced ? picked : data.compared ?? null);
   let chosen = $derived((selection ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
@@ -64,6 +65,9 @@
     return groups.slice(1).flatMap(([, list]) => list.filter((item) => courseOf(item) === courseOf(newest[0])))
       .slice(0, COMPARE_LIMIT - 1).map(({ offering }) => offering);
   });
+  // Keep the most recent term preselected, but make a small cross-term list comparable in one step.
+  let quickCompare = $derived(selection === null && chosen.length === 1 && remaining.length
+    ? [...chosen, ...remaining.map(({ id }) => id)] : []);
   let full = $derived(chosen.length >= COMPARE_LIMIT);
   let here = $derived(page.url.pathname + page.url.search);
 
@@ -264,11 +268,11 @@
       <strong>勾選 2–{COMPARE_LIMIT} 班比較</strong>，可跨學期。
       {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
       {:else if selection === null}預選最新學期 {defaultPicked.length} 班{#if defaultPicked.length > 1}，同課優先{/if}。{/if}
-      {#if enhanced && otherTerms.length}
+      {#if enhanced && otherTerms.length && otherTerms.length + 1 !== quickCompare.length}
         <button class="button" onclick={() => setPicked([...chosen, ...otherTerms.map(({ id }) => id)])}>
           跨學期補選同課 {otherTerms.length} 班（{[...new Set(otherTerms.map(({ term }) => term))].join('、')}）
         </button>
-      {:else if enhanced && remaining.length}
+      {:else if enhanced && remaining.length && !quickCompare.length}
         <button class="button" onclick={() => setPicked([...chosen, ...remaining.map(({ id }) => id)])}>
           補選其餘 {remaining.length} 班（{[...new Set(remaining.map(({ term }) => term))].join('、')}）
         </button>
@@ -278,9 +282,14 @@
         {:else}<a href="/shortlist">恢復預選</a>{/if}
       {/if}
     </p>
-    {#if scaleMax}
-      <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
-    {/if}
+    <div class="display-options">
+      {#if scaleMax}
+        <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
+      {/if}
+      {#if enhanced && (items.length > 3 || compact)}
+        <button class="button" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
+      {/if}
+    </div>
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
@@ -290,16 +299,20 @@
             {#if full && items.length > COMPARE_LIMIT}
               <span class="hint-rest" class:nudge={swapping !== null}>{swapping !== null ? '請選要換掉的班次' : '勾其他班可替換'}</span>
             {:else if chosen.length < 2}
-              <span class="hint-rest">{chosen.length ? '再選 1 班' : '至少選 2 班'}</span>
+              <span class="hint-rest">{quickCompare.length ? '或再選 1 班' : chosen.length ? '再選 1 班' : '至少選 2 班'}</span>
             {/if}
           {:else}勾選 2–{COMPARE_LIMIT} 班{/if}
         </p>
         {#if enhanced && full && items.length > COMPARE_LIMIT}
           <a class="review" href={`#item-${ordered[0]}`}>查看已選</a>
         {/if}
-        <button class="button primary ui-tabular" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
-          {enhanced ? `比較所選 ${chosen.length} 班` : '比較所選'}
-        </button>
+        {#if enhanced && quickCompare.length}
+          <a class="button primary ui-tabular" href={`/shortlist/compare?ids=${quickCompare.join('.')}`}>跨學期比較全部 {quickCompare.length} 班</a>
+        {:else}
+          <button class="button primary ui-tabular" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
+            {enhanced ? `比較所選 ${chosen.length} 班` : '比較所選'}
+          </button>
+        {/if}
       </form>
       {#each groups as [term, list] (term)}
         <section class="term-group" aria-labelledby={`term-${term}`}>
@@ -312,7 +325,7 @@
               {@const next = neighbour(offering.id)}
               {@const clashes = clashTags(data.clashes, offering.id, nameOf, offering.school)}
               <li class="item" tabindex="-1" id={`item-${offering.id}`}>
-                <SectionSummary {offering} {scaleMax} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
+                <SectionSummary {offering} {scaleMax} {compact} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
                       <!-- At the cap, ticking another box first asks (in its own row) which ticked section it replaces. -->
@@ -360,6 +373,10 @@
   .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
   .explain { margin: 0 0 calc(-1 * var(--space-3)); color: var(--ink-2); font-size: var(--t-base); }
+  .display-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); font-size: var(--t-sm); }
+  .display-options .button { padding-inline: var(--space-2); }
+  .display-options .button[aria-pressed='true'] { background: var(--brand-wash); border-color: var(--brand); }
+  .display-options .button[aria-pressed='true']::before { content: '✓' / ''; }
   .scale { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .restore { min-block-size: var(--target-min); padding: 0 var(--space-1); border: 0; color: var(--brand-ink); background: none; font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
   .explain strong { color: var(--ink); font-weight: 650; }

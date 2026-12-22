@@ -1,0 +1,148 @@
+import { expect, test } from '@playwright/test';
+
+test('a department draft survives school and term changes and is applied once', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=微積分&term=all', { waitUntil: 'networkidle' });
+  const original = page.url();
+  const form = page.getByRole('search');
+  await form.getByRole('button', { name: '篩選', exact: true }).click();
+  await form.locator('.advanced summary').click();
+  const department = form.getByLabel('開課單位');
+  await department.fill('示範數學系');
+  await form.getByLabel('學校', { exact: true }).selectOption('nthu');
+  await expect(department).toHaveValue('示範數學系');
+  await form.getByLabel('學期', { exact: true }).selectOption('114-2');
+  await expect(page).toHaveURL(original);
+  await expect(form.getByRole('status')).toContainText('按「搜尋」套用所有修改');
+  await expect(form.getByText(/立即更新/)).toHaveCount(0);
+  await form.getByRole('button', { name: '搜尋', exact: true }).click();
+  await expect(page.getByRole('link', { name: '移除篩選：示範數學系' })).toBeVisible();
+  const params = new URL(page.url()).searchParams;
+  expect(params.getAll('department')).toEqual(['示範數學系']);
+  expect(params.get('school')).toBe('nthu');
+  expect(params.get('term')).toBe('114-2');
+  await expect(page.getByRole('article').first()).toContainText('微積分');
+});
+
+test('a school without the applied department explains the mismatch and keeps it editable', async ({ page }) => {
+  await page.goto('/?school=nthu&department=示範數學系&term=all', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  await form.getByRole('button', { name: '篩選', exact: true }).click();
+  await form.getByLabel('學校', { exact: true }).selectOption('ntnu');
+  const department = form.getByLabel('開課單位');
+  await expect(department).toHaveAccessibleDescription(/臺灣師範大學.*沒有「示範數學系」.*移除開課單位/);
+  await expect(department).toBeVisible();
+  await expect(department).toHaveValue('示範數學系');
+  await page.getByRole('link', { name: '移除篩選：示範數學系' }).click();
+  await expect(page.getByRole('article').first()).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('school')).toBe('ntnu');
+  expect(new URL(page.url()).searchParams.has('department')).toBe(false);
+});
+
+test('desktop disambiguation can be corrected without losing the school or query', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?q=線性&school=nthu&department=示範', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  const department = form.getByLabel('開課單位');
+  await expect(department).toHaveValue('示範');
+  await expect(department).toHaveAccessibleDescription(/多個單位符合「示範」/);
+  await department.fill('示範數學系');
+  await department.press('Enter');
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(form.getByRole('status')).toHaveCount(0);
+  await expect(form.getByRole('searchbox')).toHaveValue('線性');
+  await expect(form.getByLabel('學校', { exact: true })).toHaveValue('nthu');
+  await page.getByRole('link', { name: '移除篩選：國立清華大學' }).click();
+  await expect(form.getByLabel('學校', { exact: true })).toHaveValue('');
+  await expect(page.getByRole('link', { name: '移除篩選：示範數學系' })).toBeVisible();
+});
+
+for (const [query, facet, value, label] of [
+  ['資料', 'school', 'ntnu', '學校'],
+  ['線性', 'term', '114-2', '學期']
+] as const) {
+  test(`the ${facet} shortcut edits a pending search without navigating`, async ({ page }) => {
+    await page.goto(`/?q=${query}&term=all`, { waitUntil: 'networkidle' });
+    const start = page.url();
+    const form = page.getByRole('search');
+    await form.getByRole('button', { name: '篩選', exact: true }).click();
+    await form.locator('.advanced summary').click();
+    await form.getByLabel('開課單位').fill('示範數學系');
+    await form.getByLabel('學分', { exact: true }).fill('3');
+    await page.locator('.facet-menu summary').click();
+    await expect(page.locator('.facet-menu')).toContainText('按「搜尋」套用所有修改');
+    await page.locator(`.facet-menu a[href*="${facet}=${value}"]`).click();
+    await expect(form.getByLabel(label, { exact: true })).toHaveValue(value);
+    await expect(form.getByLabel(label, { exact: true })).toBeFocused();
+    await expect(form.getByLabel('開課單位')).toHaveValue('示範數學系');
+    await expect(form.getByLabel('學分', { exact: true })).toHaveValue('3');
+    await expect(page).toHaveURL(start);
+    await form.getByRole('button', { name: '搜尋', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${facet}=${value}`));
+    expect(new URL(page.url()).searchParams.get('department')).toBe('示範數學系');
+    await expect(form.getByRole('status')).toHaveCount(0);
+  });
+}
+
+test('a verified expansion is optional and preserves filters, grouping and sort', async ({ page }) => {
+  await page.goto('/?q=線代&school=nthu&term=115-1&credits=3&sort=title&group=term');
+  await expect(page.getByRole('heading', { name: '查無「線代」' })).toBeVisible();
+  await expect(page.getByRole('searchbox')).toHaveValue('線代');
+  await expect(page.getByRole('link', { name: / 0 班$/ })).toHaveCount(0);
+  const suggestion = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+  await expect(suggestion).toHaveAccessibleName('線性代數 1 班');
+  expect(new URL(page.url()).searchParams.get('q')).toBe('線代');
+  await suggestion.click();
+  await expect(page.getByRole('article')).toHaveCount(1);
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+    q: '線性代數', school: 'nthu', term: '115-1', credits: '3', sort: 'title', group: 'term'
+  });
+});
+
+test('a no-JS suggestion separates a known school and discloses a wider term', async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  try {
+    await page.goto('/?q=微積分+清大');
+    await expect(page.getByRole('searchbox')).toHaveValue('微積分 清大');
+    await expect(page.getByRole('link', { name: /查全部學期/ })).toHaveCount(0);
+    const suggestion = page.getByRole('link', { name: '微積分・國立清華大學・全部學期 1 班' });
+    await suggestion.click();
+    await expect(page.getByRole('article')).toContainText('微積分');
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ q: '微積分', school: 'nthu', term: 'all' });
+    const form = page.getByRole('search');
+    await form.getByLabel('開課單位').fill('示範數學系');
+    await form.getByLabel('學校', { exact: true }).selectOption('nycu');
+    await form.getByRole('button', { name: '搜尋', exact: true }).click();
+    await expect(form.getByLabel('開課單位')).toHaveAccessibleDescription(/陽明交通大學.*示範數學系/);
+  } finally {
+    await page.close();
+  }
+});
+
+test('school aliases must be unambiguous, available and compatible with the selected school', async ({ page }) => {
+  await page.goto('/?q=NTHU+線代');
+  await expect(page.getByRole('link', { name: '線性代數・國立清華大學 1 班' })).toBeVisible();
+  for (const query of ['微積分+清大&school=ntnu', '清大+微積分+師大', '微積分清大', '師大+線代']) {
+    await page.goto('/?q=' + query);
+    await expect(page.getByText('分開搜尋課名與學校')).toHaveCount(0);
+  }
+});
+
+test('large text keeps the query in one field and the clear button finger-sized', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=線性代數', { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveAccessibleName('搜尋「線性代數」');
+  expect(await heading.evaluate((h) => h.clientHeight <= parseFloat(getComputedStyle(h).lineHeight) + 1)).toBe(true);
+  await expect(page.getByRole('searchbox')).toHaveValue('線性代數');
+  await page.goto('/?q=微積分+清大', { waitUntil: 'networkidle' });
+  await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+  const clear = page.getByRole('button', { name: '清除關鍵字' });
+  await expect(clear).toBeVisible();
+  expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.locator('.advanced summary').click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

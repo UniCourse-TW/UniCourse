@@ -40,12 +40,16 @@
 .uc-plan .muted { font-size: var(--t-sm); font-weight: 500; color: var(--muted); }
 .uc-plan .help { color: var(--muted); margin-block-start: var(--space-1); }
 .uc-plan [role='alert'] { color: var(--down); font-weight: 600; }
-.uc-plan .editor { display: grid; grid-template-columns: minmax(19rem, 1fr) minmax(0, 2fr); gap: var(--space-4); margin-block-start: var(--space-4); align-items: start; }
+.uc-plan .editor { display: grid; grid-template-columns: minmax(19rem, 2fr) minmax(0, 3fr); gap: var(--space-4); margin-block-start: var(--space-4); align-items: start; }
 .uc-plan .panel { padding: var(--space-3) var(--pad); min-inline-size: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); }
 .uc-plan .settings [aria-invalid='true'] { border-color: var(--down); }
 .uc-plan .settings { background: var(--panel); }
 .uc-plan .settings hr { border: 0; border-block-start: 1px solid var(--line); margin-block: var(--space-4); }
 .uc-plan .settings .help { font-size: var(--t-sm); margin-block-end: var(--space-1); }
+.uc-plan .credits { margin-block: var(--space-2) var(--space-4); padding: var(--space-3); border: 1px solid var(--brand-ring); border-radius: var(--radius-card); background: var(--panel-raised); }
+.uc-plan .credits .targets { margin-block-end: 0; }
+.uc-plan .credits h3 { font-size: var(--t-lg); }
+.uc-plan .credits small { color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
 .uc-plan .limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-block: var(--space-2) var(--space-3); }
 .uc-plan .targets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2) var(--space-3); font-size: var(--t-sm); }
 .uc-plan .targets button { padding-inline: var(--space-2); }
@@ -54,7 +58,7 @@
 .uc-plan .inline { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .uc-plan .inline input { flex: 0 1 6rem; }
 .uc-plan .stored { margin-block-start: var(--space-3); font-size: var(--t-sm); }
-.uc-plan .demo { font-size: var(--t-sm); }
+.uc-plan .demo { margin: 0; margin-inline-end: auto; font-size: var(--t-sm); }
 .uc-plan .list { padding: 0; margin: var(--space-3) 0 0; list-style: none; }
 .uc-plan .list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
 .uc-plan .list li.excluded { background: var(--panel); }
@@ -104,8 +108,23 @@
   @container planner (max-width: 17rem) { html:not([data-large-text]) .uc-plan .submit .adjust { display: none; } }
 }
 
-/* On wide screens keep the submit row in view above the focused results,
-   clear of the sticky site header. The phone action already sticks to its form. */
+/* Wide screens: the same bar, in one row. Text enlarged past the width of a tablet layout puts it back in the page. */
 @media (min-width: 40.01rem) and (min-height: 35rem) {
-  .uc-plan #plan-results { scroll-margin-block-start: 5.5rem; }
+  .uc-plan .submit > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); }
+  @container planner (min-width: 37rem) {
+    html:not([data-large-text]) .uc-plan .to-generate { display: none; }
+    html:not([data-large-text]) .uc-plan .submit {
+      position: sticky;
+      inset-block-end: 0;
+      z-index: 4;
+      flex-wrap: nowrap;
+      padding-block: var(--space-2);
+      border: 1px solid var(--brand-ring);
+      box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3);
+    }
+    html:not([data-large-text]) .uc-plan .submit .primary { flex: none; inline-size: auto; }
+    html:not([data-large-text]) .uc-plan fieldset :is(a, button, input, select, summary, h2, section) { scroll-margin-block-end: 7rem; }
+  }
+  /* After searching, keep the submit row in view above the focused results, clear of the sticky site header. */
+  .uc-plan #plan-results { scroll-margin-block-start: 5rem; }
 }

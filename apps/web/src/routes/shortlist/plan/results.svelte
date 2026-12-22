@@ -45,6 +45,17 @@
   let otherWarnings = $derived(sections.filter((s) => !chosen.includes(s) && (s.candidate.uncertain || s.candidate.warnings.length)));
   // Classes without a known time have no place in the week, so name them next to it.
   let untimed = $derived(chosen.filter(({ candidate }) => !candidate.slots.length));
+  // Name the deductions behind the score. If they do not add up to it, only give the total.
+  let deduction = $derived.by(() => {
+    if (!plan) return '';
+    const count = (early: boolean) => new Set(chosen.flatMap(({ candidate }) =>
+      candidate.slots.filter((slot) => !early || slot.start < 540).map((slot) => slot.day))).size;
+    const [days, mornings] = [count(false), request.avoidEarly ? count(true) : 0];
+    const lost = 100 - plan.score;
+    if (lost !== days * 2 + mornings * 10) return `共扣 ${lost} 分`;
+    if (!lost) return '沒有已知上課日，未扣分';
+    return `扣 ${lost} 分：上課 ${days} 天 × 2 分${mornings ? `，早八 ${mornings} 天 × 10 分` : ''}`;
+  });
   let file = $derived(calendar(chosen));
   let comparing = $state(false);
 
@@ -208,7 +219,10 @@
     </div>
 
     <div class="bar detail">
-      <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
+      <div class="title">
+        <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
+        <p class="why ui-tabular">{deduction}。學分不加分{chosen.length === 1 ? `，最低 ${request.minCredits} 學分時單班也會列入` : ''}。</p>
+      </div>
       <div class="jumps">
         {#if result.plans.length > 1}<a href="#plan-compare" onclick={() => comparing = true}>比較差異 ↓</a>{/if}
         <a href="#export">前往匯出 ↓</a>
@@ -257,7 +271,7 @@
     {#if result.plans.length > 1}
       <a class="skip" href="#plan-results">回到方案選擇 ↑</a>
       <details id="plan-compare" class="compare" tabindex="-1" bind:open={comparing}>
-        <summary>比較這 {result.plans.length} 份的差異與班次</summary>
+        <summary>比較這 {result.plans.length} 份的差異與班次，可改排列方式</summary>
         <PlanOrder id="order-results" bind:value={order} avoidEarly={request.avoidEarly} help={orderHelp} />
         <ul class="plans">
           {#each shown as i (i)}
@@ -319,6 +333,8 @@
   .decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); font-size: var(--t-sm); }
   .decide p { flex: 0 1 auto; }
   .zone { margin-block-start: var(--space-1); }
+  .title { flex: 1 1 18rem; min-inline-size: 0; }
+  .why { color: var(--ink-2); font-size: var(--t-sm); }
   .detail { row-gap: 0; margin-block-start: var(--space-2); }
   .roster a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .roster strong { color: var(--brand-ink); font-size: var(--t-sm); }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { recentSearch } from './offline-cache';
+  import { recentSearch, savedAtLabel } from './offline-cache';
   import { lastSearch, rememberSearch, requestRestore, type LastSearch } from './search-return';
   import { navigating, page } from '$app/state';
   import type { CourseRanking, School } from '@unicourse/api-client';
@@ -28,6 +28,13 @@
 
   // Keep the actual search text private on the shared home screen.
   let resume = $state<LastSearch | null>(null);
+  let destination = $state('');
+  let resumeLabel = $derived.by(() => {
+    if (!resume) return '';
+    const term = new URLSearchParams(resume.href.slice(2)).get('term');
+    return [resume.savedAt && savedAtLabel(resume.savedAt), term === 'all' ? '全部學期' : term,
+      `第 ${resume.page} 頁`, destination].filter(Boolean).join('・');
+  });
   onMount(() => {
     const last = lastSearch();
     const recent = recentSearch();
@@ -36,6 +43,7 @@
     // Prefer the exact reading position in this tab. In a new tab only use a
     // candidate from the most recent query, never a different search.
     resume = last ?? (saved && saved.href === recent?.href ? saved : recent);
+    if (resume?.anchor) destination = last ? '上次閱讀的班次' : '已加入的班次';
   });
 
   let trendTerms = $derived.by(() => {
@@ -142,10 +150,11 @@
   <OverviewSearchForm {schools} {terms} {defaultTerm} compact />
   <div class="search-shortcuts">
     {#if defaultTerm}<p class="metadata">預設查 {defaultTerm}</p>{/if}
-    {#if resume}<a class="button text-action" href={resume.href} onclick={() => {
+    {#if resume}<a class="button text-action" aria-describedby="resume-info" href={resume.href} onclick={() => {
       if (resume) { rememberSearch(resume); requestRestore(); }
     }}>接續上次搜尋</a>{/if}
     <button class="button text-action" form="course-search" name="all_terms" value="1">查全部學期</button>
+    {#if resume}<span id="resume-info" class="metadata">{resumeLabel}</span>{/if}
   </div>
   <nav class="popular" aria-label="跨學期搜尋範例">
     <span>跨學期搜尋範例</span>

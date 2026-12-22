@@ -70,7 +70,8 @@ test('saves sections from search, compares them and returns to the same search',
   for (const term of ['115-1', '114-2']) {
     const card = page.getByRole('article').filter({ hasText: term });
     await card.getByRole('button', { name: /^加入候選：線性代數/ }).click();
-    await expect(card.getByRole('button', { name: /^已加入 移出候選/ })).toBeVisible();
+    await card.getByText('已加入', { exact: true }).click();
+    await expect(card.getByRole('button', { name: /^移出候選/ })).toBeVisible();
   }
   await expect(page.getByText('已加入候選（共 2 班）')).toBeVisible();
   await expect(page).toHaveURL(/\/\?q=/);
@@ -133,6 +134,7 @@ test('a single newest section can opt into a cross-term comparison of that cours
   const checked = page.locator('.pick input:checked');
   await expect(checked).toHaveCount(1);
   await expect(checked).toHaveValue(current);
+  await expect(page.getByRole('link', { name: '跨學期比較全部 3 班' })).toHaveAttribute('href', `/shortlist/compare?ids=${saved}`);
   expect((await checked.boundingBox())?.y).toBeLessThan(500);
   expect((await page.locator('.item h3 a').first().boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await page.getByRole('button', { name: '跨學期補選同課 1 班（114-2）' }).click();
@@ -589,7 +591,7 @@ test('an empty shortlist can keep chosen sections from a shared comparison befor
   expect(await saved()).toBeUndefined();
   for (const letter of ['A', 'C']) {
     await candidates.getByRole('button', { name: new RegExp(`^加入候選：${letter}（`) }).click();
-    await expect(candidates.getByRole('button', { name: new RegExp(`^已加入 移出候選：${letter}（`) })).toBeVisible();
+    await expect(candidates.getByRole('button', { name: new RegExp(`^移出候選：${letter}（`) })).toBeVisible();
   }
   await footer.getByRole('link', { name: /回候選清單換班/ }).click();
   await expect(page.locator('.pick input:checked')).toHaveCount(2);
@@ -675,7 +677,7 @@ test('sections of a shared comparison can be added one by one without leaving it
   const candidates = page.getByRole('list', { name: '比較的班次' });
   await expect(candidates.getByRole('link', { name: /^清華\s*（國立清華大學）$/ })).toHaveCount(3);
   await candidates.getByRole('button', { name: /^加入候選：B（/ }).click();
-  const added = candidates.getByRole('button', { name: /^已加入 移出候選：B（/ });
+  const added = candidates.getByRole('button', { name: /^移出候選：B（/ });
   await expect(added).toBeFocused();
   await expect(page.getByText(/其中 2 班未加入候選（A、C）/)).toBeVisible();
   await expect(page).toHaveURL(url);
@@ -689,7 +691,7 @@ test('sections of a shared comparison can be added one by one without leaving it
   await expect(added).toBeVisible();
   for (const letter of ['A', 'C']) {
     await candidates.getByRole('button', { name: new RegExp(`^加入候選：${letter}（`) }).click();
-    await expect(candidates.getByRole('button', { name: new RegExp(`^已加入 移出候選：${letter}（`) })).toBeVisible();
+    await expect(candidates.getByRole('button', { name: new RegExp(`^移出候選：${letter}（`) })).toBeVisible();
   }
   await expect(page.getByText('這次比較的 3 班都已在候選清單。')).toBeVisible();
   await expect(page).toHaveURL(url);
@@ -845,7 +847,7 @@ test.describe('without JavaScript', () => {
     const card = page.getByRole('article').filter({ hasText: '115-1' });
     await card.getByRole('button', { name: /^加入候選：線性代數/ }).click();
     await expect(page).toHaveURL(/\/\?q=%E7%B7%9A%E6%80%A7&school=nthu&term=all$|\/\?q=線性&school=nthu&term=all$/);
-    await expect(page.getByRole('article').filter({ hasText: '115-1' }).getByRole('button', { name: /^已加入 移出候選/ })).toBeVisible();
+    await expect(page.getByRole('article').filter({ hasText: '115-1' }).getByRole('button', { name: /^移出候選/ })).toBeVisible();
     await page.goto('/shortlist');
     await expect(page.getByRole('listitem').filter({ has: page.getByRole('checkbox') })).toHaveCount(1);
   });
@@ -988,4 +990,38 @@ test('when all remaining sections fit, earlier terms can be included in one acti
   await page.getByRole('button', { name: '補選其餘 1 班（114-2）' }).click();
   await expect(checks).toHaveCount(3);
   await expect(page.locator('#compare-hint')).toContainText('跨學期');
+});
+
+test('a two-section list from different terms compares directly while keeping explicit choices', async ({ page }) => {
+  const { current, older } = await linearIds(page);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: `${older}.${current}`, domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: '跨學期比較全部 2 班' }).click();
+  await expect(page).toHaveURL(`/shortlist/compare?ids=${current}.${older}`);
+  await page.getByRole('link', { name: /回候選清單換班/ }).click();
+  await expect(page.locator('.pick input:checked')).toHaveCount(2);
+  await page.getByRole('checkbox', { name: /114-2/ }).uncheck();
+  await expect(page.getByRole('link', { name: /跨學期比較全部/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '比較所選 1 班' })).toBeDisabled();
+});
+
+test('compact shortlist keeps choices, times and seat counts and can restore all details', async ({ page }) => {
+  const ids = await currentIds(page, 5);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const toggle = page.getByRole('button', { name: '精簡顯示' });
+  const rows = page.locator('.term-group ul').first();
+  const before = (await rows.boundingBox())!.height;
+  const seats = await rows.locator('.seats').allTextContents();
+  const picked = () => rows.locator('.pick input:checked').evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).value));
+  const chosen = await picked();
+  const full = await rows.locator('.when dd').allTextContents();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect((await rows.boundingBox())!.height).toBeLessThan(before);
+  expect(await picked()).toEqual(chosen);
+  expect(await rows.locator('.seats').allTextContents()).toEqual(seats);
+  await expect(rows.locator('.when').first()).toContainText('上課時間');
+  await toggle.click();
+  expect(await rows.locator('.when dd').allTextContents()).toEqual(full);
 });

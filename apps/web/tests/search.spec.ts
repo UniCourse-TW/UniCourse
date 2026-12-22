@@ -213,10 +213,9 @@ test('keeps global filters on pagination redirects and offers applicable empty-s
   // Still the search page (with no hits), so the header's search shortcut keeps marking the location.
   await expect(page.getByRole('link', { name: '前往查課' })).toHaveAttribute('aria-current', 'location');
   await page.goto('/?q=zzzz&school=nthu&term=115-1');
-  await expect(results.getByRole('link', { name: '保留關鍵字，清除篩選' })).toHaveAttribute('href', '/?q=zzzz&term=all');
   await expect(results.getByRole('combobox', { name: '學校' })).toHaveValue('nthu');
-  await expect(results.getByRole('link', { name: '查全部學期' })).toHaveAttribute('href', '/?q=zzzz&school=nthu&term=all');
-  await expect(results.getByRole('link', { name: '改搜所有學校' })).toHaveAttribute('href', '/?q=zzzz&term=115-1');
+  await expect(results.getByText(/全部學期都查無符合的班次/)).toBeVisible();
+  await expect(results.getByRole('link', { name: /保留關鍵字，清除篩選|查全部學期|改搜所有學校/ })).toHaveCount(0);
   await page.goto('/?q=線性代數錯&term=all');
   await results.getByRole('link', { name: '線性代數', exact: true }).click();
   await expect(results.getByRole('article')).toHaveCount(2);
@@ -363,9 +362,10 @@ test('an empty search without a keyword counts the sections found by clearing ev
   const results = page.getByRole('region', { name: '搜尋結果' });
   await expect(results.getByRole('link', { name: `清除篩選 ${await total({})} 班` })).toHaveAttribute('href', '/?term=all');
   await expect(results.getByRole('link', { name: `改搜所有學校 ${await total({ term: '115-1' })} 班` })).toBeVisible();
-  // Only the term narrows this one: 「查全部學期」 is already the full way out, so it is offered once.
+  // A known empty alternative should not be presented as a way out.
   await page.goto('/?q=zzzz&term=115-1');
-  await expect(results.getByRole('link', { name: '查全部學期 0 班' })).toBeVisible();
+  await expect(results.getByRole('link', { name: /查全部學期/ })).toHaveCount(0);
+  await expect(results.getByText(/全部學期都查無符合的班次/)).toBeVisible();
   await expect(results.getByRole('link', { name: /清除篩選/ })).toHaveCount(0);
 });
 
@@ -455,7 +455,7 @@ test('a new tab can resume a cached search at a saved local section', async ({ p
   const card = page.getByRole('article').last();
   const id = await card.locator('[data-offering]').getAttribute('data-offering');
   await card.getByRole('button', { name: /^加入候選/ }).click();
-  await expect(card.getByRole('button', { name: /^已加入/ })).toBeVisible();
+  await expect(card.getByRole('button', { name: /^移出候選/ })).toBeVisible();
   const next = await context.newPage();
   await next.goto('/shortlist');
   await next.getByRole('link', { name: /接續這個瀏覽器/ }).click();
@@ -501,6 +501,8 @@ test('the home page resumes a cached search without displaying the keyword', asy
   await next.goto('/');
   const resume = next.getByRole('link', { name: '接續上次搜尋' });
   await expect(resume).toHaveText('接續上次搜尋');
+  await expect(resume).toHaveAccessibleDescription(/全部學期・第 1 頁/);
+  await expect(next.locator('#resume-info')).not.toContainText('線性');
   await resume.click();
   await expect(next).toHaveURL(page.url());
   await expect(next.getByRole('searchbox')).toHaveValue('線性');
@@ -530,9 +532,13 @@ test('a school facet cannot silently submit a draft on the next menu change', as
   await form.locator('.advanced summary').click();
   await form.getByLabel('學分', { exact: true }).fill('6');
   await page.locator('.facet-menu summary').click();
-  await page.locator('.facet-menu a').first().click();
-  await expect(page).toHaveURL(/school=/);
   const applied = page.url();
+  const facet = page.locator('.facet-menu a').first();
+  const school = new URL((await facet.getAttribute('href'))!, applied).searchParams.get('school');
+  expect(school).toBeTruthy();
+  await facet.click();
+  await expect(form.locator('[name=school]')).toHaveValue(school!);
+  await expect(page).toHaveURL(applied);
   await expect(form.getByRole('status')).toContainText('結果尚未更新');
   await form.getByLabel('學期', { exact: true }).selectOption('115-1');
   await expect(page).toHaveURL(applied);

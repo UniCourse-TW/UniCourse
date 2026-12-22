@@ -128,11 +128,14 @@
       <span>UniCourse</span>
     </a>
 
-    <div class="tabs">
-      {#each tabs as tab (tab.href)}
-        <a href={tab.href} aria-current={currentTab(tab.href)}>{tab.label}</a>
-      {/each}
-    </div>
+    {#snippet siteTabs(phone: boolean)}
+      <div class="tabs" class:phone>
+        {#each tabs as tab (tab.href)}
+          <a href={tab.href} aria-current={currentTab(tab.href)}>{tab.label}</a>
+        {/each}
+      </div>
+    {/snippet}
+    {@render siteTabs(false)}
 
     {#if pathname !== '/' && page.status < 400}
       <form class="quick-search" role="search" aria-label="跨校查課" method="GET" action="/">
@@ -175,6 +178,8 @@
         <a href={pathname === '/auth' ? here : loginHref(here)} class="login" aria-label="登入／註冊" aria-current={pathname === '/auth' ? 'page' : undefined}>登入</a>
       {/if}
     </div>
+    <!-- Keep keyboard order aligned with both rows, including before hydration. -->
+    {@render siteTabs(true)}
   </nav>
   {#if navigating.to && !navigating.willUnload}<div class="progress" aria-hidden="true"></div>{/if}
 </header>
@@ -230,6 +235,7 @@
   .bar { gap: clamp(0.75rem, 2vw, 2rem); min-block-size: 3.75rem; }
   .wordmark { gap: var(--space-2); min-block-size: var(--target-min); font-size: var(--t-lg); font-weight: 750; letter-spacing: -0.025em; color: var(--ink); text-decoration: none; }
   .wordmark img { flex: none; border-radius: 24%; }
+  .tabs.phone { display: none; }
   .tabs a:hover { color: var(--brand-ink); background: var(--panel); }
   .tabs a:focus-visible { outline-offset: -3px; }
   .theme-form[aria-busy="true"] button { cursor: progress; }
@@ -327,7 +333,8 @@
     .account summary { padding-inline: 0; }
     .account summary .caret { display: none; }
     .bar { flex-wrap: wrap; gap: 0; padding-block-start: var(--space-1); }
-    .tabs { order: 1; flex: 1 0 100%; }
+    .tabs:not(.phone) { display: none; }
+    .tabs.phone { display: flex; flex: 1 0 100%; }
     .tabs a { flex: 1 0 auto; justify-content: center; padding-inline: var(--space-1); }
     .tabs { gap: var(--space-1); }
     .page { padding-block-start: var(--space-4); }

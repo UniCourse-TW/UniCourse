@@ -8,7 +8,7 @@ const department = `/schools/nthu/departments/${encodeURIComponent('示範數學
 test('an empty search says how many sections each wider scope would find', async ({ page }) => {
   await page.goto('/?q=線性&school=ntnu&term=115-1');
   const results = page.getByRole('region', { name: '搜尋結果' });
-  await expect(results.getByRole('link', { name: '查全部學期 0 班' })).toBeVisible();
+  await expect(results.getByRole('link', { name: /查全部學期/ })).toHaveCount(0);
   await expect(results.getByRole('link', { name: '保留關鍵字，清除篩選 2 班' })).toBeVisible();
   await results.getByRole('link', { name: '改搜所有學校 1 班' }).click();
   await expect(page.getByRole('article')).toHaveCount(1);
@@ -83,7 +83,7 @@ test('a school page searches its own courses and a department list saves section
   await page.goto(`${department}?term=115-1`, { waitUntil: 'networkidle' });
   const row = page.getByRole('list', { name: '115-1 學期開課班次' }).getByRole('listitem');
   await row.getByRole('button', { name: /^加入候選：線性代數/ }).click();
-  await expect(row.getByRole('button', { name: /^已加入 移出候選/ })).toBeVisible();
+  await expect(row.getByRole('button', { name: /^移出候選/ })).toBeVisible();
   await expect(page).toHaveURL(/\/departments\//);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
@@ -102,7 +102,7 @@ test('large text keeps saved department actions below the timetable and course s
   await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
   const card = page.getByRole('list', { name: '115-1 學期開課班次' }).getByRole('listitem').first();
   await card.getByRole('button', { name: /^加入候選：線性代數/ }).click();
-  const saved = card.getByRole('button', { name: /^已加入 移出候選：線性代數/ });
+  const saved = card.getByRole('button', { name: /^移出候選：線性代數/ });
   await expect(saved).toBeVisible();
   const meeting = await card.locator('.meeting').boundingBox();
   const button = await saved.boundingBox();

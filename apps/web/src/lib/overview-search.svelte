@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { afterNavigate, beforeNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import type { Offering, School } from '@unicourse/api-client';
@@ -68,6 +69,12 @@
   let facetEntries = $derived(facetKind === 'school' ? quickSchools : quickTerms);
   let facetLabel = $derived(facetKind === 'school' ? '學校' : '學期');
 
+  let canWiden = $derived(
+    extraLabels.length > 0 || filters.department ||
+    (filters.term !== 'all' && search.wider.allTerms !== 0) ||
+    (filters.school && allSchools !== relaxed && search.wider.allSchools !== 0) ||
+    (relaxed !== allTerms && search.wider.everywhere !== 0)
+  );
   let isEmpty = $derived(result?.total === 0);
   /** The catalog is unreachable (not a bad query): show the error first and the last results this browser kept. */
   let down = $derived(!result && !invalid);
@@ -103,6 +110,23 @@
   // Even a short list can scroll the site navigation out of view on a phone.
   let pinned = $derived(courses.length > 1 || saved > 0);
   let expanded = $state(false);
+  let pendingFilters = $state(false);
+
+  // Shortcuts edit the same controls as the menus. With a draft, leave the
+  // current result set and URL intact until the whole form is submitted.
+  async function editMenu(event: MouseEvent, name: string, value: string) {
+    if (!pendingFilters || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const form = document.getElementById('course-search');
+    const menu = form instanceof HTMLFormElement ? form.elements.namedItem(name) : null;
+    if (!(menu instanceof HTMLSelectElement)) return;
+    event.preventDefault();
+    menu.value = value;
+    menu.dispatchEvent(new Event('change', { bubbles: true }));
+    expanded = true;
+    await tick();
+    menu.focus();
+  }
+
   let displayMenu = $state<HTMLDetailsElement>();
   let jumpNav = $state<HTMLElement>();
   let pagination = $state<HTMLElement>();
@@ -166,6 +190,10 @@
   });
 
   afterNavigate(({ type, from }) => {
+    if (type === 'form' && pendingFilters) {
+      expanded = false;
+      pendingFilters = false;
+    }
     const restore = type === 'goto' || type === 'link' || type === 'enter' ? takeRestore(page.url.pathname + page.url.search) : null;
     if (restore) {
       // Back to the remembered place: the same scroll position, focus on the result that was opened or in view.
@@ -217,8 +245,9 @@
 <svelte:window onscroll={updateJump} onresize={updateJump} />
 
 <header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
-  <h1 title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
-    : filters.query ? `搜尋「${filters.query}」` : '搜尋課程'}</h1>
+  <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
+    title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
+    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class="heading-query">「{filters.query}」</span>{/if}</h1>
   {#if result?.total}<a class="jump-results" href="#search-results">看結果 ↓</a>{/if}
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
@@ -235,7 +264,7 @@
 
 {#snippet toolbar()}
 <section class="toolbar" aria-label="搜尋與篩選">
-  <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded collapsible={Boolean(result?.total)} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
+  <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters collapsible={Boolean(result?.total)} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
     keywordHint={invalid && !search.invalidExtra ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} applied={hasFilters ? activeFilters : undefined} />
 </section>
 {/snippet}
@@ -248,7 +277,7 @@
   {#if hasFilters}
     <div class="active-filters" role="group" aria-label="已套用的篩選">
       {#if extraLabels.length || filters.school || filters.department || !termDefault}<span class="applied-word">已套用</span>{/if}
-      {#if filters.school}<a class="active-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.school}<a class="active-chip" href={overviewSearchHref({ ...filters, school: '' })} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
       {#if filters.term !== 'all'}<a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? `預設查 ${filters.term} 學期：改查全部學期` : `移除篩選：${filters.term} 學期`}>{termDefault ? '預設查 ' : ''}{filters.term}<span class="term-word">{' 學期'}</span> <span aria-hidden="true">×</span></a>{/if}
       {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
       {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
@@ -261,7 +290,8 @@
   <nav class="quick-filters" aria-label={`依${facetLabel}縮小範圍`}>
     {#each facetEntries as [key, count] (key)}
       <a class="quick-chip" aria-current={facetKind === 'term' && filters.term === key ? 'true' : undefined}
-        href={overviewSearchHref(facetKind === 'school' ? { ...filters, school: key, department: '' } : { ...filters, term: key })}>
+        onclick={(event) => editMenu(event, facetKind, key)}
+        href={overviewSearchHref({ ...filters, [facetKind]: key })}>
         {facetKind === 'school' ? schools.find(({ slug }) => slug === key)?.name ?? key : key} <span class="ui-tabular">{displayValue(count)} 班</span>
       </a>
     {/each}
@@ -274,15 +304,7 @@
 
 {#snippet sortLink(sort: 'title' | 'enrolled', label: string)}
   {@const active = filters.sort === sort}
-  <a class="sort-link" onclick={(event) => {
-    const form = document.getElementById('course-search');
-    if (form?.hasAttribute('data-pending-filters') && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-      event.preventDefault();
-      const menu = document.querySelector<HTMLSelectElement>('select[form="course-search"][name="sort"]');
-      if (menu) menu.value = sort;
-      form.querySelector<HTMLButtonElement>('.submit')?.focus();
-    }
-  }} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus>{label}<span>・{sort === 'title' ? '依課名' : '人數由多到少'}</span>{#if active}<span class="sr-only">（目前排序）</span>{/if}</a>
+  <a class="sort-link" onclick={(event) => editMenu(event, 'sort', sort)} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus>{label}<span>・{sort === 'title' ? '依課名' : '人數由多到少'}</span>{#if active}<span class="sr-only">（目前排序）</span>{/if}</a>
 {/snippet}
 
 {#snippet meterKey()}
@@ -303,7 +325,12 @@
 
 <!-- A wider scope with its number of sections; the ones that would find something stand out. -->
 {#snippet widen(to: string, label: string, count: number | null)}
-  <a class="widen" class:found={count} href={to}>{label}{#if count !== null} <span class="ui-tabular">{displayValue(count)} 班</span>{/if}</a>
+  {#if count !== 0}
+    <a class="widen" class:found={count} href={to}>
+      {label}{#if count !== null} <span class="ui-tabular">{displayValue(count)} 班</span>{/if}
+      {#if to === allSchools && filters.department}（不限單位）{/if}
+    </a>
+  {/if}
 {/snippet}
 
 {#snippet fixQuery()}
@@ -346,42 +373,58 @@
     {/if}
     </div>
   {:else if !result.total}
+    {@const alternative = search.alternative}
     <div class="empty-recovery">
-      <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded empty
+      <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty
+        departmentHint={search.departmentProblem === 'missing'
+          ? `${schoolName}的收錄資料沒有「${filters.department}」。請更改或移除開課單位。`
+          : search.departmentProblem === 'ambiguous' ? `${schoolName}有多個單位符合「${filters.department}」，請選擇完整名稱。` : undefined}
         keywordHint={search.wider.withoutExtra
           ? `有 ${displayValue(search.wider.withoutExtra)} 班符合基本條件，但沒有一班符合「${extraLabels.map(({ label }) => label).join('、')}」。${filters.period ? '請確認學校使用的節次代號。' : ''}`
-          : '可改用較短的課名、完整課號或教師姓名。'} />
-      {#if hasFilters}
-        <div class="empty-actions">
-          <strong>放寬條件</strong>
-          {#if extraLabels.length}
-            {@render widen(withoutExtra, '不限時段、學分與名額', search.wider.withoutExtra)}
-            {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
-          {/if}
-          {#if filters.term !== 'all'}{@render widen(allTerms, '查全部學期', search.wider.allTerms)}{/if}
-          {#if filters.school && allSchools !== relaxed}{@render widen(allSchools, '改搜所有學校', search.wider.allSchools)}{/if}
-          {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
-          {#if relaxed !== allTerms && (!extraLabels.length || relaxed !== withoutExtra)}{@render widen(relaxed, filters.query ? '保留關鍵字，清除篩選' : '清除篩選', search.wider.everywhere)}{/if}
-        </div>
-      {/if}
-      {#if !search.wider.withoutExtra && !search.suggestions.length && shorterQuery}
-        <nav class="empty-examples" aria-label="較短的關鍵字">
-          <strong>試試較短的關鍵字</strong>
-          <a class="button secondary" href={overviewSearchHref({ ...filters, query: shorterQuery })}>{shorterQuery}</a>
-        </nav>
-      {/if}
-      {#if !search.wider.withoutExtra && (search.suggestions.length || search.exampleQueries.length)}
-        <nav class="empty-examples" aria-label="搜尋建議">
-          <strong>{search.suggestions.length ? '相近的關鍵字' : '跨學期搜尋範例'}</strong>
-          {#each search.suggestions as query (query)}
-            <a class="button secondary" href={overviewSearchHref({ ...filters, query })}>{query}</a>
-          {/each}
-          {#if !search.suggestions.length}
-            {#each search.exampleQueries as query (query)}
-              <a class="button secondary" href={overviewSearchHref({ query, term: 'all' })}>{query}</a>
+          : search.wider.allTerms === 0 ? '目前條件下，全部學期都查無符合的班次。'
+          : alternative ? '可換個關鍵字再查。' : '可改用較短的課名、完整課號或教師姓名。'} />
+      {#if !pendingFilters}
+        {#if alternative}
+          <nav class="empty-examples" aria-label="搜尋建議">
+            <strong>{alternative.schoolName ? '分開搜尋課名與學校' : '試試完整課名'}</strong>
+            <a class="widen found" href={overviewSearchHref({ ...filters, ...alternative })}>
+              <span>{[alternative.query, alternative.schoolName, alternative.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
+              <span class="ui-tabular">{displayValue(alternative.total)} 班</span>
+            </a>
+          </nav>
+        {/if}
+        {#if hasFilters && canWiden}
+          <div class="empty-actions">
+            <strong>放寬條件</strong>
+            {#if extraLabels.length}
+              {@render widen(withoutExtra, '不限時段、學分與名額', search.wider.withoutExtra)}
+              {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
+            {/if}
+            {#if filters.term !== 'all'}{@render widen(allTerms, '查全部學期', search.wider.allTerms)}{/if}
+            {#if filters.school && allSchools !== relaxed}{@render widen(allSchools, '改搜所有學校', search.wider.allSchools)}{/if}
+            {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
+            {#if relaxed !== allTerms && (!extraLabels.length || relaxed !== withoutExtra)}{@render widen(relaxed, filters.query ? '保留關鍵字，清除篩選' : '清除篩選', search.wider.everywhere)}{/if}
+          </div>
+        {/if}
+        {#if !alternative && !search.departmentProblem && !search.wider.withoutExtra && !search.suggestions.length && shorterQuery}
+          <nav class="empty-examples" aria-label="較短的關鍵字">
+            <strong>試試較短的關鍵字</strong>
+            <a class="button secondary" href={overviewSearchHref({ ...filters, query: shorterQuery })}>{shorterQuery}</a>
+          </nav>
+        {/if}
+        {#if !search.wider.withoutExtra && (search.suggestions.length || search.exampleQueries.length)}
+          <nav class="empty-examples" aria-label="搜尋建議">
+            <strong>{search.suggestions.length ? '相近的關鍵字' : '跨學期搜尋範例'}</strong>
+            {#each search.suggestions as query (query)}
+              <a class="button secondary" href={overviewSearchHref({ ...filters, query })}>{query}</a>
             {/each}
-          {/if}
-        </nav>
+            {#if !search.suggestions.length}
+              {#each search.exampleQueries as query (query)}
+                <a class="button secondary" href={overviewSearchHref({ query, term: 'all' })}>{query}</a>
+              {/each}
+            {/if}
+          </nav>
+        {/if}
       {/if}
       <nav class="empty-browse" aria-label="依學校瀏覽">
         {#if browseSchools.length}
@@ -418,7 +461,7 @@
           <details class="facet-menu" name="result-display" {@attach detailsPopover}>
             <summary>本頁{facetLabel} <span class="ui-tabular">{facetEntries.length} {facetKind === 'school' ? '校' : '期'}</span></summary>
             <div class="display-options">
-              <p>班次數只計本頁。選取{facetLabel}可篩選全部結果。</p>
+              <p>班次數只計本頁。{pendingFilters ? `選取${facetLabel}後，按「搜尋」套用所有修改。` : `選取${facetLabel}可篩選全部結果。`}</p>
               {@render facets()}
             </div>
           </details>
@@ -495,7 +538,11 @@
 <!-- While the catalog is down, changing the search comes after the error and the kept results. -->
 
 <style>
-  .search-header { overflow-wrap: anywhere; }
+  .search-header { overflow-wrap: anywhere; container-type: inline-size; }
+  /* The full query is already in the editable field directly below. */
+  @container (max-width: 17rem) {
+    .heading-query { display: none; }
+  }
   .has-results { display: flex; gap: var(--space-2); justify-content: space-between; align-items: center; }
   .jump-results { display: inline-flex; flex: none; align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
   @media (max-width: 56rem) {
@@ -571,11 +618,11 @@
   .empty-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-3); font-size: var(--t-base); }
   .empty-actions strong { flex-basis: 100%; }
   .widen { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); font-weight: 600; text-decoration: none; }
-  .widen span { color: var(--ink-2); font-size: var(--t-sm); }
+  .widen .ui-tabular { white-space: nowrap; color: var(--ink-2); font-size: var(--t-sm); }
   .widen.found { border-color: var(--brand); background: var(--brand-wash); }
-  .widen.found span { color: var(--ink); font-weight: 700; }
+  .widen.found .ui-tabular { color: var(--ink); font-weight: 700; }
   .widen:hover { border-color: var(--brand-ring); text-decoration: underline; }
-  .empty-recovery { margin: var(--space-3) 0 0; padding: clamp(.75rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); overflow-wrap: anywhere; }
+  .empty-recovery { container-type: inline-size; margin: var(--space-3) 0 0; padding: clamp(.75rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); overflow-wrap: anywhere; }
   .empty-examples { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); font-size: var(--t-base); }
   .empty-examples .button { border-radius: var(--radius-pill); }
   .empty-browse { margin-block-start: var(--section-content-gap); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }

@@ -3,7 +3,8 @@
   import type { Offering } from '@unicourse/api-client';
   import { credits, requirement } from './format';
   import { instructorHref } from './overview-paths';
-  import { readableScheduleLines } from './schedule';
+  import { readableScheduleLines, scheduleSlots } from './schedule';
+  import { schoolShort } from './shortlist-format';
   import SeatFigure from './seat-figure.svelte';
   import Badge from './ui/Badge.svelte';
 
@@ -26,6 +27,8 @@
     /** Leave out what the page already states (a chosen school or term). */
     hideSchool?: boolean;
     hideTerm?: boolean;
+    /** User-selected shortlist view showing meeting times without rooms or departments. */
+    compact?: boolean;
     /** Seat counts; defaults to the offering's own. `false` leaves the fact out (unknown in this context). */
     seats?: { enrolled: number | null | undefined; capacity: number | null | undefined } | false;
     /** Bar scale shared by a list, so bar lengths compare across rows. */
@@ -57,10 +60,10 @@
 
   let {
     offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, seats, scaleMax,
-    labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
+    compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
   }: Props = $props();
 
-  let lines = $derived(givenLines ?? readableScheduleLines(offering));
+  let lines = $derived(givenLines ?? (compact ? scheduleSlots(offering).map(({ time }) => time) : readableScheduleLines(offering)));
   let shown = $derived(lines.slice(0, scheduleLimit).map((line, i) => {
     const [time, ...place] = parts(line);
     if (!i || !place.length) return line;
@@ -86,7 +89,7 @@
 
 {#snippet meeting(pieces: string[])}{#each pieces as part, at (at)}{#if at > 0}{' · '}{/if}<span class="part">{part}</span>{/each}{/snippet}
 
-<div class="section-summary" class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
+<div class="section-summary" class:compact class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
   {#if lead}<div class="lead">{@render lead()}</div>{/if}
   <div class="head">
     <svelte:element this={heading} class="title">
@@ -96,12 +99,12 @@
       {#if offering.active === false}<Badge label="已下架" tone="inactive" />{/if}
     </svelte:element>
     <p class="meta">
-      {#if !hideSchool}<span class="school">{offering.schoolName}</span>{/if}
+      {#if !hideSchool}<span class="school">{compact ? schoolShort(offering.schoolName) : offering.schoolName}</span>{/if}
       {#if !hideTerm}<span class="mono">{offering.term}</span>{/if}
       {#if offering.classCode && !hideClass}<span>班次 <span class="mono">{offering.classCode}</span></span>{/if}
       <span class="mono code">{offering.courseCode}</span>
       {#if coTeachers.length}<span>與 {coTeachers.join('、')} 合授</span>{/if}
-      {#if offering.department}<span class="dept">{offering.department}</span>{/if}
+      {#if !compact && offering.department}<span class="dept">{offering.department}</span>{/if}
     </p>
     {#if tags}<div class="tags">{@render tags()}</div>{/if}
   </div>
@@ -112,7 +115,7 @@
         <span class="teacher-name">{#if linkTeachers && name !== selfName}<a class="name" href={instructorHref(offering.school, name)}>{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</a>{:else}<span class="name">{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</span>{/if}{#if index < offering.instructors.length - 1}、{/if}</span>
       {:else}<span class="missing">未公布</span>{/each}
     </dd></div>{/if}
-    <div class="fact when"><dt>時間地點</dt><dd>
+    <div class="fact when"><dt>{compact ? '上課時間' : '時間地點'}</dt><dd>
       {#each shown as line, index (index)}<span class="line">{@render meeting(parts(line))}</span>{:else}<span class="missing">未公布</span>{/each}
       {#each brief as pieces, index (index)}<span class="line">{@render meeting(pieces)}{#if index === brief.length - 1}<span class="more">（共 {lines.length} 時段）</span>{/if}</span>{/each}
       {#if folded.length}<details class="folded"><summary>其餘 {folded.length} 時段</summary>{#each folded as pieces, index (index)}<span class="line">{@render meeting(pieces)}</span>{/each}</details>{/if}
@@ -136,12 +139,17 @@
   }
   .section-summary.with-lead { grid-template-columns: auto minmax(0, 1fr) auto; }
   .lead { grid-row: 1 / span 2; }
+  .compact .lead { grid-row: 1; }
+  .compact.with-lead .facts { grid-column: 1 / -1; gap: 0 var(--space-2); padding-inline-start: var(--space-2); }
+  .compact .line { display: inline; }
+  .compact .line + .line::before { content: '、'; }
+  .compact .tags:empty, .compact .extra:empty { display: none; }
   .head { min-inline-size: 0; }
   .title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); margin: 0; font-size: var(--t-md); font-weight: 700; line-height: var(--leading-tight); }
   .title a { color: var(--brand-ink); }
   .title a, .teachers a.name { display: inline-flex; align-items: center; min-block-size: 1.75rem; max-inline-size: 100%; }
   @media (pointer: coarse) {
-    .title a, .teachers a.name { min-block-size: var(--target-min); }
+    .title a, .teachers a.name { min-block-size: var(--target-min); min-inline-size: min(100%, var(--target-min)); }
   }
   .title a:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   /* Dots sit in the gap before each item, so a wrapped line never starts with one (it is clipped). */

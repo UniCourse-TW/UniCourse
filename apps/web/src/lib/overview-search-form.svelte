@@ -28,14 +28,13 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { afterNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import type { School } from '@unicourse/api-client';
   import { courseDays, searchSorts, type OverviewSearchFilters } from './overview-paths';
   import { schoolShort } from './shortlist-format';
   import FilterSelect from './ui/FilterSelect.svelte';
 
-  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, collapsible = false, expanded = $bindable(false), empty = false, compact = false, keywordHint, invalidId, applied }: {
+  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, collapsible = false, expanded = $bindable(false), pendingFilters = $bindable(false), departmentHint, empty = false, compact = false, keywordHint, invalidId, applied }: {
     schools: School[];
     terms: string[];
     /** The API's default term (`/api/terms/current`); the newest term may still cover only a few schools. */
@@ -45,6 +44,8 @@
     externalSort?: boolean;
     collapsible?: boolean;
     expanded?: boolean;
+    pendingFilters?: boolean;
+    departmentHint?: string;
     empty?: boolean;
     compact?: boolean;
     keywordHint?: string;
@@ -65,24 +66,20 @@
     ...schools.map(({ slug, name }) => ({ value: slug, label: slug === selectedSchool ? schoolShort(name) : name }))
   ]);
   let termOptions = $derived([{ value: 'all', label: '全部學期' }, ...terms.map((term) => ({ value: term, label: term }))]);
+  let inlineDepartment = $derived(Boolean(selectedSchool && (!empty || departmentHint)));
   let advancedCount = $derived([filters?.day, filters?.period, filters?.credits, filters?.openSeats].filter((value) => value != null).length
-    + Number(Boolean(filters?.department && (empty || !selectedSchool))) + Number(Boolean(!externalSort && filters && filters.sort !== 'relevance')));
+    + Number(Boolean(filters?.department && !inlineDepartment)) + Number(Boolean(!externalSort && filters && filters.sort !== 'relevance')));
   // Same rule as the results' busy state (overview-search.svelte), so the button and the list agree.
   let loading = $derived(navigating.to?.url.pathname === '/' && navigating.from?.url.search !== navigating.to.url.search
     && (navigating.to.url.searchParams.has('q') || navigating.to.url.searchParams.has('term')));
 
   /** One helper line: a keyword hint (empty or invalid search) replaces the note on how the menus apply. */
-  let applyNote = $derived(Boolean(filters && !keywordHint));
+  let applyNote = $derived(Boolean(filters && !keywordHint && !departmentHint && !pendingFilters));
 
-  // A half-edited advanced filter should never silently narrow a school or term change.
-  let pendingFilters = $state(false);
-  // Facets and pagination navigate without submitting the text fields. Their drafts
-  // remain in the DOM, so leave the warning and the hold on auto-submit in place.
-  afterNavigate(({ type }) => {
-    if (type !== 'form') return;
-    if (pendingFilters) expanded = false;
-    pendingFilters = false;
-  });
+  // A pending school choice has no catalog list yet. Don't offer the old
+  // school's units or replace the input until the search is submitted.
+  let draftSchool = $derived(filters?.school ?? '');
+  let units = $derived(draftSchool === selectedSchool ? departments : null);
   let keyword = $state<HTMLInputElement>();
   let ready = $state(false);
   $effect(() => { ready = true; });
@@ -97,10 +94,7 @@
   function changeFilter({ currentTarget: select }: Event & { currentTarget: HTMLSelectElement }) {
     if (!filters || !select.form) return;
     if (empty && (select.name === 'school' || select.name === 'term')) expanded = true;
-    if (select.name === 'school') {
-      const unit = select.form.elements.namedItem('department');
-      if (unit instanceof HTMLSelectElement || unit instanceof HTMLInputElement) unit.value = '';
-    }
+    if (select.name === 'school') draftSchool = select.value;
     applyMenu(select);
   }
 </script>
@@ -110,17 +104,15 @@
     <label>
       <span>開課單位</span>
       {#key `${selectedSchool}|${value}`}
-        <input name="department" oninput={() => pendingFilters = true} list={departments?.length ? departmentOptions : undefined} defaultValue={value}
-          placeholder={departments?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" aria-describedby={applyNote ? applyNoteId : undefined} />
+        <input name="department" oninput={() => pendingFilters = true} list={units?.length ? departmentOptions : undefined} defaultValue={value}
+          placeholder={units?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" aria-describedby={departmentHint && !pendingFilters ? hintId : applyNote ? applyNoteId : undefined}
+          aria-invalid={departmentHint && !pendingFilters ? 'true' : undefined} />
       {/key}
     </label>
-    <!-- The school and term menus apply at once; this text field waits for 搜尋 / Enter (said once for the
-         whole form above results). -->
-
   </div>
-  {#if departments?.length}
+  {#if units?.length}
     <datalist id={departmentOptions}>
-      {#each departments as unit (unit)}<option value={unit}></option>{/each}
+      {#each units as unit (unit)}<option value={unit}></option>{/each}
     </datalist>
   {/if}
 {/snippet}
@@ -136,7 +128,7 @@
         <div class="search-input">
           <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75" /><path d="m15 15 4 4" /></svg>
           {#key filters?.query ?? ''}
-            <input id="course-keyword" oninput={() => pendingFilters = Boolean(filters)} name="q" type="search" bind:this={keyword} defaultValue={filters?.query ?? ''} maxlength="100" placeholder="課名、教師或課號" aria-describedby={[keywordHint ? hintId : '', invalidId ?? ''].filter(Boolean).join(' ') || undefined}
+            <input id="course-keyword" oninput={() => pendingFilters = Boolean(filters)} name="q" type="search" bind:this={keyword} defaultValue={filters?.query ?? ''} maxlength="100" placeholder="課名、教師或課號" aria-describedby={[keywordHint && !departmentHint && !pendingFilters ? hintId : '', invalidId ?? ''].filter(Boolean).join(' ') || undefined}
               aria-invalid={invalidId ? 'true' : undefined} />
           {/key}
         </div>
@@ -151,17 +143,19 @@
     <div class="term-field"><FilterSelect name="term" label="學期" allLabel={null} options={termOptions} value={selectedTerm} onchange={changeFilter} describedby={applyNote ? applyNoteId : undefined} /></div>
     <!-- Same shape in every state: keyword, school, term, then 搜尋 in the same place; one helper line under them. -->
     {@render searchButton()}
-    {#if keywordHint}
-      <p class="keyword-hint form-note" class:problem={Boolean(invalidId)} id={hintId}>{keywordHint}{#if empty && ready && filters?.query}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">換學校或學期會立即更新。修改文字或進階條件後，請按「搜尋」。</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
+    {#if pendingFilters}
+      <p class="draft-note form-note" role="status">結果尚未更新。按「搜尋」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
+    {:else if departmentHint || keywordHint}
+      <p class="keyword-hint form-note" class:problem={Boolean(invalidId || departmentHint)} id={hintId}>{departmentHint || keywordHint}{#if empty && ready && filters?.query && !departmentHint}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
+    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>{ready ? '換學校或學期會立即更新。修改文字或進階條件後，按「搜尋」一起套用。' : '調整條件後按「搜尋」'}</p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
-      {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
+      {#if inlineDepartment}{@render departmentField(filters.department)}{/if}
       <div class="form-foot">
         <details class="advanced" oninput={() => pendingFilters = true}>
           <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
-            {#if empty || !selectedSchool}{@render departmentField(filters.department)}{/if}
+            {#if !inlineDepartment}{@render departmentField(filters.department)}{/if}
             {#key [filters.day, filters.period, filters.credits, filters.openSeats].join('|')}
               <label>星期
                 <select name="day" value={filters.day ?? ''}>
@@ -186,14 +180,10 @@
                 {/each}
               </select>
             </label>{/if}
-            <button type="submit" class="advanced-apply">套用進階條件</button>
+            <button type="submit" class="advanced-apply">套用進階條件並搜尋</button>
           </div>
         </details>
-        {#if pendingFilters}
-          <p class="draft-note" role="status">結果尚未更新。按「搜尋」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
-        {:else}
-          {@render applied?.()}
-        {/if}
+        {#if !pendingFilters}{@render applied?.()}{/if}
       </div>
     {/if}
   </form>
@@ -210,7 +200,7 @@
   .keyword-controls { display: flex; gap: var(--space-1); }
   .search-input { position: relative; display: flex; flex: 1; min-width: 0; }
   .school-field, .term-field { display: grid; min-width: 0; }
-  .clear-keyword { display: inline; width: auto; min-height: 0; margin-inline-start: var(--space-2); padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; text-decoration: underline; white-space: nowrap; }
+  .clear-keyword { display: inline-flex; align-items: center; width: auto; min-height: var(--target-min); margin-inline-start: var(--space-2); padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; text-decoration: underline; white-space: nowrap; }
   .search-icon { inline-size: 1.25rem; block-size: 1.25rem; position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .search-input input { padding-inline: 2.35rem var(--space-2); font-size: 1rem; }
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
@@ -234,9 +224,7 @@
   .advanced[open] { flex: 1 0 100%; min-width: 0; }
   .department-field { display: grid; gap: 2px; }
   .apply-note { margin: 0; color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
-  .static-note { display: none; }
-  @media (scripting: none) { .live-note { display: none; } .static-note { display: inline; } }
-  .form-note { margin-block-start: calc(-1 * var(--space-1)); }
+  .form-note { overflow-wrap: anywhere; margin-block-start: calc(-1 * var(--space-1)); }
   input[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
   summary { width: fit-content; min-height: var(--target-min); padding-inline: 0 var(--space-2); align-content: center; border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; cursor: pointer; }
   summary:hover { background: var(--brand-wash); }

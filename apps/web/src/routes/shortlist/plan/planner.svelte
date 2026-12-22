@@ -150,6 +150,15 @@
   }
 </script>
 
+<!-- Beside the minimum when it cannot be met. Otherwise it only qualifies the 18–21 shortcut and waits below. -->
+{#snippet shortfall()}
+  <div class="gap" class:note={impossible}>
+    <p id="credit-gap">{impossible ? `最低 ${goal} 學分` : '選 18–21 學分'}還差 {missing} 學分，請先補找課程{impossible ? '或降低最低學分' : ''}。</p>
+    <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
+    <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
+  </div>
+{/snippet}
+
 <div class="uc-plan">
   <form id="plan-settings" tabindex="-1" onsubmit={(event) => { event.preventDefault(); void solve(); }}>
     <fieldset disabled={!ready || pending}>
@@ -159,6 +168,7 @@
             {#each terms as option}<option value={option}>{option} 學期（{offerings.filter((o) => o.term === option).length} 班）</option>{/each}
           </select>
         </label>
+        {#if current.some((o) => o.isDemo)}<p class="help demo">示範資料，非校方實際開課紀錄。</p>{/if}
         <nav class="jumps" aria-label="排課步驟">
           <a href="#sections">選擇班次（{request.offeringIds.length} 班）↓</a>
           <a class="to-generate" href="#generate">產生課表 ↓</a>
@@ -168,7 +178,6 @@
         </nav>
       </div>
       {#if changed}<p class="note">候選清單有異動。新班次已納入，已移除的班次不再必留，請確認後重新產生課表。</p>{/if}
-      {#if current.some((o) => o.isDemo)}<p class="help demo">包含示範資料，請勿當作校方實際開課紀錄。</p>{/if}
 
       <div class="editor">
         <section class="panel settings" aria-labelledby="conditions">
@@ -176,37 +185,36 @@
             <h2 id="conditions">排課條件</h2>
             <button type="button" class="quiet" onclick={reset}>重設條件</button>
           </div>
-          <PlanOrder lead id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
-          <div class="limits">
-            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
-            <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
-          </div>
-          {#if inverted}
-            <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
-          {/if}
-          {#if settings.minCredits === 0}
-            <p class="help" id="credit-help">最低 0 學分，{order === 'credits' ? '找到的方案仍可能都是單班' : '單班也可能排第一'}。想多修幾門請提高最低學分。</p>
-          {/if}
-          {#if !empty}
-            <p class="help">每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
-          {/if}
-          {#if !empty && !inverted && missing > 0}
-            <div class="gap" class:note={impossible}>
-              <p id="credit-gap">{impossible ? `最低 ${goal} 學分` : '選 18–21 學分'}還差 {missing} 學分，請先補找課程{impossible ? '或降低最低學分' : ''}。</p>
-              <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
-              <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
+          <!-- Credits decide which plans are searched for, so they lead. The order below only arranges what was found. -->
+          <div class="credits" role="group" aria-labelledby="credit-range">
+            <h3 id="credit-range">學分範圍 <small>決定搜尋哪些課表</small></h3>
+            <div class="limits">
+              <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
+              <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
             </div>
-          {/if}
-          <div class="targets" role="group" aria-label="快速設定學分目標">
-            {#if settings.minCredits !== 0}
-              <button type="button" onclick={() => setTarget(0)}>不限最低學分</button>
+            {#if inverted}
+              <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
             {/if}
-            {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
-              {@const target = creditGuide.pair}
-              <button type="button" onclick={() => setTarget(target)}>多修幾門 · 至少 {target} 學分</button>
+            {#if settings.minCredits === 0}
+              <p class="help" id="credit-help">最低 0 學分，{order === 'credits' ? '找到的方案仍可能都是單班' : '單班也可能排第一'}。想多修幾門請提高最低學分。</p>
             {/if}
-            <button type="button" aria-label="設定為 18–21 學分" aria-describedby={!empty && !inverted && missing > 0 ? 'credit-gap' : undefined} onclick={() => setTarget(18, 21)}>18–21 學分</button>
+            <div class="targets" role="group" aria-label="快速設定學分目標">
+              {#if settings.minCredits !== 0}
+                <button type="button" onclick={() => setTarget(0)}>不限最低學分</button>
+              {/if}
+              {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
+                {@const target = creditGuide.pair}
+                <button type="button" onclick={() => setTarget(target)}>多修幾門 · 至少 {target} 學分</button>
+              {/if}
+              <button type="button" aria-label="設定為 18–21 學分" aria-describedby={!empty && !inverted && missing > 0 ? 'credit-gap' : undefined} onclick={() => setTarget(18, 21)}>18–21 學分</button>
+            </div>
+            {#if !empty}
+              <p class="help">每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
+            {/if}
+            {#if impossible}{@render shortfall()}{/if}
           </div>
+          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
+          {#if !empty && !impossible && !inverted && missing > 0}{@render shortfall()}{/if}
           <label class="inline">跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
           <p class="help" id="travel-help">跨校或不同校區的兩堂課至少間隔多久，可設 0–240 分鐘。</p>
           <label class="tick"><input type="checkbox" aria-describedby="early-help" bind:checked={settings.avoidEarly} />希望避開早八</label>
@@ -260,7 +268,7 @@
     </fieldset>
     <p class="help stored">{canSave ? '條件只暫存在這個分頁，重新整理後會重新計算已產生的課表。' : '這個瀏覽器無法暫存條件，重新整理後請再設定一次。'}</p>
 
-    <!-- On phones this bar follows the form, and stays behind with it once the results are in view. -->
+    <!-- This bar stays at the bottom of the screen while editing, and stays behind with the form once the results are in view. -->
     <div id="generate" class="submit" tabindex="-1">
       <div>
         <strong aria-live="polite"><span class="wide">{term} 學期 · </span>納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 · {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</strong>

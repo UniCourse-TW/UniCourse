@@ -93,6 +93,11 @@
   .latest { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
   .latest a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   header p + p { color: var(--muted); font-size: var(--t-sm); }
+  @media (min-width: 60rem) {
+    header { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); }
+    header > a, h1 { flex: 1 0 100%; }
+    header > a { margin: 0; }
+  }
   @media (max-width: 40rem) { header { margin-block-end: var(--space-2); } }
   noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }
   summary { display: list-item; padding-block: var(--space-3); min-block-size: var(--target-min); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
