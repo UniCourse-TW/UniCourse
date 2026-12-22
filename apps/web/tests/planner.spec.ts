@@ -264,3 +264,154 @@ test('a busy planner retries the same request and returns focus to the new resul
   await expect(page.locator('#result-heading')).toBeVisible();
   await expect(page.locator('#plan-results')).toBeFocused();
 });
+
+test('phones keep the generate action in reach without covering focused controls or results', async ({ page }) => {
+  test.skip(test.info().project.name !== 'Pixel 7', 'The bar is pinned on phones only.');
+  await shortlist(page);
+  const bar = page.locator('#generate');
+  const generate = page.getByRole('button', { name: '產生課表', exact: true });
+  for (const size of ['100%', '150%']) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate((size) => { document.documentElement.style.fontSize = size; scrollTo(0, 0); }, size);
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    expect((await bar.boundingBox())!.height).toBeLessThan(844 * 0.15);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // Tab from the first control to the button. Nothing focused may sit behind the bar.
+    await page.getByLabel('排課學期').focus();
+    let steps = 0;
+    for (; steps < 60; steps++) {
+      const state = await page.evaluate(() => {
+        const focused = document.activeElement!;
+        const bar = document.querySelector('#generate')!;
+        if (bar.contains(focused)) return 'bar';
+        const covered = focused.getBoundingClientRect().bottom > bar.getBoundingClientRect().top + 1;
+        return covered ? `covered: ${focused.getAttribute('aria-label') ?? focused.textContent}` : 'clear';
+      });
+      if (state === 'bar') break;
+      expect(state).toBe('clear');
+      await page.keyboard.press('Tab');
+    }
+    expect(steps).toBeGreaterThan(10);
+    expect(steps).toBeLessThan(60);
+  }
+  await generate.focus();
+  const response = page.waitForResponse('**/shortlist/plan/solve');
+  await page.keyboard.press('Enter');
+  await response;
+  await expect(page.locator('#plan-results')).toBeFocused();
+  await expect(page.locator('#result-heading')).toBeInViewport({ ratio: 1 });
+  // The bar stays behind with the form instead of floating over the results.
+  const overlap = () => page.evaluate(() => document.querySelector('#generate')!.getBoundingClientRect().bottom
+    - document.querySelector('#plan-results')!.getBoundingClientRect().top);
+  expect(await overlap()).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: '方案 2', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^方案 2 ·/ })).toBeVisible();
+  expect(await overlap()).toBeLessThanOrEqual(0);
+
+  // Very large text leaves the bar in the page and offers the jump link instead.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await expect(bar).toHaveCSS('position', 'static');
+  await page.locator('.jumps').getByRole('link', { name: '產生課表' }).click();
+  await expect(generate).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('viewing higher credits first rearranges only the returned plans and survives a reload', async ({ page }) => {
+  const offerings = await shortlist(page);
+  const [a, b, c] = offerings.filter((o) => o.term === '115-1');
+  const slot = { day: 1, start: 610, end: 660, campus: null, location: null, weeks: [1], dates: ['2026-09-07'] };
+  const candidate = { uncertain: false, partialDates: false, warnings: [] };
+  const plan = { uncertain: false, explanations: [] };
+  const result: PlanResponse = {
+    complete: true, examined: 9, reasons: [],
+    candidates: [a, b, c].map((o, i) => ({ ...candidate, id: o.id, school: o.school, courseCode: o.courseCode, slots: [{ ...slot, day: i + 1 }] })),
+    plans: [
+      { ...plan, offeringIds: [a.id], credits: 2, score: 98 },
+      { ...plan, offeringIds: [a.id, b.id], credits: 6, score: 96 },
+      { ...plan, offeringIds: [b.id], credits: 3, score: 95 },
+      { ...plan, offeringIds: [b.id, c.id], credits: 6, score: 94 }
+    ]
+  };
+  const bodies: Record<string, unknown>[] = [];
+  await page.route('**/shortlist/plan/solve', (route) => {
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result });
+  });
+  const cards = page.locator('.options button');
+  const names = () => cards.evaluateAll((list) => list.map((card) => card.getAttribute('aria-label')));
+  const ranked = ['方案 1', '方案 2', '方案 3', '方案 4'];
+  const byCredits = ['方案 2', '方案 4', '方案 3', '方案 1'];
+  const setting = page.locator('#plan-settings').getByRole('radiogroup', { name: '方案顯示順序' });
+  const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '方案顯示順序' });
+
+  await expect(setting.getByLabel('依原排序')).toBeChecked();
+  await expect(setting).toHaveAccessibleDescription(/最多五份.*不改變搜尋、分數、方案編號與匯出/);
+  await setting.getByLabel('依原排序').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(setting.getByLabel('先看高學分')).toBeChecked();
+  await solve(page);
+  expect(Object.keys(bodies[0]).sort()).toEqual(
+    ['avoidEarly', 'maxCredits', 'minCredits', 'offeringIds', 'requiredIds', 'travelMinutes', 'unavailable']);
+  expect(bodies[0]).toMatchObject({ minCredits: 0, maxCredits: 21 });
+  expect(await names()).toEqual(byCredits);
+  await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(shown).toHaveAccessibleDescription(/只重排這 4 份方案，沒有重新搜尋，編號仍是原排序/);
+
+  // Reordering keeps the chosen plan, and its number still names the exported file.
+  const fourth = page.getByRole('button', { name: '方案 4', exact: true });
+  await fourth.focus();
+  await page.keyboard.press('Enter');
+  await shown.getByLabel('依原排序').check();
+  expect(await names()).toEqual(ranked);
+  await expect(fourth).toHaveAttribute('aria-pressed', 'true');
+  await expect(setting.getByLabel('依原排序')).toBeChecked();
+  await shown.getByLabel('先看高學分').check();
+  await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 94 分/ })).toBeVisible();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: /下載 ICS/ }).click();
+  expect((await downloading).suggestedFilename()).toBe('UniCourse-115-1-4.ics');
+  expect(bodies).toHaveLength(1);
+
+  await page.reload();
+  await expect(fourth).toHaveAttribute('aria-pressed', 'true');
+  await expect(setting.getByLabel('先看高學分')).toBeChecked();
+  expect(await names()).toEqual(byCredits);
+  expect(bodies[1]).toEqual(bodies[0]);
+
+  // No plans: the preference has nothing to arrange.
+  result.plans = [];
+  await solve(page);
+  await expect(page.getByRole('heading', { name: '找不到符合條件的課表' })).toBeVisible();
+  await expect(shown).toHaveCount(0);
+  await page.getByRole('button', { name: '重設條件' }).click();
+  await expect(setting.getByLabel('依原排序')).toBeChecked();
+});
+
+test('sections left out of planning are listed with their course and reason', async ({ page }) => {
+  const [own] = await (await page.request.get(API + '/api/courses?school=nthu&term=115-1')).json() as Offering[];
+  const [other] = await (await page.request.get(API + '/api/courses?school=ntnu')).json() as Offering[];
+  const missing = '999999999999';
+  const save = (ids: string[]) => page.context().addCookies([{
+    name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/'
+  }]);
+  await save([own.id, other.id, missing]);
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+  const summary = page.getByText('另有 2 班未納入排課，查看課程與原因');
+  await expect(page.locator('.skipped-list')).toBeHidden();
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  const rows = page.locator('.skipped-list li');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText(other.courseCode);
+  await expect(rows.nth(0)).toContainText('目前只支援清大與陽明交大');
+  await expect(rows.nth(0).getByRole('link', { name: other.title })).toHaveAttribute('href', `/courses/${other.id}`);
+  await expect(rows.nth(1)).toContainText(missing);
+  await expect(rows.nth(1)).toContainText('找不到班次資料');
+
+  await save([other.id, missing]);
+  await page.goto('/shortlist/plan');
+  await expect(page.getByText('目前候選的 2 班都無法排課')).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toBeVisible();
+});

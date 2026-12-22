@@ -40,8 +40,8 @@
       {#if status}<span class="status" class:over={status === '超額'}>{status}</span>{/if}
     {/if}
   </span>
-  <!-- No quota, no bar: a fill with nothing to measure against would compete with the real fill levels. -->
-  {#if meter && seats != null}
+  <!-- A shared headcount scale works without a quota. Only the tick needs the quota. -->
+  {#if meter && (seats != null || (count != null && scaleMax != null))}
     <span class="meter" aria-hidden="true">
       {#if count != null}<span class="fill" style:--quota={ratio && ratio > 1 ? `${100 / ratio}%` : undefined} class:over={ratio != null && ratio > 1} style:inline-size={`${Math.min(100, (100 * count) / scale)}%`}></span>{/if}
       {#if seats != null}<span class="tick" style:inset-inline-start={`${Math.min(100, (100 * seats) / scale)}%`}></span>{/if}

@@ -14,13 +14,17 @@ export const load: PageServerLoad = async ({ fetch, parent, setHeaders }) => {
     school,
     term: coverage.data.schools.find((s) => s.slug === school)?.latestTerm ?? null
   })) : null;
-  if (!shortlist.ids.length) return { latest, offerings: [], terms: [], unavailable: shortlist.unavailable };
+  if (!shortlist.ids.length) return { latest, offerings: [], skipped: [], terms: [], unavailable: shortlist.unavailable };
   const response = await client
     .GET('/api/compare', { params: { query: { ids: shortlist.ids.join(',') } } })
     .catch(() => null);
-  const offerings = (response?.data?.items ?? [])
-    .map(({ offering }) => offering)
-    .filter(eligibleForPlanner);
+  const found = (response?.data?.items ?? []).map(({ offering }) => offering);
+  const offerings = found.filter(eligibleForPlanner);
+  // Name every saved section the planner leaves out, so the count can be checked.
+  const skipped = shortlist.ids.flatMap((id) => {
+    const offering = found.find((o) => o.id === id);
+    return offering && eligibleForPlanner(offering) ? [] : [{ id, offering: offering ?? null }];
+  });
   const terms = [...new Set(offerings.map(({ term }) => term))].sort((a, b) => compareTerms(b, a));
-  return { latest, offerings, terms, unavailable: !response?.data };
+  return { latest, offerings, skipped, terms, unavailable: !response?.data };
 };

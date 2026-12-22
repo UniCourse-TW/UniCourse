@@ -453,3 +453,32 @@ test('a new tab can resume a cached search at a saved local section', async ({ p
   await expect(next.locator(`[data-offering="${id}"]`)).toBeFocused();
   await next.close();
 });
+
+test('editing a department holds the sort and an empty result keeps its own return link', async ({ page }) => {
+  await page.goto('/?school=nthu&term=all&q=線性', { waitUntil: 'networkidle' });
+  const start = page.url();
+  const form = page.getByRole('search');
+  await form.getByLabel('開課單位').fill('不存在的學系');
+  await expect(form.getByRole('status')).toContainText('結果尚未更新');
+  await page.getByRole('combobox', { name: '排序' }).selectOption('title');
+  await expect(page).toHaveURL(start);
+  await form.getByRole('button', { name: '搜尋', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('查無');
+  const empty = page.url();
+  expect(new URL(empty).searchParams.get('sort')).toBe('title');
+  await page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: /候選清單/ }).click();
+  await expect(page.getByRole('link', { name: /回到搜尋結果/ })).toContainText('不存在的學系・0 班次');
+  await page.getByRole('link', { name: /回到搜尋結果/ }).click();
+  await expect(page).toHaveURL(empty);
+  await expect(form.getByLabel('開課單位')).toHaveValue('不存在的學系');
+});
+
+test('jumping to results keeps unapplied changes visible when returning to the form', async ({ page }) => {
+  await page.goto('/?school=nthu&term=all&q=線性', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  await form.getByLabel('開課單位').fill('示範數學系');
+  await page.getByRole('link', { name: '看結果' }).click();
+  await expect(page.locator('#search-results')).toBeFocused();
+  await expect(form.getByRole('status')).toContainText('結果尚未更新');
+  await expect(form.getByLabel('開課單位')).toHaveValue('示範數學系');
+});

@@ -25,7 +25,6 @@
   let items = $derived(data.items);
   let scaleMax = $derived(seatScale(items));
   let missing = $derived(shortlist.ids.filter((id) => !items.some(({ offering }) => offering.id === id)));
-  let eligible = $derived(items.filter(({ offering }) => eligibleForPlanner(offering)));
   let signedIn = $derived(Boolean(data.user));
   /** Newest term first; within a term, the order the items were saved (newest first). */
   let groups = $derived.by(() => {
@@ -37,6 +36,9 @@
     }
     return [...byTerm].sort(([left], [right]) => compareTerms(right, left));
   });
+  let planTerms = $derived(groups.map(([term, list]) => ({
+    term, count: list.filter(({ offering }) => eligibleForPlanner(offering)).length
+  })));
   const courseOf = (item: CompareItem) => `${item.offering.school}|${item.offering.courseCode}`;
   /** First visit: the newest term's sections, sections of the same course first (the usual comparison). */
   let defaultPicked = $derived.by(() => {
@@ -258,9 +260,11 @@
         </details>
       </section>
     {/if}
-    {#if eligible.length}
+    {#if planTerms.some(({ count }) => count)}
       <section class="storage plan-link">
-        <p><strong>{eligible.length} 班可排課</strong>，另選同學期班次</p>
+        <p><strong>同學期才能一起排課</strong>
+          <span class="plan-counts">{#each planTerms as { term, count } (term)}<span><span class="mono">{term}</span> 可排 {count} 班</span>{/each}</span>
+        </p>
         <a class="button" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
       </section>
     {/if}
@@ -281,8 +285,8 @@
         {:else}<a href="/shortlist">恢復預選</a>{/if}
       {/if}
     </p>
-    {#if scaleMax && items.some(({ seats }) => seats.capacity != null)}
-      <p class="scale">修課人數長條滿格＝{scaleMax} 人・刻線＝名額</p>
+    {#if scaleMax}
+      <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
     {/if}
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
@@ -333,7 +337,8 @@
                   {/snippet}
                   {#snippet tags()}
                     {#each clashes as clash (clash.id)}
-                      <a class="clash" href={`#item-${clash.id}`}><span aria-hidden="true">⚠</span> {clash.text}（ID {clash.id}）</a>
+                      {@const ambiguous = clashes.some((other) => other.id !== clash.id && other.text === clash.text)}
+                      <a class="clash" href={`#item-${clash.id}`}><span aria-hidden="true">⚠</span> {clash.text}{#if ambiguous}（ID {clash.id}）{/if}</a>
                     {/each}
                   {/snippet}
                   {#snippet extra()}
@@ -370,6 +375,7 @@
   .storage strong { color: var(--ink); }
   .storage.pending { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--warn-wash); }
   .plan-link { background: var(--brand-wash); border-color: color-mix(in srgb, var(--brand) 25%, var(--line)); }
+  .plan-counts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-variant-numeric: tabular-nums; }
   .storage-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .storage-actions form { margin: 0; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }

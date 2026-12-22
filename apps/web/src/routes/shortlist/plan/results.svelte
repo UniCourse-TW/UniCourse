@@ -2,9 +2,10 @@
   import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
   import { schoolShort, sectionCode } from '$lib/shortlist-format';
   import { calendar, clock, download, weekdays, type Section } from './calendar';
+  import PlanOrder, { arrange, type Order } from './order.svelte';
   import Week from './week.svelte';
 
-  let { result, request, current, term, creditGuide, retryWithMinimum, index = $bindable() }: {
+  let { result, request, current, term, creditGuide, retryWithMinimum, index = $bindable(), order = $bindable() }: {
     result: PlanResponse;
     request: PlanRequest;
     current: Offering[];
@@ -12,9 +13,18 @@
     creditGuide: { largest: number; pair: number | null };
     retryWithMinimum: (min: number) => void;
     index: number;
+    order: Order;
   } = $props();
 
   let plan = $derived(result.plans[index]);
+  let shown = $derived(arrange(result.plans, order));
+  let orderHelp = $derived.by(() => {
+    if (order === 'rank') return '依序比較時間是否確認、分數、學分。';
+    const unchanged = shown.every((i, position) => i === position) ? '目前與原排序相同。' : '';
+    // Only a complete search returning fewer than five plans has listed every combination.
+    const others = result.complete && result.plans.length < 5 ? '' : '其他組合的學分可能更高。';
+    return `只重排這 ${result.plans.length} 份方案，沒有重新搜尋，編號仍是原排序。${unchanged}${others}`;
+  });
   // Prefer a target already met by a returned combination, even if it ranks below this plan.
   let higherTarget = $derived.by(() => {
     const combination = result.plans.find((option) => option.credits > creditGuide.largest);
@@ -94,7 +104,7 @@
     {#if request.unavailable.length} · 保留 {request.unavailable.length} 個時段{/if}
     {#if request.avoidEarly} · 避早八優先{/if}
   </p>
-  <p class="help">{result.complete ? '搜尋完成' : '搜尋未完成'}</p>
+  <p class="help">{result.complete ? '搜尋完成' : '搜尋未完成'}{#if plan}。排課不會送出選課申請。{/if}</p>
   {#if !result.complete && !result.reasons.length}
     <p class="note">已達運算上限。{plan ? '目前列出已找到的方案，仍可能有更合適的組合。' : '仍可能有符合條件的組合。'}請減少候選班次後再試。</p>
   {/if}
@@ -117,7 +127,6 @@
       {#if request.travelMinutes}<a href="#travel">檢查跨校緩衝</a>{/if}
     </div>
   {:else}
-    <p class="help">排序依序看時間是否確認、分數、學分。排課不會送出選課申請。</p>
     {#if chosen.length === 1}
       <div class="single">
         <p><strong>方案 {index + 1} 只排了 1 班（{plan.credits} 學分）。</strong>已達最低 {request.minCredits} 學分。上課天數少，扣分也少，高分不代表學分最多。</p>
@@ -130,9 +139,11 @@
         {/if}
       </div>
     {/if}
+    {#if result.plans.length > 1}<PlanOrder id="order-results" bind:value={order} help={orderHelp} />{/if}
     <a class="skip" href="#schedule">查看方案 {index + 1} 的上課時段 ↓</a>
     <div class="options" role="group" aria-label="切換方案">
-      {#each result.plans as option, i}
+      {#each shown as i (i)}
+        {@const option = result.plans[i]}
         {@const preview = previews[i]}
         <button type="button" aria-label={`方案 ${i + 1}`} aria-describedby={`summary-${i}`} aria-pressed={i === index} onclick={() => index = i}>
           <span>方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}</span>

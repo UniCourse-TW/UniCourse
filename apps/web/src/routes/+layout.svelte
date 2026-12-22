@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import type { SubmitFunction } from '@sveltejs/kit';
-  import { afterNavigate } from '$app/navigation';
+  import { afterNavigate, beforeNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import { onMount, tick } from 'svelte';
   import { clearOtherDraft } from '$lib/planner-draft';
@@ -70,6 +70,15 @@
     window.addEventListener('resize', fit);
     phone.addEventListener('change', fit);
     return () => { observer.disconnect(); window.removeEventListener('resize', fit); phone.removeEventListener('change', fit); };
+  });
+
+  // Stay on the readable page when a local link cannot load. Keep form
+  // submissions, history traversal, hash links and external sites native.
+  beforeNavigate(({ type, from, to, cancel }) => {
+    if (type !== 'link' || !from || !to?.route.id || navigator.onLine) return;
+    if (from.url.pathname === to.url.pathname && from.url.search === to.url.search) return;
+    cancel();
+    shortlistUi.notify({ tone: 'error', text: '目前離線，已保留這一頁。連線恢復後可重試。', link: { href: to.url.pathname + to.url.search + to.url.hash, label: '重試' } });
   });
 
   afterNavigate(({ from, to }) => {
@@ -188,7 +197,7 @@
     <nav aria-label="頁尾導覽">
       <div class="footer-group">
         <span>資料與透明度</span>
-        <a href="/#coverage">資料來源</a>
+        <a href="/schools#sources">資料來源</a>
         <a href="/schools">收錄狀態</a>
       </div>
       <div class="footer-group">

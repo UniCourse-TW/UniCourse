@@ -126,6 +126,7 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await expect(page.locator('.plan-counts > span')).toHaveText(['115-1 可排 1 班', '114-2 可排 2 班']);
   const checked = page.locator('.pick input:checked');
   await expect(checked).toHaveCount(1);
   await expect(checked).toHaveValue(current);
@@ -137,7 +138,15 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await expect(checked.last()).toHaveValue(older);
   await page.getByRole('button', { name: '比較所選 2 班' }).click();
   await expect(page).toHaveURL(`/shortlist/compare?ids=${current}.${older}`);
+  const details = page.locator('.notes details');
+  await expect(details).not.toHaveAttribute('open');
+  await details.locator('summary').click();
   await page.getByRole('button', { name: '只看差異' }).click();
+  await expect(details).not.toHaveAttribute('open');
+  await expect(page.locator('.notes .warn').filter({ hasText: '不同學期' })).toBeVisible();
+  await expect(page.locator('.phone .cands')).toBeHidden();
+  await page.getByRole('button', { name: '查看完整班次與操作' }).click();
+  await expect(page.locator('.phone .cands')).toBeVisible();
   await expect(page.locator('.phone .p-same')).toHaveCount(0);
   await expect(page.locator('#p-seats')).toBeVisible();
   await expect(page.locator('#p-latest')).toContainText('看最新班次');
@@ -279,6 +288,7 @@ test('sections of two schools with no published teacher are not 「相同」', a
   await page.goto(`/shortlist/compare?ids=${pair.map((course) => course!.id).join('.')}`);
   const teacher = page.locator('#p-teacher');
   await expect(teacher).toBeVisible();
+  await expect(page.locator('.notes .warn').filter({ hasText: '跨校比較' })).toBeVisible();
   await expect(teacher.getByText('全部相同')).toHaveCount(0);
 });
 
@@ -294,6 +304,11 @@ test('two sections with no published seats are not folded into 「全部相同�
   await expect(seats.getByText(/相同/)).toHaveCount(0);
   // Each column keeps its own cell (no shared 「A B」 cell for missing data).
   await expect(seats.locator('.p-cell')).toHaveCount(2);
+  // The lack of reviews is one coverage note, never an equal rating. Keep each school's link.
+  const reviews = page.locator('#p-reviews').locator('..');
+  await expect(reviews).toContainText('各班皆無站內評價・尚未收錄各校看板');
+  await expect(reviews.getByText(/相同|★/)).toHaveCount(0);
+  await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(2);
 });
 
 test('an instructor opened from a course leads back to that section', async ({ page }) => {
@@ -379,7 +394,15 @@ test('seat charts get equal space and use the same scale with narrow and inline 
     expect(figures).toHaveLength(3);
     expect(figures[1]).toEqual(figures[0]);
     expect(figures[2]).toEqual(figures[0]);
-    const meter = seats.locator('.meter');
+    // Both the unpublished quota and the zero supplied with a real headcount have no tick.
+    const withoutQuota = seats.locator('.meter:not(:has(.tick))');
+    await expect(withoutQuota.locator('.fill')).toHaveCount(2);
+    for (const [index, enrolled] of [72, 80].entries()) {
+      const fraction = await withoutQuota.nth(index).evaluate((node) =>
+        node.querySelector('.fill')!.getBoundingClientRect().width / node.getBoundingClientRect().width);
+      expect(fraction).toBeCloseTo(enrolled / 80);
+    }
+    const meter = seats.locator('.meter:has(.tick)');
     const scale = await meter.evaluate((node) => {
       const track = node.getBoundingClientRect();
       const fill = node.querySelector('.fill')!.getBoundingClientRect();
@@ -388,6 +411,39 @@ test('seat charts get equal space and use the same scale with narrow and inline 
     });
     expect(scale[0]).toBeCloseTo(58 / 80);
     expect(scale[1]).toBeCloseTo(60 / 80);
+  }
+});
+
+test('headcounts alone still explain the bar scale on both pages without a quota key', async ({ page }) => {
+  const [, second, third] = await unevenIds(page);
+  const saved = [second, third].join('.');
+  await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist');
+  await expect(page.locator('.scale')).toHaveText('修課人數長條滿格＝80 人');
+  await expect(page.locator('.item .meter .fill')).toHaveCount(2);
+  await page.goto(`/shortlist/compare?ids=${saved}`);
+  await expect(page.locator('#p-seats .row-hint')).toHaveText('長條滿格＝80 人');
+  await expect(page.locator('#p-seats .meter .fill')).toHaveCount(2);
+  await expect(page.locator('#p-seats .tick')).toHaveCount(0);
+});
+
+test('adjacent sections share a desktop history plot but retain distinct latest-term actions', async ({ page }) => {
+  const [current, second, third] = await unevenIds(page);
+  const { older } = await linearIds(page);
+  await page.goto(`/shortlist/compare?ids=${current}.${older}.${second}.${third}`, { waitUntil: 'networkidle' });
+  for (const width of [844, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    const table = page.getByRole('region', { name: '班次比較表' });
+    const trend = table.getByRole('row').filter({ hasText: '歷年修課人數' });
+    await expect(trend.locator('td')).toHaveCount(3);
+    await expect(trend.locator('td').first()).toHaveAttribute('colspan', '2');
+    await expect(trend.locator('.bar-top')).toHaveText(Array(3).fill('共同最高 80 人'));
+    await expect(trend.locator('.bar-axis')).toHaveText(Array(3).fill('114-2115-1'));
+    const widths = await trend.locator('.trend').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
+    const latest = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '最新學期' }) });
+    await expect(latest.locator('td').first()).not.toContainText('看最新班次');
+    await expect(latest.locator('td').nth(1)).toContainText('看最新班次');
   }
 });
 
@@ -558,6 +614,7 @@ test.describe('without JavaScript', () => {
     await page.context().addCookies([{ name: 'uc_shortlist', value: current, domain: '127.0.0.1', path: '/' }]);
     await page.goto(`/shortlist/compare?ids=${other}.${older}`);
     await page.getByRole('link', { name: /回候選清單換班/ }).click();
+    await expect(page.locator('.plan-counts')).toHaveText('115-1 可排 1 班');
     await expect(page.getByRole('checkbox')).not.toBeChecked();
     await page.getByRole('link', { name: '恢復預選' }).click();
     await expect(page.getByRole('checkbox')).toBeChecked();

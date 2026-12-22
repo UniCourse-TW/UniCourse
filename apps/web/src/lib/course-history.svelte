@@ -238,8 +238,7 @@
                 {#if row?.current}
                   <!-- 「本班」 sits in a band above the plot, with a dashed leader down to the bar, so even a
                        very short bar keeps its true height and the label never crowds the axis. -->
-                  {@const measured = row.enrolled ?? row.capacity}
-                  <span class="here-flag" class:end={slotIndex >= slots.length - 3} class:start={slotIndex <= 1}>本班 {row.term}{#if row.partial && measured != null}・{displayValue(measured)} 人{/if}</span>
+                  <span class="here-flag" class:end={slotIndex >= slots.length - 3} class:start={slotIndex <= 1}>本班所在學期 {row.term}</span>
                   <span class="leader" style:bottom={`calc(${percent(Math.max(row.enrolled ?? 0, row.capacity ?? 0))}% + 3px)`}></span>
                 {/if}
               </div>
@@ -539,12 +538,13 @@
     .chart { padding-inline: var(--space-3); }
     /* Up to ~24 terms fit at 390 px without sideways scrolling. Up to 14 terms keep the 上／下 row under
        each bar; longer histories name only academic years (every other one, the latest always), and
-       「本班 108-2」 above its bar names the term. */
+       「本班所在學期 108-2」 above its bar names the term. */
     .sem { font-size: 0.75rem; margin-block-start: 4px; }
     .sem.crowded { display: none; }
     .x { margin-block-start: 6px; }
     .x.crowded .year.alt { visibility: hidden; }
-    .readout { display: none; }
+    .readout { gap: 0 var(--space-2); font-size: var(--t-sm); }
+    .readout > span { white-space: normal; }
     figcaption { margin-block-end: var(--space-2); }
     .to-table { flex: 1 1 100%; justify-content: center; margin-block-start: var(--space-1); }
     .gap-row.desk, .desk-n { display: none; }

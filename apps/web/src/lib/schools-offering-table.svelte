@@ -50,6 +50,7 @@
   let mostlyUnpublishedCapacity = $derived(
     offerings.length >= 4 && offerings.filter((row) => reportedCapacity(row) === null).length > offerings.length * .75
   );
+  let hasRatio = $derived(offerings.some((row) => row.enrolled != null && (reportedCapacity(row) ?? 0) > 0));
   let hasExcess = $derived(offerings.some((row) => {
     const capacity = reportedCapacity(row);
     return row.enrolled != null && capacity != null && row.enrolled > capacity;
@@ -168,7 +169,7 @@
 
 {#if mostlyUnpublishedCapacity}<p class="browse-note">本頁多數班次的名額未公布。</p>{/if}
 {#if mode === 'department'}
-  {#if hasExcess}<p class="browse-note">橘色段為超出名額的人數。</p>{/if}
+  {#if hasRatio}<p class="browse-note">長條顯示修課人數占名額的比例。{#if hasExcess}橘色段為超出名額的人數。{/if}</p>{/if}
   {#if hasSourceCodes}
     <details class="source-codes phone-only">
       <summary aria-controls={`${listId}-cards`}><span class="closed-label">顯示選課代碼</span><span class="open-label">收合選課代碼</span></summary>
@@ -359,7 +360,7 @@
     .department > li { padding-block: var(--space-1) var(--space-2); }
     .card-view li + li { border-block-start: 1px solid var(--line); }
     .card-body { position: relative; font-size: var(--t-base); color: var(--ink-2); line-height: var(--leading-table); }
-    .card-title { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(48%); align-items: center; gap: var(--space-2); }
+    .card-title { display: grid; grid-template-columns: minmax(0, 1fr) min(8.5rem, 48%); align-items: center; gap: var(--space-2); }
     .card-course { display: flex; align-items: center; min-block-size: var(--target-min); font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); }
     .card-course::after { content: ''; position: absolute; inset: 0; }
     .card-body:has(.card-course:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); z-index: 1; }
@@ -371,7 +372,7 @@
     .card-meta .offer-code { color: var(--ink); }
     .enrollment { min-inline-size: 0; text-align: end; font-size: var(--t-sm); line-height: 1.3; }
     .enrollment-value { flex-wrap: wrap; color: var(--ink); }
-    .track { inline-size: min(100%, 6.5rem); }
+    .track { inline-size: 100%; }
     .people { min-block-size: var(--target-min); }
     .card-actions { margin-block-start: var(--space-1); }
     .card-save { position: relative; margin-inline-start: auto; }

@@ -117,7 +117,7 @@
     <p class="dek">比較各校班次、教師與歷年修課人數。</p>
     <p class="metadata">
       {#if latest}<span>更新於 <time datetime={latest} title={importedAt(latest)}>{shortImportedAt(latest)}</time>・臺北時間</span>{:else}<span>{overview.institutions ? '更新時間未公布' : '暫時無法取得更新時間'}</span>{/if}
-      <a href="#coverage">資料來源</a>
+      <a href="#coverage">各校收錄範圍</a>
     </p>
   </div>
 </header>
@@ -283,6 +283,7 @@
 
 <section class="home-section" id="coverage" aria-labelledby="coverage-title">
   <SectionHeader id="coverage-title" title="各校收錄摘要" />
+  <p class="metadata">依匯入的學期統計，尚未收錄不代表沒有開課。<a href="/schools#sources">查看資料來源與統計口徑</a></p>
   {#if overview.institutions === null}
     <ErrorState title="暫時無法取得收錄狀態" retryHref="/#coverage" />
   {:else if coveredSchools.length}

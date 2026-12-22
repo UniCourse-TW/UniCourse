@@ -61,7 +61,11 @@
   }: Props = $props();
 
   let lines = $derived(givenLines ?? readableScheduleLines(offering));
-  let shown = $derived(lines.slice(0, scheduleLimit));
+  let shown = $derived(lines.slice(0, scheduleLimit).map((line, i) => {
+    const [time, ...place] = parts(line);
+    if (!i || !place.length) return line;
+    return parts(lines[i - 1]).slice(1).join(' · ') === place.join(' · ') ? `${time} · 同地點` : line;
+  }));
   /** Every further meeting still says its day and periods: a clash can sit in any of them. */
   let rest = $derived(lines.slice(shown.length).map((line, index) => {
     const [time, ...room] = parts(line);
@@ -133,6 +137,10 @@
   .head { min-inline-size: 0; }
   .title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); margin: 0; font-size: var(--t-md); font-weight: 700; line-height: var(--leading-tight); }
   .title a { color: var(--brand-ink); }
+  .title a, .teachers a.name { display: inline-flex; align-items: center; min-block-size: 1.75rem; max-inline-size: 100%; }
+  @media (pointer: coarse) {
+    .title a, .teachers a.name { min-block-size: var(--target-min); }
+  }
   .title a:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   /* Dots sit in the gap before each item, so a wrapped line never starts with one (it is clipped). */
   .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 2px 0 0; overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); }

@@ -1,9 +1,18 @@
 <script lang="ts">
+  import { sectionCode } from '$lib/shortlist-format';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import Planner from './planner.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+
+  function reasons({ offering }: (typeof data.skipped)[number]) {
+    if (!offering) return '找不到班次資料，可到候選清單重新讀取或移出。';
+    return [
+      offering.school !== 'nthu' && offering.school !== 'nycu' && '目前只支援清大與陽明交大。',
+      !offering.active && '已不在校方最新開課資料中（已下架）。'
+    ].filter(Boolean).join('');
+  }
 </script>
 
 <svelte:head>
@@ -11,10 +20,26 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
+{#snippet skipped()}
+  <ul class="skipped-list">
+    {#each data.skipped as item (item.id)}
+      <li>
+        {#if item.offering}
+          <a href={`/courses/${item.id}`}>{item.offering.title}</a>
+          <span>{item.offering.schoolName} · {item.offering.term} · {sectionCode(item.offering)}</span>
+        {:else}
+          <a href="/shortlist">班次 ID {item.id}</a>
+        {/if}
+        <span><strong>原因：</strong>{reasons(item)}</span>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 <header>
   <a href="/shortlist">← 候選清單</a>
   <h1>清交智慧排課</h1>
-  <p>同學期最多產生五份週課表，可匯出行事曆。排課結果不代表選課成功。</p>
+  <p>最多產生五份同學期週課表，可匯出行事曆。不代表選課成功。</p>
   {#if data.latest}
     <p>本站最新匯入學期為
       {#each data.latest as { school, term }, index}
@@ -31,16 +56,20 @@
 {:else if !data.offerings.length}
   <section>
     <h2>先加入清大或陽明交大的班次</h2>
-    {#if data.shortlist.ids.length}
-      <p>目前候選的 {data.shortlist.ids.length} 班來自其他學校、已下架或找不到。仍可回候選清單查看。</p>
+    {#if data.skipped.length}
+      <p>目前候選的 {data.skipped.length} 班都無法排課，原因如下。</p>
+      {@render skipped()}
     {/if}
     <p>在查課結果按「加入候選」，再回來安排課表。</p>
     <a href="/?school=nthu">查清大課程 →</a>
     <a href="/?school=nycu">查陽明交大課程 →</a>
   </section>
 {:else}
-  {#if data.shortlist.ids.length > data.offerings.length}
-    <p class="skipped">另有 {data.shortlist.ids.length - data.offerings.length} 班來自其他學校、已下架或找不到，未納入排課。</p>
+  {#if data.skipped.length}
+    <details>
+      <summary>另有 {data.skipped.length} 班未納入排課，查看課程與原因</summary>
+      {@render skipped()}
+    </details>
   {/if}
   <noscript>請啟用 JavaScript，才能編輯條件、產生課表與下載行事曆。</noscript>
   {#key JSON.stringify([data.user?.username, data.offerings.map((o) => [o.id, o.importedAt])])}
@@ -56,7 +85,12 @@
   p { margin-block-start: var(--space-1); color: var(--ink-2); font-size: var(--t-base); }
   header p + p { color: var(--muted); font-size: var(--t-sm); }
   @media (max-width: 40rem) { header { margin-block-end: var(--space-2); } }
-  .skipped, noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }
+  noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }
+  summary { display: list-item; padding-block: var(--space-3); min-block-size: var(--target-min); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
+  .skipped-list { margin: 0 0 var(--space-3); padding: 0; list-style: none; overflow-wrap: anywhere; }
+  .skipped-list li { padding-block: var(--space-1) var(--space-2); border-block-start: 1px solid var(--line); }
+  .skipped-list a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
+  .skipped-list span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
   section { padding: var(--space-5); border-radius: var(--radius-panel); background: var(--panel); border: 1px solid var(--line); }
   header > a, section a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 650; }
 </style>

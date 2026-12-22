@@ -67,3 +67,21 @@ test('per-search copies stay bounded, and the shortlist copy can still be writte
   // The newest search is among the kept copies.
   expect(keys).toContain(`uc:offline:search:${new URL(urls.at(-1)!, 'http://x').search}`);
 });
+
+test('a disconnected course link leaves the list readable and can be retried online', async ({ page, context }) => {
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const start = page.url();
+  const course = page.locator('article [data-offering]').first();
+  const href = await course.getAttribute('href');
+  await context.setOffline(true);
+  try {
+    await course.click();
+    await expect(page.getByText(/目前離線，已保留這一頁/)).toBeVisible();
+    await expect(page).toHaveURL(start);
+    await expect(course).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+  }
+  await page.getByRole('link', { name: '重試' }).click();
+  await expect(page).toHaveURL(href!);
+});

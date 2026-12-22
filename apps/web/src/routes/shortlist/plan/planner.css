@@ -8,7 +8,7 @@
 .uc-plan h2 { font-size: var(--t-xl); line-height: var(--leading-tight); }
 .uc-plan fieldset { border: 0; min-inline-size: 0; padding: 0; margin: 0; }
 .uc-plan :where(label:not(.tick)) { display: grid; gap: var(--space-1); min-inline-size: 0; font-weight: 600; }
-.uc-plan :where(button, input:not([type='checkbox']), select) {
+.uc-plan :where(button, input:not([type='checkbox'], [type='radio']), select) {
   min-block-size: var(--target-min);
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -19,7 +19,7 @@
   padding-inline: var(--space-2);
   font: inherit;
 }
-.uc-plan :where(input:not([type='checkbox']), select) { inline-size: 100%; font-size: max(1rem, 16px); font-weight: 450; }
+.uc-plan :where(input:not([type='checkbox'], [type='radio']), select) { inline-size: 100%; font-size: max(1rem, 16px); font-weight: 450; }
 .uc-plan button { padding-inline: var(--space-3); color: var(--brand-ink); font-weight: 650; cursor: pointer; }
 .uc-plan button:enabled:hover { border-color: var(--brand-ring); }
 .uc-plan button[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--brand); }
@@ -33,7 +33,7 @@
 .uc-plan .term { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .uc-plan .term select { inline-size: auto; flex: 1; min-inline-size: min(100%, 10rem); }
 .uc-plan .add, .uc-plan .jumps { display: flex; gap: 0 var(--space-4); flex-wrap: wrap; }
-.uc-plan .jumps { border-block-start: 1px solid var(--line); margin-block-start: var(--space-2); font-size: var(--t-sm); }
+.uc-plan .jumps { font-size: var(--t-sm); }
 .uc-plan .failure { display: grid; gap: var(--space-2); padding: var(--space-3); margin-block-start: var(--space-4); border: 1px solid var(--down); border-radius: var(--radius-card); }
 .uc-plan .add a, .uc-plan .jumps a, .uc-plan .submit a, .uc-plan .skip { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
 .uc-plan .note { margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); color: var(--ink); border-radius: var(--radius-control); }
@@ -49,6 +49,10 @@
 .uc-plan .limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-block: var(--space-2) var(--space-3); }
 .uc-plan .targets { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2) var(--space-3); font-size: var(--t-sm); }
 .uc-plan .targets button { padding-inline: var(--space-2); }
+.uc-plan .inline { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.uc-plan .inline input { flex: 0 1 6rem; }
+.uc-plan .stored { margin-block-start: var(--space-3); font-size: var(--t-sm); }
+.uc-plan .demo { font-size: var(--t-sm); }
 .uc-plan .list { padding: 0; margin: var(--space-3) 0 0; list-style: none; }
 .uc-plan .list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
 .uc-plan .list li.excluded { background: var(--panel); }
@@ -63,7 +67,6 @@
 .uc-plan .switches label:hover { background: var(--hover-row); }
 .uc-plan .submit { padding: var(--space-4) var(--pad); border-radius: var(--radius-panel); background: var(--brand-wash); margin-block-start: var(--space-4); }
 .uc-plan .submit > div { flex: 1 1 18rem; }
-.uc-plan .submit .help { font-size: var(--t-sm); color: var(--ink-2); }
 @container planner (max-width: 49rem) {
   .uc-plan .editor { grid-template-columns: minmax(0, 1fr); }
   .uc-plan .term, .uc-plan .primary { inline-size: 100%; }
@@ -71,4 +74,30 @@
   .uc-plan .switches { flex: 1 1 100%; margin-block-start: var(--space-2); }
   .uc-plan .switches label { flex: 1; justify-content: center; background: var(--panel-raised); border: 1px solid var(--control-line); }
   .uc-plan .switches label:has(:checked) { border-color: var(--brand); background: var(--brand-wash); }
+}
+/* Phones: keep the action in reach while editing. Sticky inside the form, so it can never cover the
+   results below. Large text and short (landscape) screens leave it in the page; the jump links remain. */
+@media (max-width: 40rem) and (min-height: 30rem) {
+  .uc-plan .wide { display: none; }
+  html:not([data-large-text]) .uc-plan .to-generate { display: none; }
+  html:not([data-large-text]) .uc-plan .submit {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 4;
+    flex-wrap: nowrap;
+    margin-block-start: var(--space-2);
+    margin-inline: calc(-1 * var(--space-1));
+    padding: var(--space-2) var(--space-3) max(var(--space-2), env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3);
+    font-size: var(--t-sm);
+  }
+  html:not([data-large-text]) .uc-plan .submit > div { flex: 1 1 0; min-inline-size: 0; }
+  html:not([data-large-text]) .uc-plan .submit .primary { flex: none; inline-size: auto; max-inline-size: 55%; padding-inline: var(--space-4); font-size: var(--t-md); }
+  /* A focused control scrolls clear of the bar. */
+  html:not([data-large-text]) .uc-plan fieldset :is(a, button, input, select, summary) { scroll-margin-block-end: 8rem; }
+  /* Enlarged text on a narrow phone: keep the bar to the count and the action. */
+  @container planner (max-width: 17rem) { html:not([data-large-text]) .uc-plan .submit .adjust { display: none; } }
 }

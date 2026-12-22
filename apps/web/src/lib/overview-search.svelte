@@ -38,7 +38,7 @@
   let allTerms = $derived(overviewSearchHref({ ...filters, term: 'all' }));
   let allSchools = $derived(overviewSearchHref({ ...filters, school: '', department: '' }));
   let hasFilters = $derived(Boolean(extraLabels.length || filters.school || filters.department || filters.term !== 'all'));
-  /** The term came from the API default, not from the student: said as a default, not as their filter. */
+  /** Surface the catalog default explicitly so it is easy to widen the search. */
   let termDefault = $derived(filters.term !== 'all' && !page.url.searchParams.get('term'));
   let courses = $derived(result?.courses ?? []);
   let enrollmentMax = $derived(Math.max(1, ...courses.flatMap((course) =>
@@ -153,10 +153,13 @@
   // Leaving the results for a course, teacher or the shortlist: remember the search, the scroll position
   // and the opened result (or the reading position), so「回到搜尋結果」 elsewhere comes back here (search-return.ts).
   beforeNavigate(({ to }) => {
-    if (!to || !result?.total || to.url.pathname === '/') return;
+    if (!to || !result || to.url.pathname === '/') return;
     const opened = /^\/courses\/(\d+)$/.exec(to.url.pathname)?.[1];
     rememberSearch({
-      href: page.url.pathname + page.url.search, query: filters.query, page: search.page, scrollY: Math.round(window.scrollY),
+      href: page.url.pathname + page.url.search, query: filters.query, page: search.page,
+      scope: [schoolName && schoolShort(schoolName), filters.term !== 'all' && filters.term, filters.department,
+        ...extraLabels.map(({ label }) => label), !result.total && '0 班次'].filter(Boolean).join('・'),
+      scrollY: Math.round(window.scrollY),
       anchor: opened && courses.some((course) => course.id === opened) ? opened : readingAnchor()
     });
   });
@@ -212,9 +215,10 @@
 
 <svelte:window onscroll={updateJump} onresize={updateJump} />
 
-<header class="search-header" id="search-top" tabindex="-1">
+<header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
   <h1 title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
     : filters.query ? `搜尋「${filters.query}」` : '搜尋課程'}</h1>
+  {#if result?.total}<a class="jump-results" href="#search-results">看結果 ↓</a>{/if}
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
   <p class="dek">
@@ -269,8 +273,16 @@
 
 {#snippet sortLink(sort: 'title' | 'enrolled', label: string)}
   {@const active = filters.sort === sort}
-  <a class="sort-link" class:active href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus
-    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數由多到少排序')}`}>{label} <span aria-hidden="true">{sort === 'title' ? '↑' : '↓'}</span></a>
+  <a class="sort-link" onclick={(event) => {
+    const form = document.getElementById('course-search');
+    if (form?.hasAttribute('data-pending-filters') && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      event.preventDefault();
+      const menu = document.querySelector<HTMLSelectElement>('select[form="course-search"][name="sort"]');
+      if (menu) menu.value = sort;
+      form.querySelector<HTMLButtonElement>('.submit')?.focus();
+    }
+  }} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus
+    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數由多到少排序')}`}>{label} <span aria-hidden="true">{active ? sort === 'title' ? '↑' : '↓' : '↕'}</span></a>
 {/snippet}
 
 {#snippet meterKey()}
@@ -428,7 +440,7 @@
     {/if}
     <!-- One result component on every viewport (SectionSummary): wide lists lay each section out in one row
          under a sticky column header; narrow ones stack the same facts as label/value pairs. -->
-    <div class="results-list" aria-busy={pending} {@attach trackOperated}>
+    <div class="results-list" id="search-results" tabindex="-1" aria-busy={pending} {@attach trackOperated}>
       <!-- Outside the keyed rows, so a sort link keeps the focus after it re-sorts them. -->
       <div class="list-head">
         <span class="head-course">{@render sortLink('title', '課程')}</span>
@@ -484,12 +496,17 @@
 
 <style>
   .search-header { overflow-wrap: anywhere; }
+  .has-results { display: flex; gap: var(--space-2); justify-content: space-between; align-items: center; }
+  .jump-results { display: inline-flex; flex: none; align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
+  @media (max-width: 56rem) {
+    .results-list { scroll-margin-block-start: calc(var(--target-min) + var(--space-2)); }
+  }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); overflow-wrap: anywhere; text-wrap: balance; }
   /* A very long query must not push the results (or an error about it) below the fold. */
   .key-item { white-space: nowrap; }
   .search-header h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .head-scale { display: block; color: var(--muted); font-weight: 500; font-size: var(--t-xs); }
+  .head-scale { display: block; margin-block: -.35rem .3rem; color: var(--muted); font-weight: 500; font-size: var(--t-xs); }
   .toolbar { container-type: inline-size; }
   /* While new results load, the old ones stay readable but clearly stale. */
   /* Stale results lose their colour, not their contrast: text stays readable while the new page loads. */
@@ -518,6 +535,11 @@
   .result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-inline-end: auto; }
   .result-summary :global(nav) { font-size: var(--t-sm); }
   .result-guide { flex: 1 0 100%; }
+  @media (min-width: 70rem) {
+    .result-top:not(:has(.result-summary nav)) .result-guide { order: -1; flex: 0 1 auto; }
+    .result-top:not(:has(.result-summary nav)) .result-summary { order: -2; margin-inline-end: 0; }
+    .result-top:not(:has(.result-summary nav)) .result-guide { margin-inline-end: auto; }
+  }
   .meter-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .meter-key > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
   .meter-key .scale-full { white-space: normal; }
@@ -593,7 +615,7 @@
   .group-count { color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
   .sort-link { display: inline-flex; align-items: center; gap: 2px; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 650; text-decoration: none; }
   .sort-link:hover { text-decoration: underline; }
-  .sort-link.active { color: var(--ink); }
+  .sort-link.active { font-weight: 750; text-decoration: underline; text-underline-offset: .25em; }
   /* Wide: each section on one row — course | the four facts | 候選 — under a sticky header with the same tracks. */
   @container results (min-width: 60rem) {
     .list-head {
@@ -607,7 +629,7 @@
     .result { padding-block: var(--space-2); }
     .result :global(.section-summary) { grid-template-columns: var(--search-grid); align-items: start; }
     .result :global(.section-summary .head) { grid-area: 1 / 1; }
-    .result :global(.section-summary .facts) { grid-area: 1 / 2; font-size: var(--t-sm); }
+    .result :global(.section-summary .facts) { grid-area: 1 / 2; font-size: var(--t-base); }
     .result :global(.section-summary .actions) { grid-area: 1 / 3; }
     .result :global(.section-summary .title) { font-size: var(--t-base); }
     /* The header names each column, so the per-row labels are spoken but not shown. */

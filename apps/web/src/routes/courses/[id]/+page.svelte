@@ -330,11 +330,13 @@
 
   <!-- Jump chips in page order. Phones keep them in one sticky, horizontally scrolling row under the site
        header, with the section in view highlighted (the same row on every long page). -->
+  <div class="section-rail">
   <nav class="section-links" aria-label="本頁段落" bind:this={chipRow} class:fade-end={chipsCut.end} class:fade-start={chipsCut.start} onscroll={readChips}>
     {#each sections as section (section.id)}
       <a href={`#${section.id}`} data-section={section.id} class:here={inView === section.id} aria-current={inView === section.id ? 'location' : undefined} ><span class="long">{section.label}</span>{#if section.count != null} <span class="num">{displayValue(section.count)}</span>{/if}</a>
     {/each}
   </nav>
+  </div>
 
   <section class="history" aria-labelledby="history">
     <div class="section-head">
@@ -449,10 +451,17 @@
   /* Padding with an equal negative margin: a 44 px wide target for short crumbs (「查課」) without moving the text. */
   .crumbs a { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); color: var(--ink-2); }
 
-  /* Actions sit under the facts they act on, left-aligned on every screen (a long meta line used to push
-     them onto a centred row of their own on desktop). */
   .head { display: grid; gap: var(--space-3); align-items: start; }
-  .title { flex: 1 1 28rem; display: grid; gap: var(--space-1); min-inline-size: 0; }
+  @container page (min-width: 54rem) {
+    .head { grid-template-columns: minmax(0, 1fr) minmax(22rem, 36%); gap: var(--space-5); }
+    .head .actions { border-inline-start: 1px solid var(--line); padding-inline-start: var(--space-5); }
+    .head .save-group { flex-basis: 100%; }
+    .head .actions-note { font-size: var(--t-sm); }
+    .head .actions .stored { order: 1; }
+    .head .actions .button { order: 2; }
+    .head .actions-note:not(.stored) { order: 3; }
+  }
+  .title { display: grid; gap: var(--space-1); min-inline-size: 0; }
   /* Long titles use the full line: balancing left a third of each line empty on phones. */
   h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; text-wrap: pretty !important; }
   /* The English name is secondary: one smaller line (full text in the tooltip and for screen readers). */
@@ -541,6 +550,7 @@
   /* An explicit size, so the code in the sentence never drops under 13 px. */
   .sub .mono { font-size: max(0.92em, 0.8125rem); }
 
+  .section-rail { display: contents; }
   .section-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; margin-block: calc(-1 * var(--space-3)); font-size: var(--t-base); }
   .section-links a { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
   .section-links .num { color: var(--ink-2); font-weight: 600; }
@@ -590,10 +600,11 @@
     .tile .value { font-size: var(--t-2xl); }
     /* Jump chips: one sticky row under the site header (two rows of 44 px plus its border), scrolling
        sideways; the section in view is filled. Long phone pages share this look. */
-    .section-links { position: sticky; inset-block-start: var(--shell-height); z-index: 5; display: flex; flex-wrap: nowrap; gap: var(--space-2); margin-block: 0 calc(-1 * var(--space-2)); margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); padding: var(--space-1) clamp(1rem, 3vw, 2.5rem); overflow-x: auto; scrollbar-width: none; background: var(--bg); border-block-end: 1px solid var(--line); }
+    .section-rail { display: block; min-width: 0; position: sticky; inset-block-start: var(--shell-height); z-index: 5; margin-block-end: calc(-1 * var(--space-2)); margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); background: var(--bg); }
+    .section-links { position: relative; display: flex; flex-wrap: nowrap; gap: var(--space-2); margin: 0; padding: var(--space-1) clamp(1rem, 3vw, 2.5rem); overflow-x: auto; scrollbar-width: none; background: var(--bg); border-block-end: 1px solid var(--line); }
     .section-links::-webkit-scrollbar { display: none; }
     /* Full labels, as on desktop; a fade marks the side that still scrolls. */
-    :global(html[data-large-text]) .section-links { position: static; }
+    :global(html[data-large-text]) .section-rail { position: static; }
     .section-links.fade-end { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
     .section-links.fade-start { mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
     .section-links.fade-start.fade-end { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }

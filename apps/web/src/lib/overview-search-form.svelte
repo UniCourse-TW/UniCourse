@@ -74,7 +74,9 @@
 
   // A half-edited advanced filter should never silently narrow a school or term change.
   let pendingFilters = $state(false);
-  afterNavigate(() => { pendingFilters = false; });
+  afterNavigate(({ from, to, type }) => {
+    if (type === 'form' || from?.url.search !== to?.url.search) pendingFilters = false;
+  });
   let keyword = $state<HTMLInputElement>();
   let ready = $state(false);
   $effect(() => { ready = true; });
@@ -82,6 +84,7 @@
   function clearKeyword() {
     if (!keyword) return;
     keyword.value = '';
+    pendingFilters = true;
     keyword.focus();
   }
 
@@ -100,7 +103,7 @@
     <label>
       <span>開課單位</span>
       {#key `${selectedSchool}|${value}`}
-        <input name="department" list={departments?.length ? departmentOptions : undefined} defaultValue={value}
+        <input name="department" oninput={() => pendingFilters = true} list={departments?.length ? departmentOptions : undefined} defaultValue={value}
           placeholder={departments?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" aria-describedby={applyNote ? applyNoteId : undefined} />
       {/key}
     </label>
@@ -126,7 +129,7 @@
         <div class="search-input">
           <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75" /><path d="m15 15 4 4" /></svg>
           {#key filters?.query ?? ''}
-            <input id="course-keyword" name="q" type="search" bind:this={keyword} defaultValue={filters?.query ?? ''} maxlength="100" placeholder="課名、教師或課號" aria-describedby={[keywordHint ? hintId : '', invalidId ?? ''].filter(Boolean).join(' ') || undefined}
+            <input id="course-keyword" oninput={() => pendingFilters = Boolean(filters)} name="q" type="search" bind:this={keyword} defaultValue={filters?.query ?? ''} maxlength="100" placeholder="課名、教師或課號" aria-describedby={[keywordHint ? hintId : '', invalidId ?? ''].filter(Boolean).join(' ') || undefined}
               aria-invalid={invalidId ? 'true' : undefined} />
           {/key}
         </div>
@@ -138,13 +141,13 @@
     {@render searchButton()}
     {#if keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId)} id={hintId}>{keywordHint}{#if empty && ready && filters?.query}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">{pendingFilters ? '條件尚未套用' : '選學校、學期會更新結果，改關鍵字後按「搜尋」'}</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
+    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">選學校、學期會更新結果，編輯中請按「搜尋」</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
       <div class="form-foot">
         <details class="advanced" oninput={() => pendingFilters = true}>
-          <summary>更多篩選{#if pendingFilters} <span>（尚未套用）</span>{:else if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
+          <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
             {#if empty || !selectedSchool}{@render departmentField(filters.department)}{/if}
             {#key [filters.day, filters.period, filters.credits, filters.openSeats].join('|')}
@@ -175,7 +178,7 @@
           </div>
         </details>
         {#if pendingFilters}
-          <p class="draft-note" role="status">結果尚未更新。按「搜尋」或「套用進階條件」一次套用所有修改。</p>
+          <p class="draft-note" role="status">結果尚未更新。按「搜尋」套用所有修改。</p>
         {:else}
           {@render applied?.()}
         {/if}
@@ -201,8 +204,18 @@
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
   button:hover { text-decoration: underline; }
   .submit { white-space: nowrap; }
-  /* 開課單位 and 更多篩選 each take a full row, left-aligned, in every state. */
+  /* Keep the department beside the other controls when there is room. */
   .form-foot, .department-field, .form-note { grid-column: 1 / -1; min-width: 0; }
+  @container (min-width: 55rem) {
+    .result-filters .keyword-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    .result-filters.has-department { grid-template-columns: minmax(10rem, 1fr) 12rem 8rem minmax(10rem, .6fr) auto; }
+    .result-filters.has-department > .department-field { grid-area: 1 / 4; }
+    .result-filters.has-department .department-field label { display: flex; align-items: center; white-space: nowrap; }
+    .result-filters.has-department .department-field input { min-width: 0; }
+    .result-filters.has-department > .submit { grid-column: 5; }
+    .result-filters .form-note { grid-column: 1 / -1; }
+    .result-filters .apply-note { margin-block: 0; }
+  }
   .form-foot { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-1) var(--space-3); }
   .advanced[open] { flex: 1 0 100%; min-width: 0; }
   .department-field { display: grid; gap: 2px; }

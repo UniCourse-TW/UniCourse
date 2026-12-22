@@ -9,6 +9,7 @@ export interface LastSearch {
   /** The keyword, or '' for a filter-only search. */
   query: string;
   page: number;
+  scope?: string;
   scrollY: number;
   /** Offering ID of the result that was opened, if any. */
   anchor?: string;
@@ -67,7 +68,8 @@ export function takeRestore(href: string): LastSearch | null {
 }
 
 /** 「線性代數」第 2 頁 */
-export function searchLabel(last: Pick<LastSearch, 'query' | 'page'>) {
+export function searchLabel(last: Pick<LastSearch, 'query' | 'page' | 'scope'>) {
   const what = last.query ? `「${last.query}」` : '篩選結果';
-  return last.page > 1 ? `${what}第 ${last.page} 頁` : what;
+  const label = last.page > 1 ? `${what}第 ${last.page} 頁` : what;
+  return last.scope ? `${label}・${last.scope}` : label;
 }
