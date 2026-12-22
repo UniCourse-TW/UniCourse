@@ -41,6 +41,23 @@ fn request(classes: &[Candidate], min: f64, max: f64) -> PlanRequest {
 }
 
 #[test]
+fn next_hundredth_finds_a_half_credit_plan_beyond_the_first_five() {
+    // Five one-day sections outrank the two-day alternative. All overlap on Monday.
+    let mut classes: Vec<_> = (1..=6).map(|id| class(id, "nthu", 1, 610)).collect();
+    classes[5].slots.push(slot(2, 610));
+    classes[5].credits = Some(3.5);
+    let mut query = request(&classes, 0.0, 4.0);
+    let first = solve(&query, classes.clone());
+    assert_eq!(first.plans.len(), 5);
+    assert!(first.plans.iter().all(|plan| plan.credits == 3.0));
+
+    query.min_credits = 3.01;
+    let higher = solve(&query, classes);
+    assert_eq!(higher.plans.len(), 1);
+    assert_eq!(higher.plans[0].credits, 3.5);
+}
+
+#[test]
 fn dual_school_week() {
     let mut classes = vec![
         class(1, "nthu", 1, 550),
