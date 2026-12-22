@@ -1,5 +1,6 @@
 import { deserialize } from '$app/forms';
 import { invalidate } from '$app/navigation';
+import { navigating } from '$app/state';
 
 /** One message at a time, read out by the layout's live region (and shown as a toast). */
 export interface ShortlistNotice {
@@ -75,6 +76,14 @@ async function send(action: 'add' | 'remove', id: string): Promise<ShortlistResu
     });
     const result = deserialize(await response.text());
     if (result.type === 'success' || result.type === 'redirect') {
+      // Invalidating the old route cancels a pending navigation in SvelteKit.
+      // Refresh the destination instead, including when another link supersedes it.
+      let navigation = navigating.complete;
+      while (navigation) {
+        await navigation.catch(() => undefined);
+        if (navigating.complete === navigation) break;
+        navigation = navigating.complete;
+      }
       await invalidate('app:shortlist');
       const count = result.type === 'success' && typeof result.data?.count === 'number' ? result.data.count : -1;
       return { ok: true, count };

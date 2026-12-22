@@ -584,3 +584,37 @@ test.describe('without JavaScript', () => {
     await expect(page.getByText('一次最多比較 4 班，只顯示前 4 班。')).toBeVisible();
   });
 });
+
+test('saving while a course opens refreshes the destination without cancelling navigation', async ({ page }) => {
+  await page.goto(SEARCH, { waitUntil: 'networkidle' });
+  await page.evaluate(() => document.body.setAttribute('data-sveltekit-preload-data', 'off'));
+  const card = page.getByRole('article').first();
+  const link = card.locator('[data-offering]');
+  const path = await link.getAttribute('href');
+  // Hold the save until the detail request starts. Then deliver the save
+  // while the old list is still visible and the course data is in flight.
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route((url) => url.search === '?/add', async (route) => {
+    await started.promise;
+    await route.continue();
+  });
+  await page.route('**/courses/*/__data.json*', async (route) => {
+    started.resolve();
+    await release.promise;
+    await route.continue();
+  });
+  const posted = page.waitForResponse((response) => response.request().method() === 'POST');
+  await card.getByRole('button', { name: /^加入候選/ }).click();
+  await expect(card.getByRole('button', { name: /^加入中/ })).toHaveAttribute('aria-busy', 'true');
+  try {
+    await link.click();
+    await (await posted).finished();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  } finally {
+    started.resolve();
+    release.resolve();
+  }
+  await expect(page).toHaveURL(path!);
+  await expect(page.getByRole('button', { name: /^移出候選/ }).first()).toBeVisible();
+});
