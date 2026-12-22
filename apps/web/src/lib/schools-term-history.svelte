@@ -20,7 +20,6 @@
   const enrolled = { key: 'enrolled', label: '已公布修課人次', unit: '人次' } as const;
   let measures = $derived(schoolLabel ? [offerings] : [offerings, enrolled]);
   let partial = $derived(partialTerms(rows.flatMap(({ term, offerings }) => offerings === null ? [] : [[term, offerings] as const])));
-  let missing = $derived(rows.some((row) => (schoolLabel ? row.offerings : row.enrolled) === null));
   let selected = $derived(rows.find((row) => row.term === term));
   let yearGroups = $derived.by(() => {
     const groups = new Map<string, Map<string, Row>>();
@@ -55,9 +54,11 @@
     return { ...measure, scale: zeroBasedScale(values), plot: values.length >= 6 };
   }));
   let showCharts = $derived(charts.some(({ plot }) => plot));
+  // Include the empty semester slots used to align years, without adding them to the data or scale.
+  let gaps = $derived(slots.filter(({ row }) => charts.some(({ key, plot }) => plot && row?.[key] == null)));
   let columns = $derived<TableColumn<Row>[]>([
     { id: 'term', label: '學期', value: (row) => row.term },
-    ...measures.map(({ key, label }) => ({ id: key, label, value: (row: Row) => row[key], numeric: true })),
+    ...measures.map(({ key, label }) => ({ id: key, label, value: (row: Row) => row[key] ?? (row.offerings === null ? '— 無資料' : '— 未公布'), numeric: true })),
     ...(partial.size ? [{ id: 'coverage', label: '收錄備註', value: (row: Row) => partial.has(row.term) ? partialTermLabel : null }] : [])
   ]);
 </script>
@@ -66,7 +67,7 @@
   <p class="browse-note">尚無歷年開課紀錄。</p>
 {:else}
   {@render header?.()}
-  {#if showCharts || partial.size || missing}
+  {#if showCharts || partial.size}
     <ul class="legend" aria-label="歷年開課圖例" role="list">
       {#if showCharts}
         <li><i class="semester-key" aria-hidden="true"></i>上學期（左）</li>
@@ -74,7 +75,9 @@
         {#if semesters.includes('3')}<li><i class="semester-key summer-semester" aria-hidden="true"></i>暑期（右）</li>{/if}
       {/if}
       {#if partial.size}<li><i aria-hidden="true"></i>{partialTermLabel}（推估）</li>{/if}
-      {#if missing}<li>{schoolLabel ? '空白表示沒有資料' : '修課人次空白：校方未公布'}</li>{/if}
+      {#if gaps.length}
+        <li><b class="gap" aria-hidden="true">—</b>{gaps.length === 1 && gaps[0].row?.offerings == null ? `${gaps[0].term} 無資料` : '無資料'}</li>
+      {/if}
     </ul>
   {/if}
   <div class="charts" class:school={schoolLabel}>
@@ -106,9 +109,15 @@
                     {#each semesters as semester (semester)}
                       {@const row = group.get(semester)}
                       {@const value = row?.[key]}
-                      <div class="column" class:second-semester={semester === '2'} class:summer-semester={semester === '3'} class:selected={schoolLabel ? active.term === `${year}-${semester}` : row?.term === term} title={row && `${row.term} 學期 · ${value === null ? '未公布' : `${displayValue(value)} ${unit}`}${partial.has(row.term) ? ` · ${partialTermLabel}` : ''}`}>
-                        {#if row && value != null}
-                          <i class:partial={partial.has(row.term)} class:zero={value === 0} style:block-size={`${value / scale.max * 100}%`}></i>
+                      {@const period = `${year}-${semester}`}
+                      {@const description = value == null ? (row?.offerings == null ? '無資料' : '未公布') : `${displayValue(value)} ${unit}`}
+                      <div class="column" class:second-semester={semester === '2'} class:summer-semester={semester === '3'} class:selected={schoolLabel ? active.term === period : row?.term === term} title={`${period} 學期 · ${description}${partial.has(period) ? ` · ${partialTermLabel}` : ''}`}>
+                        {#if value == null}
+                          <b class="gap">—</b>
+                        {:else if value === 0}
+                          <b class="zero">0</b>
+                        {:else}
+                          <i class:partial={partial.has(period)} style:block-size={`${value / scale.max * 100}%`}></i>
                         {/if}
                       </div>
                     {/each}
@@ -187,13 +196,19 @@
   .groups { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .year { display: flex; gap: 1px; border-inline-end: 1px solid var(--line); }
   .year:first-child { border-inline-start: 1px solid var(--line); }
-  .column { display: flex; flex: 1 1 0; flex-direction: column; justify-content: end; align-items: center; min-inline-size: 0; }
+  .column { container-type: inline-size; display: flex; flex: 1 1 0; flex-direction: column; justify-content: end; align-items: center; min-inline-size: 0; }
   .column.selected { background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--line); }
-  .column i { inline-size: 82%; min-block-size: 3px; border-radius: 2px 2px 0 0; background: var(--semester-color); }
+  .column i { inline-size: 82%; border-radius: 2px 2px 0 0; background: var(--semester-color); }
   .column i.partial { background: var(--partial-hatch), color-mix(in srgb, var(--semester-color) 50%, var(--panel-raised)); }
-  .column i.zero { min-block-size: 1px; }
+  .gap {
+    display: grid; place-items: center; inline-size: 1.5em; max-inline-size: 100%; block-size: 1.5em;
+    border: 1px dashed var(--muted); border-radius: var(--radius-control);
+    color: var(--ink); background: var(--panel-raised); line-height: 1;
+  }
+  .column .gap { margin-block: auto; font-size: min(1em, 80cqi); }
+  .column .zero { color: var(--ink); }
   .year-ticks { grid-column: 2; margin-block-start: var(--space-1); color: var(--ink-2); text-align: center; font-size: max(12px, .75rem); }
-  .year-ticks > span { container-type: inline-size; display: grid; justify-content: center; }
+  .year-ticks > span { container-type: inline-size; display: grid; justify-content: center; white-space: nowrap; }
   @container (width < 4ch) {
     .year-ticks > span:nth-child(even) span { visibility: hidden; }
   }

@@ -2,7 +2,7 @@
   import type { Offering, RatingStats } from '@unicourse/api-client';
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref } from '$lib/overview-paths';
-  import { scheduleLines } from '$lib/schedule';
+  import { scheduleSlots } from '$lib/schedule';
   import { nearlyFull } from '$lib/course-history';
   import SeatFigure from '$lib/seat-figure.svelte';
   import { reportedCapacity } from '$lib/schools-offerings';
@@ -71,7 +71,6 @@
       return row.sourceUrl;
     }
   }
-  let hasOfficialSources = $derived(mode === 'department' && offerings.some(officialSourceHref));
   /** Department table columns; the instructor list uses SectionSummary rows instead. */
   let columns = $derived<TableColumn<Offering>[]>([
     { id: 'course', label: '課程', width: 'min(30%, 18rem)', value: (row) => row.title, sortable: true },
@@ -79,7 +78,7 @@
     { id: 'teachers', label: '授課教師', width: saveable ? '9rem' : '12rem' },
     ...(offerings.some(({ grade }) => grade) ? [gradeColumn] : []),
     { id: 'category', label: '學分／類別', width: '8.75rem' },
-    { id: 'enrollment', label: '匯入時人數／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '11rem' },
+    { id: 'enrollment', label: '修課／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '11rem' },
     { id: 'schedule', label: '時間地點' },
     ...(saveable ? [{ id: 'save', label: '候選', align: 'end' as const, width: '6rem' }] : [])
   ]);
@@ -137,7 +136,7 @@
 {#snippet officialSource(row: Offering)}
   {@const url = officialSourceHref(row)}
   {#if url}
-    <a class="official-source" href={url} rel="external" aria-label={`查校方名額：${row.title} ${row.classCode ?? row.courseCode}（外部網站）`} title="查校方名額"><span aria-hidden="true">↗</span></a>
+    <a class="official-source" href={url} rel="external" aria-label={`查校方名額：${row.title} ${row.classCode ?? row.courseCode}（外部網站）`}>查校方名額<span aria-hidden="true">↗</span></a>
   {/if}
 {/snippet}
 
@@ -149,14 +148,25 @@
   {/if}
 {/snippet}
 
-{#snippet schedule(row: Offering)}
-  {#each scheduleLines(row) as line, index (index)}<span class="slot">{line}</span>{:else}<span class="publication-note">時地未公布</span>{/each}
+{#snippet schedule(row: Offering, compact = false)}
+  {@const slots = scheduleSlots(row)}
+  {@const room = compact && slots.length > 1 && slots.every(({ location }) => location === slots[0].location) ? slots[0].location : null}
+  {#if room}
+    <div class="same-room">
+      <div>{#each slots as { time }, index (index)}<span class="slot">{time}</span>{/each}</div>
+      <span>{room}</span>
+    </div>
+  {:else}
+    {#each slots as { time, location }, index (index)}
+      <span class="slot">{time}{#if location} · {location}{/if}</span>
+    {:else}<span class="publication-note">時地未公布</span>{/each}
+  {/if}
 {/snippet}
 
 {#if mostlyUnpublishedCapacity}<p class="browse-note">本頁多數班次的名額未公布。</p>{/if}
 {#if mode === 'department'}
   <p class="browse-note seat-key">
-    <span>匯入時人數／校方名額</span>
+    <span>修課／名額（匯入時）</span>
     {#if hasMeter}<span>本頁滿格 {displayValue(scaleMax)} 人</span>{/if}
     {#if hasCapacity}<span>刻線＝名額</span>{/if}
     {#if hasExcess}<span>橘色段＝超額</span>{/if}
@@ -226,7 +236,7 @@
 
 {#snippet cellContent(row: Offering, column: TableColumn<Offering>)}
   {#if column.id === 'course'}
-    <div class="course-entry" class:with-source={hasOfficialSources}>
+    <div class="course-entry">
       <span class="browse-course-cell">
         <a class="course-link" href={courseHref(row)}><strong>{row.title}</strong></a>
         <span class="offering-ids">
@@ -234,7 +244,7 @@
           {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
         </span>
       </span>
-      {#if hasOfficialSources}{@render officialSource(row)}{/if}
+      {@render officialSource(row)}
     </div>
   {:else if column.id === 'teachers'}{@render teachers(row)}
   {:else if column.id === 'enrollment'}{@render enrollment(row)}
@@ -257,25 +267,29 @@
 {#snippet card(row: Offering)}
   <div class="card-body">
     <div class="card-title">
-      <a class="card-course" href={courseHref(row)}>{row.title}</a>
+      <a class="card-course" href={courseHref(row)} aria-label={row.title} aria-describedby={`${listId}-ids-${row.id}`}>
+        <span>{row.title}</span>
+        <span class="card-ids" id={`${listId}-ids-${row.id}`}>
+          {#if showTerm}<span class="card-semester offer-code">{row.term}</span>{/if}
+          <span class="offer-code">{row.courseCode}</span>{@render classIds(row, true, false)}
+        </span>
+      </a>
       {@render enrollment(row)}
-    </div>
-    <div class="card-meta">
-      {#if showTerm}<span class="card-semester offer-code">{row.term}</span>{/if}
-      <span class="card-ids"><span class="offer-code">{row.courseCode}</span>{@render classIds(row, true, false)}</span>
-      {#if credits(row)}<span title={row.credits === 0 ? '校方列為 0 學分' : undefined}>{credits(row)}</span>{/if}
-      {#if category(row)}<span>{category(row)}</span>{/if}
-      {#if row.grade}<span>{row.grade} 年級</span>{/if}
-      {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
-      {#if sourceCode(row)}
-        <span class="source-code">選課代碼 <span class="ui-tabular">{sourceCode(row)}</span></span>
-      {/if}
     </div>
     <div class="people">
       {@render teachers(row)}
-      {#if hasOfficialSources}{@render officialSource(row)}{/if}
+      <div class="card-meta">
+        {#if credits(row)}<span title={row.credits === 0 ? '校方列為 0 學分' : undefined}>{credits(row)}</span>{/if}
+        {#if category(row)}<span>{category(row)}</span>{/if}
+        {#if row.grade}<span>{row.grade} 年級</span>{/if}
+        {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
+      </div>
+      {@render officialSource(row)}
     </div>
-    <div class="meeting">{@render schedule(row)}</div>
+    {#if sourceCode(row)}
+      <span class="source-code">選課代碼 <span class="ui-tabular">{sourceCode(row)}</span></span>
+    {/if}
+    <div class="meeting">{@render schedule(row, true)}</div>
     <div class="card-actions">
       {#if saveable}<div class="card-save"><ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" /></div>{/if}
     </div>
@@ -291,7 +305,7 @@
   .offer-code { font: 600 var(--t-sm) / var(--leading-table) var(--font-mono); overflow-wrap: anywhere; }
   .offering-ids { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
   .department-table .browse-course-cell { max-inline-size: 18em; }
-  .course-entry.with-source { display: grid; grid-template-columns: minmax(0, 1fr) var(--target-min); align-items: center; gap: var(--space-1); }
+  .course-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); }
   .teacher-list { display: flex; flex-wrap: wrap; align-items: center; }
   .teacher-link { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
   .teacher-link > span:first-child { overflow-wrap: anywhere; white-space: normal; text-decoration: underline; text-underline-offset: .2em; }
@@ -310,15 +324,14 @@
   .enrollment :global(.text) { justify-content: end; gap: 0 var(--space-1); }
   .enrollment :global(.meter) { justify-self: end; max-inline-size: none; }
   .official-source {
-    display: inline-grid;
-    place-items: center;
-    justify-self: end;
-    inline-size: var(--target-min);
-    block-size: var(--target-min);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: var(--target-min);
+    padding-inline: var(--space-1);
     border-radius: var(--radius-control);
-    background: var(--chip);
-    font-size: var(--t-base);
-    text-decoration: none;
+    font-size: var(--t-sm);
+    white-space: nowrap;
   }
   .official-source:hover { background: var(--brand-wash); }
   .publication-note { color: var(--ink-2); font-size: var(--t-sm); }
@@ -352,23 +365,26 @@
     .card-view li + li { border-block-start: 1px solid var(--line); }
     .card-body { position: relative; font-size: var(--t-base); color: var(--ink-2); line-height: var(--leading-table); }
     .card-title { display: grid; grid-template-columns: minmax(0, 1fr) min(10.5rem, 50%); align-items: center; gap: var(--space-2); }
-    .card-course { display: flex; align-items: center; min-block-size: var(--target-min); font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); }
+    .card-course { display: grid; align-content: center; justify-items: start; gap: var(--space-1); min-block-size: var(--target-min); text-decoration: none; }
+    .card-course > span:first-child { font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); text-decoration: underline; }
     .card-course::after { content: ''; position: absolute; inset: 0; }
     .card-body:has(.card-course:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); z-index: 1; }
     .card-view li:has(.card-course:hover) { background: var(--hover-row); }
     .card-semester { padding: .15rem .3rem; border-radius: var(--radius-control); background: var(--chip); }
     .card-meta, .card-ids, .people, .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
     .card-meta { font-size: var(--t-sm); row-gap: var(--space-1); }
-    .card-ids { gap: 0 var(--space-1); font-variant-numeric: tabular-nums; }
-    .card-meta .offer-code { color: var(--ink); }
+    .card-ids { gap: 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+    .card-ids .offer-code { color: var(--ink); }
     .enrollment { text-align: end; font-size: var(--t-sm); line-height: 1.3; }
     .seat-key { flex: 1 1 11rem; }
     .source-codes { font-size: var(--t-base); }
     .people { min-block-size: var(--target-min); }
+    .same-room { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
+    .same-room > span { border-inline-start: 1px solid var(--line); padding-inline-start: var(--space-2); }
     .card-actions { margin-block-start: var(--space-1); }
     @container page (min-width: 21rem) {
       .card-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-2); }
-      .card-title, .card-meta, .people { grid-column: 1 / -1; }
+      .card-title, .source-code, .people { grid-column: 1 / -1; }
       .card-actions { margin-block-start: 0; }
     }
     @container page (max-width: 17rem) {
@@ -377,9 +393,7 @@
     }
     .card-save { position: relative; margin-inline-start: auto; }
     .card-view :is(.people a, .people summary, .official-source) { position: relative; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
-    .official-source { margin-inline-start: auto; background: transparent; font-size: var(--t-lg); }
-    .official-source span { display: grid; place-items: center; inline-size: min(1.75rem, 100%); block-size: min(1.75rem, 100%); border-radius: var(--radius-control); background: var(--chip); }
-    .official-source:hover span { background: var(--brand-wash); }
+    .official-source { margin-inline-start: auto; }
     .source-code { display: none; }
     .source-codes[open] ~ .card-view .source-code { display: inline; }
   }

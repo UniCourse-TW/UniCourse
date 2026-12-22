@@ -391,7 +391,7 @@
             <div class="status" class:cm-alert={uncertain}>
               {#if form?.action === 'reply' && 'message' in form}<p role="alert">{form.message}</p>{/if}
               <p id="reply-status" role="status">
-                {#if announcement && announcement !== '已送出回覆。'}<span class="retry">{announcement}</span>
+                {#if announcement && announcement !== '已送出回覆。'}{announcement}
                 {:else if announcement}<span class="ok"><span aria-hidden="true">✓</span> {announcement}</span>
                 {:else if replying}<span class="hint">送出中，請稍候…</span>
                 {:else if !uncertain}<span class="hint">{hydrated && replyEmpty ? '輸入內容後才能送出' : '純文字，保留換行'}</span>{/if}
@@ -415,8 +415,7 @@
   .meta:has(.more[open] .editing[open]) + .content { display: none; }
   .submit-row .status p { margin: 0; }
   .submit-row .status.cm-alert { flex-basis: 100%; }
-  .submit-row .status .action { color: var(--brand-ink); }
-  .retry { color: var(--down); }
+  .submit-row .status .action { color: var(--brand-ink) !important; text-decoration: underline; text-underline-offset: .2em; }
   li:focus { background: var(--brand-wash); border-radius: var(--radius-control); }
   .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-end: var(--space-3); color: var(--muted); font-size: var(--t-base); }
   .crumbs a { display: inline-flex; align-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-ink) 45%, transparent); }

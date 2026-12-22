@@ -908,7 +908,6 @@
     min-block-size: var(--target-min);
     align-content: center;
   }
-  .s-name :global(.pill), .s-name :global(span) { vertical-align: 1px; }
   .school-cols .n, .s-n { text-align: end; }
   .school { border-block-start: 1px solid var(--line); }
   .school-cols + .school { border-block-start: 0; }
@@ -917,7 +916,7 @@
   .school > summary:hover { background: var(--hover-row); }
   .school > summary:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-offset)); }
   .school[open] > summary { background: var(--brand-wash); }
-  .s-name { margin: 0; color: var(--ink); font-size: var(--t-base); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+  .s-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; color: var(--ink); font-size: var(--t-base); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
   .code { color: var(--muted); font: 400 var(--t-xs) var(--font-mono); }
   .s-where { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
   .s-n { color: var(--ink); font-size: var(--t-base); font-weight: 600; }
