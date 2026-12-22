@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { UNAVAILABLE, apiMessage } from '$lib/community-messages';
+import { compareReturnHref, readCompareOrigin } from '$lib/compare-return';
 import { historyRows } from '$lib/course-history';
 import { catalog } from '$lib/server/catalog';
 import { loadCourseExternalReviews } from '$lib/server/course-external-reviews';
@@ -57,7 +58,7 @@ async function loadPosts(fetch: typeof globalThis.fetch, school: string, courseC
   }
 }
 
-export const load: PageServerLoad = async ({ fetch, params, locals }) => {
+export const load: PageServerLoad = async ({ fetch, params, locals, url }) => {
   const course = await loadCourse(fetch, params.id);
   const [ratings, history, posts, externalReviews] = await Promise.all([
     loadRatings(fetch, course.school, course.courseCode, locals.user != null),
@@ -65,7 +66,12 @@ export const load: PageServerLoad = async ({ fetch, params, locals }) => {
     loadPosts(fetch, course.school, course.courseCode),
     loadCourseExternalReviews(fetch, course.school, course.courseCode)
   ]);
+  const origin = readCompareOrigin(url.searchParams);
   return {
+    compare: origin?.at === course.id ? {
+      href: compareReturnHref(origin, 'course'),
+      label: `${origin.ids.length} 班${origin.differences ? '・只看差異' : ''}`
+    } : null,
     course,
     ratings,
     externalReviews,

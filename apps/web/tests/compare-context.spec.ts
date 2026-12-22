@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { compareFields, compareReturnHref, readCompareOrigin } from '../src/lib/compare-return';
+import { legendNames } from '../src/lib/shortlist-format';
 import { API } from './servers';
 
 /** Four 清大 sections: 線性代數 in two terms (one teacher), and two other courses. */
@@ -31,6 +32,58 @@ test('return fields rebuild a comparison address only from offering IDs', () => 
     '', 'compare=11&at=11', 'compare=11.22', 'compare=11.22&at=33', 'compare=11.11&at=11', 'compare=1.2.3.4.5&at=1',
     'compare=https://example.com&at=11', 'compare=//example.com.22&at=22', 'compare=11.22%23x&at=11', 'compare=11.-2&at=11'
   ]) expect(read(query), query).toBeNull();
+});
+
+test('the phone names the shared course and school once above the short section labels', async ({ page }) => {
+  const calculus = { title: '微積分', schoolName: '國立清華大學', courseCode: 'MATH', term: '115-1' };
+  expect(legendNames(['05', '02'].map((classCode) => ({ ...calculus, classCode })))).toEqual(['05', '02']);
+
+  const [current, , , older] = await fourIds(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(compareUrl([current, older], true), { waitUntil: 'networkidle' });
+  const title = page.locator('.shared-title');
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(title).toContainText('線性代數');
+  await expect(title).toContainText('國立清華大學');
+  await expect(page.locator('.legend-name')).toHaveText(['115-1 01', '114-2 01']);
+  await expect(page.locator('#compare-candidates')).toBeHidden();
+});
+
+function lineCount(locator: Locator, text: string) {
+  return locator.evaluate((node, text) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let part = walker.nextNode(); part; part = walker.nextNode()) {
+      const start = part.textContent!.indexOf(text);
+      if (start < 0) continue;
+      const range = document.createRange();
+      range.setStart(part, start);
+      range.setEnd(part, start + text.length);
+      return range.getClientRects().length;
+    }
+    return 0;
+  }, text);
+}
+
+test('four phone labels keep the school together and rooms apart from the clock times', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search?term=115-1&limit=50`);
+  const { courses } = await response.json() as { courses: { id: string; school: string; courseCode: string }[] };
+  const [first, second, , older] = await fourIds(page);
+  const nycu = courses.find((course) => course.school === 'nycu' && course.courseCode === 'DEMO101')!;
+  await page.goto(compareUrl([first, second, nycu.id, older]), { waitUntil: 'networkidle' });
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const school = page.locator('.legend-name').filter({ hasText: '陽明交通' });
+    await expect(school).toBeInViewport({ ratio: 1 });
+    expect(await lineCount(school, '陽明交通')).toBe(1);
+    const time = page.locator('#p-schedule .lines li').first();
+    await expect(time).toContainText('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
+    for (const clock of ['10:10–11:00', '11:10–12:00']) expect(await lineCount(time, clock), `${width} ${clock}`).toBe(1);
+    await expect(time).not.toContainText('·');
+    await expect(time.locator('.room')).toContainText('示範館 101');
+    await expect(time.locator('.room')).toHaveCSS('display', 'block');
+    await expect(page.locator('#p-schedule')).toContainText('起訖時間未確認');
+    expect(await noSideScroll(page)).toBe(true);
+  }
 });
 
 test('every jump on a phone keeps the four letters named above the row it opens', async ({ page }) => {
@@ -104,6 +157,28 @@ test('comparison links on a phone are at least 44 px both ways', async ({ page }
 });
 
 for (const [width, height] of [[390, 844], [1280, 700]]) {
+  test(`a course returns to the expanded comparison and source title at ${width}px`, async ({ page }) => {
+    const ids = await requiredIds(page);
+    await page.setViewportSize({ width, height });
+    await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: '只看差異' }).click();
+    if (width === 390) await page.getByRole('button', { name: '查看完整班次與操作' }).click();
+    const title = page.locator(`[data-course="${ids[1]}"]:visible`);
+    await title.evaluate((link) => scrollBy(0, link.getBoundingClientRect().top - 240));
+    const before = (await title.boundingBox())!.y;
+    await title.click();
+    await expect(page.getByRole('heading', { level: 1, name: '微積分' })).toBeVisible();
+    await page.reload({ waitUntil: 'networkidle' });
+    const back = page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' });
+    await expect(back).toHaveCount(2);
+    await back.first().click();
+    await expect(page).toHaveURL(`${compareUrl(ids, true)}#course-${ids[1]}`);
+    await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
+    if (width === 390) await expect(page.getByRole('button', { name: '收合班次資訊' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(title).toBeFocused();
+    expect(Math.abs((await title.boundingBox())!.y - before)).toBeLessThan(3);
+  });
+
   test(`a filtered teacher returns to the same differences, link and position at ${width}px`, async ({ page }) => {
     const ids = await requiredIds(page);
     await page.setViewportSize({ width, height });
@@ -139,6 +214,26 @@ for (const [width, height] of [[390, 844], [1280, 700]]) {
     expect(Math.abs((await teacher.boundingBox())!.y - before)).toBeLessThan(3);
   });
 }
+
+test('retrying a course while back online keeps comparison and search returns separate', async ({ page, context }) => {
+  const ids = await requiredIds(page);
+  await page.goto('/?q=線性&school=nthu&term=all', { waitUntil: 'networkidle' });
+  await page.getByRole('article').first().getByRole('link', { name: '線性代數' }).click();
+  await expect(page).toHaveURL(/\/courses\/\d+$/);
+  await expect(page.getByRole('link', { name: /回到並排比較/ })).toHaveCount(0);
+  await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+  await context.setOffline(true);
+  try {
+    await page.locator(`[data-course="${ids[0]}"]:visible`).click();
+    await expect(page.getByText(/目前離線，已保留這一頁/)).toBeVisible();
+    await expect(page).toHaveURL(compareUrl(ids));
+  } finally {
+    await context.setOffline(false);
+  }
+  await page.getByRole('link', { name: '重試' }).click();
+  await expect(page.getByRole('link', { name: '回到並排比較（3 班）' }).first()).toHaveAttribute('href', `${compareUrl(ids)}#course-${ids[0]}`);
+  await expect(page.getByRole('link', { name: /回到搜尋結果\s*：「線性」/ })).toBeVisible();
+});
 
 test('the browser Back button and undoing a dropped section keep the differences view', async ({ page }) => {
   const ids = await requiredIds(page);
@@ -205,6 +300,20 @@ test('wide teacher lists name their columns once and keep each value under its c
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
+
+  test('a course link returns directly to its section without scripts', async ({ page }) => {
+    const ids = await requiredIds(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(compareUrl(ids, true));
+    const title = page.locator(`#course-${ids[1]}`);
+    await title.click();
+    await page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).last().click();
+    await expect(page).toHaveURL(`${compareUrl(ids, true)}#course-${ids[1]}`);
+    await expect(title).toBeInViewport({ ratio: 1 });
+
+    await page.goto(`/courses/${ids[0]}?compare=${ids.join('.')}&at=${ids[1]}`);
+    await expect(page.getByRole('link', { name: /回到並排比較/ })).toHaveCount(0);
+  });
 
   test('the key stays pinned and a teacher leads back to the same differences', async ({ page }) => {
     const ids = await requiredIds(page);

@@ -92,8 +92,8 @@ export function schoolShort(name: string) {
 }
 
 /**
- * One-line names that tell the compared sections apart: only the parts that differ between them
- * (title, school, term, section), e.g.「線性代數・清華 01」 next to「線性代數・臺灣師範 01」.
+ * Short names that tell the compared sections apart: only the parts that differ between them
+ * (title, school, term, section), with spaces to wrap between names, e.g.「線性代數 清華 01」.
  */
 export function legendNames(offerings: Pick<Offering, 'title' | 'schoolName' | 'term' | 'classCode' | 'courseCode'>[]) {
   const varies = (pick: (offering: (typeof offerings)[number]) => string) => new Set(offerings.map(pick)).size > 1;
@@ -105,7 +105,7 @@ export function legendNames(offerings: Pick<Offering, 'title' | 'schoolName' | '
     const title = chars.length > 6 ? `${chars.slice(0, 5).join('')}…` : offering.title;
     const where = [schools ? schoolShort(offering.schoolName) : '', terms ? offering.term : '', offering.classCode ?? (titles ? '' : offering.courseCode)]
       .filter(Boolean).join(' ');
-    return [titles || !where ? title : '', where].filter(Boolean).join('・');
+    return [titles || !where ? title : '', where].filter(Boolean).join(' ');
   });
 }
 

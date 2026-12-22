@@ -6,7 +6,7 @@
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import type { CompareItem, CompareNote } from '@unicourse/api-client';
   import { averageScore } from '$lib/community-format';
-  import { compareFields, compareHref, rememberPosition, returnedTo, savedPosition, teacherAnchor } from '$lib/compare-return';
+  import { compareFields, compareHref, courseAnchor, rememberPosition, returnedTo, savedPosition, teacherAnchor } from '$lib/compare-return';
   import { compareTerms } from '$lib/course-history';
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
@@ -20,7 +20,7 @@
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
   import { scheduleSlots } from '$lib/schedule';
-  import { eligibleForPlanner, meetingLabels } from '../offerings';
+  import { eligibleForPlanner } from '../offerings';
   import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
 
@@ -99,6 +99,8 @@
   let trends = $derived({ enrolled: trendOf('enrolled'), capacity: trendOf('capacity') });
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
   let legend = $derived(legendNames(items.map((item) => item.offering)));
+  let sharedTitle = $derived(items.length >= 2 && items.every(({ offering }) => offering.title === items[0].offering.title)
+    ? items[0].offering.title : null);
 
   function without(id: string) {
     const rest = items.map((item) => item.offering.id).filter((other) => other !== id);
@@ -107,9 +109,8 @@
 
   let crossSchool = $derived(notes.some((note) => note.kind === 'different_schools'));
 
-  function comparisonLines({ offering }: CompareItem) {
-    if (!crossSchool) return meetingLabels(offering);
-    return scheduleSlots(offering, offering.term).map(({ time, location }) => [time, location].filter(Boolean).join(' · '));
+  function comparisonSlots({ offering }: CompareItem) {
+    return scheduleSlots(offering, crossSchool ? offering.term : undefined);
   }
 
   /** Both numbers unpublished is 「no data」 ('—'), which never counts as the same value as another column. */
@@ -190,7 +191,7 @@
         { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.length ? `${item.offering.school}|${item.offering.instructors.join('、')}` : '—' },
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
-        { key: 'schedule', label: '上課時間地點', hint: crossSchool ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const text = comparisonLines(item).join('；'); return text ? `${item.offering.school}|${text}` : '—'; } },
+        { key: 'schedule', label: '上課時間地點', hint: crossSchool ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const slots = comparisonSlots(item); return slots.length ? `${item.offering.school}|${JSON.stringify(slots)}` : '—'; } },
         { key: 'seats', label: '修課人數／名額', hint: scaleMax ? `長條滿格＝${scaleMax} 人${hasTick ? '・刻線＝名額' : ''}` : undefined, chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
@@ -276,17 +277,16 @@
     shortlistUi.notify({ text: `已從這次比較拿掉 ${letters[index]}${saved ? '，它仍在候選清單' : ''}`, tone: 'done', undo: { label: '復原', run: () => { shortlistUi.dismiss(); void goto(compareHref(previous, differencesOnly)); } } });
   }
   let heading = $state<HTMLHeadingElement>();
-  function teacherHref(item: CompareItem, name: string) {
-    const fields = compareFields({ ids: data.ids, differences: differencesOnly, at: item.offering.id });
-    return `${instructorHref(item.offering.school, name)}?${new URLSearchParams(fields)}`;
+  function compareQuery(at: string) {
+    return new URLSearchParams(compareFields({ ids: data.ids, differences: differencesOnly, at }));
   }
 
-  /** Back from a teacher: the link that was followed takes focus, at the same height on the screen. */
-  function resumeAt(id: string, name: string | undefined) {
-    const links = [...document.querySelectorAll<HTMLElement>(`[data-teacher="${id}"]`)].filter((link) => link.getClientRects().length);
+  /** Back from a course or teacher: the link that was followed takes focus, at the same height on the screen. */
+  function resumeAt({ target, id }: NonNullable<ReturnType<typeof returnedTo>>, name: string | undefined) {
+    const links = [...document.querySelectorAll<HTMLElement>(`[data-${target}="${id}"]`)].filter((link) => link.getClientRects().length);
     const link = links.find((candidate) => candidate.textContent === name) ?? links[0];
     if (!link) return heading?.focus();
-    const top = savedPosition(id);
+    const top = savedPosition(`${target}-${id}`);
     if (top != null && top >= 0 && top < innerHeight - link.offsetHeight) scrollBy({ top: link.getBoundingClientRect().top - top, behavior: 'instant' });
     else link.scrollIntoView({ block: 'center', behavior: 'instant' });
     link.focus({ preventScroll: true });
@@ -295,6 +295,7 @@
   afterNavigate(({ from, type }) => {
     const returned = type === 'link' || type === 'enter' ? returnedTo(page.url.hash) : null;
     if (returned) {
+      if (returned.target === 'course') showCandidates = true;
       // After the router's own fragment handling, which runs in a timeout and would take the focus away.
       setTimeout(() => resumeAt(returned, from?.params?.name));
       return;
@@ -341,13 +342,21 @@
 {#snippet missingText(text = '未公布')}<span class="missing">{text}</span>{/snippet}
 
 {#snippet teacherCell(item: CompareItem)}
-  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a class="teacher" href={teacherHref(item, name)} data-teacher={item.offering.id}
-    onclick={(event) => rememberPosition(item.offering.id, event.currentTarget.getBoundingClientRect().top)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
+  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a class="teacher" href={`${instructorHref(item.offering.school, name)}?${compareQuery(item.offering.id)}`} data-teacher={item.offering.id}
+    onclick={(event) => rememberPosition(teacherAnchor(item.offering.id), event.currentTarget.getBoundingClientRect().top)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
 {/snippet}
 
 {#snippet scheduleCell(item: CompareItem)}
-  {@const lines = comparisonLines(item)}
-  {#if lines.length}<ul class="lines">{#each lines as line, index (index)}<li>{line}</li>{/each}</ul>
+  {@const slots = comparisonSlots(item)}
+  {#if slots.length}
+    <ul class="lines">
+      {#each slots as { time, location }, index (index)}
+        <li>
+          {#each time.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as part, i (i)}{#if i % 2}<span class="clock">{part}</span>{:else}{part}{/if}{/each}
+          {#if location}<span class="room">地點 {location}</span>{/if}
+        </li>
+      {/each}
+    </ul>
   {:else}{@render missingText('校方未公布上課時間')}{/if}
 {/snippet}
 
@@ -506,13 +515,14 @@
   {/if}
 {/snippet}
 
-{#snippet candidate(item: CompareItem, index: number)}
+{#snippet candidate(item: CompareItem, index: number, phone = false)}
   {@const id = item.offering.id}
   {@const shortName = schoolShort(item.offering.schoolName)}
   <div class="cand-box" class:two-actions={canAdd(id) && items.length > 2}>
   <span class="letter" aria-hidden="true">{letters[index]}</span>
   <span class="cand-text">
-    <a class="cand-title" href={`/courses/${item.offering.id}`}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
+    <a class="cand-title" id={phone ? courseAnchor(id) : undefined} data-course={id} href={`/courses/${id}?${compareQuery(id)}`}
+      onclick={(event) => rememberPosition(courseAnchor(id), event.currentTarget.getBoundingClientRect().top)}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
     <span class="cand-school">
       <a href={schoolHref(item.offering.school)}>
         <span class="long-school">{item.offering.schoolName}</span>
@@ -560,6 +570,9 @@
         <a class="button filter" href={compareHref(data.ids, !differencesOnly)}>{differencesOnly ? '顯示全部' : '只看差異'}</a>
       {/if}
     </div>
+    {#if sharedTitle}
+      <p class="shared-title"><strong>{sharedTitle}</strong>{#if !crossSchool}<span>{items[0].offering.schoolName}</span>{/if}</p>
+    {/if}
     {#if allDemo || (items.length && !unsaved.length && !data.shortlist.unavailable)}
       <p class="stored">
         {#if allDemo}<Badge label="全為示範資料" tone="demo" />{/if}
@@ -733,7 +746,7 @@
           </button>
         {/if}
         <ol class="cands" id="compare-candidates" aria-label="比較的班次" hidden={enhanced && !showCandidates}>
-          {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index)}</li>{/each}
+          {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index, true)}</li>{/each}
         </ol>
         <a class="jump-back" href="#compare-jumps">回比較目錄 ↑</a>
       </section>
@@ -804,11 +817,11 @@
   .sub-link { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
   .sub + .sub-link { display: flex; }
   .lines { margin: 0; padding: 0; list-style: none; }
+  .clock { white-space: nowrap; }
+  .room { display: block; color: var(--ink-2); font-size: var(--t-sm); }
+  .lines li + li { margin-block-start: var(--space-1); }
   .folded { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--ink); font-size: var(--t-base); }
   .folded li { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); }
-  .folded :global(ul.lines) { display: inline; }
-  .folded :global(ul.lines li) { display: inline; }
-  .folded :global(ul.lines li + li)::before { content: '；'; }
   .folded-label { color: var(--muted); font-size: var(--t-sm); font-weight: 650; }
   .grid tr.same-line th, .grid tr.same-line td { background: var(--panel); }
   .series-data { margin-block-start: var(--space-1); font-size: var(--t-sm); }
@@ -870,7 +883,7 @@
   .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
   .save-hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .desktop .save-hint { margin-block-end: var(--space-3); }
-  .phone, .p-jump, .back > .on-phone { display: none; }
+  .phone, .p-jump, .shared-title, .back > .on-phone { display: none; }
   @media (pointer: coarse) {
     .grid :is(.teacher, .links a, .sub-link, .cand-title, .cand-school a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   }
@@ -880,6 +893,8 @@
 
   @container comparison (max-width: 47.99rem) {
     .desktop { display: none; }
+    .shared-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: var(--space-1) 0 0; }
+    .shared-title span { color: var(--ink-2); font-size: var(--t-sm); }
     .phone { display: grid; gap: var(--space-3); }
     .notes { padding: 0 var(--space-2); }
     .notes ul { padding-block: var(--space-1); }
@@ -924,7 +939,7 @@
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 600; line-height: 1.4; list-style: none; }
     .key li { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-    .legend-name { min-width: 0; }
+    .legend-name, .cell-name, .section-tag, .lines { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
     .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
     .cands .cand-box { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
     .cands .cand-box .cand-actions { grid-column: 3; }

@@ -1,5 +1,5 @@
 /**
- * The way back from an instructor page to the comparison it was opened from. The link carries only
+ * The way back from a course or instructor page to the comparison it was opened from. The link carries only
  * offering IDs and one flag, never a URL, and the address is rebuilt here, so it can only lead to this
  * site's comparison page. It works without JavaScript and survives filters, reloads and new tabs.
  */
@@ -8,7 +8,7 @@ export interface CompareOrigin {
   ids: string[];
   /** 「只看差異」 was on. */
   differences: boolean;
-  /** The offering whose teacher was opened. */
+  /** The offering whose link was opened. */
   at: string;
 }
 
@@ -19,7 +19,7 @@ export function compareHref(ids: readonly string[], differences = false) {
   return `/shortlist/compare?ids=${ids.join('.')}${differences ? '&diff=1' : ''}`;
 }
 
-/** Query fields for an instructor link; also the hidden fields that keep them through its filters. */
+/** Query fields for a course or instructor link; also the hidden fields that keep them through its filters. */
 export function compareFields({ ids, differences, at }: CompareOrigin): Record<string, string> {
   return { compare: ids.join('.'), at, ...(differences ? { diff: '1' } : {}) };
 }
@@ -34,24 +34,26 @@ export function readCompareOrigin(params: URLSearchParams): CompareOrigin | null
 }
 
 export const teacherAnchor = (id: string) => `teacher-${id}`;
+export const courseAnchor = (id: string) => `course-${id}`;
 
-export function compareReturnHref({ ids, differences, at }: CompareOrigin) {
-  return `${compareHref(ids, differences)}#${teacherAnchor(at)}`;
+export function compareReturnHref({ ids, differences, at }: CompareOrigin, target: 'teacher' | 'course' = 'teacher') {
+  return `${compareHref(ids, differences)}#${target === 'course' ? courseAnchor(at) : teacherAnchor(at)}`;
 }
 
 /** The offering named by a return link's fragment. */
 export function returnedTo(hash: string) {
-  return /^#teacher-(\d{1,18})$/.exec(hash)?.[1] ?? null;
+  const match = /^#(teacher|course)-(\d{1,18})$/.exec(hash);
+  return match ? { target: match[1], id: match[2] } : null;
 }
 
 const KEY = 'uc:compare-position';
 
-/** Where on the screen the teacher link was, for this tab. Without it the link is centred on return. */
+/** Where on the screen the link was, for this tab. Without it the link is centred on return. */
 export function rememberPosition(at: string, top: number) {
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ at, top }));
   } catch {
-    // Storage blocked: the return link still finds the teacher.
+    // Storage blocked: the fragment still identifies the original link.
   }
 }
 

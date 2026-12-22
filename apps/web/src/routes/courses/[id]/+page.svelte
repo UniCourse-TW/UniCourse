@@ -170,8 +170,15 @@
   <meta name="description" content={`${course.schoolName} ${course.term} ${course.title}（${course.courseCode}）的時間地點、修課人數、歷年開課與同學評價。`} />
 </svelte:head>
 
+{#snippet compareReturn()}
+  {#if data.compare}
+    <a class="back-compare" href={data.compare.href}><span aria-hidden="true">←</span> 回到並排比較<span class="muted">（{data.compare.label}）</span></a>
+  {/if}
+{/snippet}
+
 <div class="course-page">
   <div class="top-links">
+    {@render compareReturn()}
   <nav class="crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href={schoolHref(course.school)}>{course.schoolName}</a>
     {#if course.department}<span aria-hidden="true">/</span><a class="dept" href={departmentHref(course.school, course.department)} title={course.department}>{course.department}</a>{/if}
@@ -425,6 +432,7 @@
     </section>
   {/if}
 
+  {@render compareReturn()}
   <p class="source">
     資料來源：{course.schoolName}{course.isDemo ? '（示範資料）' : '課程查詢系統'} · 最近匯入 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>（臺北時間）
   </p>
@@ -442,6 +450,8 @@
   .muted { color: var(--muted); }
   .small { font-size: 0.8125rem; }
 
+  .back-compare { justify-self: start; padding-block: calc((var(--target-min) - 1.45em) / 2); font-size: var(--t-sm); font-weight: 600; line-height: 1.45; }
+  .back-compare .muted { color: var(--ink-2); font-weight: 500; }
   .top-links { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); margin-block-end: calc(-1 * var(--space-5)); }
   /* One line: a long department shortens with 「…」 (full name in its tooltip) instead of wrapping under a stray 「/」. */
   .crumbs { display: flex; flex-wrap: nowrap; gap: 0 var(--space-2); align-items: center; min-inline-size: 0; max-inline-size: 100%; color: var(--muted); font-size: var(--t-base); }
