@@ -12,24 +12,28 @@
 </script>
 
 <script lang="ts">
-  let { id, value = $bindable(), help }: { id: string; value: Order; help: string } = $props();
+  let { id, value = $bindable(), avoidEarly, help }: { id: string; value: Order; avoidEarly: boolean; help: string } = $props();
 </script>
 
-<div class="order">
-  <div class="row" role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`}>
-    <span id={`${id}-label`}>方案顯示順序</span>
-    <div class="choices">
-      <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} />依原排序</label>
-      <label class="tick"><input type="radio" name={id} value="credits" bind:group={value} />先看高學分</label>
-    </div>
+<div class="order" role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`}>
+  <span class="title" id={`${id}-label`}>先看哪種方案</span>
+  <div class="options">
+    <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} />
+      <span>沿用原本評分 <small>{avoidEarly ? '少早八、天數少的在前' : '上課天數少的在前'}</small></span></label>
+    <label class="tick"><input type="radio" name={id} value="credits" bind:group={value} />
+      <span>盡量多修 <small>學分高的在前</small></span></label>
   </div>
   <p class="help" id={`${id}-help`}>{help}</p>
 </div>
 
 <style>
-  .order { margin-block: var(--space-2); }
-  .row, .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); }
-  .row > span { font-weight: 600; }
+  .order { margin-block: var(--space-2) var(--space-3); }
+  .title { font-weight: 600; }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--space-2); margin-block-start: var(--space-1); }
+  label { padding: var(--space-1) var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); }
+  label:hover { border-color: var(--brand-ring); }
+  label:has(:checked) { border-color: var(--brand); background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--brand); }
+  small { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   input { flex: none; inline-size: 1.25rem; min-block-size: 0; block-size: 1.25rem; margin: 0; padding: 0; accent-color: var(--brand); cursor: pointer; }
   .help { font-size: var(--t-sm); }
 </style>

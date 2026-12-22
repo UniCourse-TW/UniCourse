@@ -5,7 +5,7 @@
   import { forumHref, loginHref } from '$lib/community-paths';
   import CourseExternalReviews from '$lib/course-external-reviews.svelte';
   import CourseHistory from '$lib/course-history.svelte';
-  import { fillRatio, nearlyFull, publishedCapacity } from '$lib/course-history';
+  import { fillRatio, publishedCapacity, seatStatus } from '$lib/course-history';
   import { averageScore, courseKey } from '$lib/community-format';
   import { labelledExtra } from '$lib/course-extra';
   import { englishTitle } from '$lib/course-title';
@@ -28,7 +28,6 @@
   let extra = $derived(labelledExtra(course.extra));
   let capacity = $derived(publishedCapacity(course.capacity));
   let ratio = $derived(fillRatio(course.enrolled, capacity));
-  let full = $derived(ratio != null && ratio >= nearlyFull);
   let totals = $derived(history.totals);
   let stats = $derived(data.ratings?.stats);
   // Some schools list 必選修 per class and program (「資工系114BA 必修 …」); the tile shows the category
@@ -254,7 +253,7 @@
         {#if ratio != null}
           {@const share = Math.round(ratio * 100)}
           <!-- The same status words as every seat figure on the site (seat-figure.svelte). -->
-          {@const status = ratio > 1 ? '超額' : ratio >= 1 ? '額滿' : full ? '接近額滿' : null}
+          {@const status = seatStatus(ratio)}
           {@const scale = Math.max(ratio, 1)}
           <!-- Drawn like every list's seat figure: brand fill, a tick at the quota, the status as a chip. -->
           <dd class="meter" aria-hidden="true"><span class="fill" style:--quota={ratio && ratio > 1 ? `${100 / ratio}%` : undefined} class:over={ratio > 1} style:inline-size={`${(100 * ratio) / scale}%`}></span><span class="tick" style:inset-inline-start={`${100 / scale}%`}></span></dd>

@@ -531,7 +531,7 @@
   .panel.danger[open] { border-color: color-mix(in srgb, var(--down) 45%, var(--line)); }
   .manage:has(.panel[open]) > .panel:not([open]) > .action { justify-self: start; }
   .confirm { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; }
-  .confirm p { flex: 1 1 16rem; color: var(--ink-2); font-size: var(--t-base); }
+  .confirm p { flex: 1 0 100%; color: var(--ink-2); font-size: var(--t-base); }
   .row { display: flex; gap: var(--space-2); }
   .submit-row { flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
   .submit-row .status { margin: 0 !important; font-size: var(--t-base); }

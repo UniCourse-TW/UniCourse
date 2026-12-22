@@ -11,7 +11,7 @@ export const statusLabels: Record<CrawlStatus, string> = {
 };
 export const statuses = ['live', 'partial', 'pending_import', 'blocked', 'planned', 'none'] as const;
 export type DirectoryStatus = (typeof statuses)[number];
-export const directoryStatusLabels: Record<DirectoryStatus, string> = { ...statusLabels, pending_import: '待匯入' };
+export const directoryStatusLabels: Record<DirectoryStatus, string> = { ...statusLabels, pending_import: '待收錄', blocked: '暫時無法取得' };
 
 export function hasImportedOfferings(institution: Institution) {
   return institution.terms.length > 0 && institution.offerings > 0;

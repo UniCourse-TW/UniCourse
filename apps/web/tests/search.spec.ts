@@ -175,6 +175,8 @@ test('uses one result list with a sticky column header and keeps all parts insid
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/terms');
+  await expect(page.getByRole('searchbox', { name: '跨校查課關鍵字' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(navSearch).toHaveAttribute('href', '/#course-keyword');
   await navSearch.click();
   await expect(page).toHaveURL('/#course-keyword');
@@ -481,4 +483,28 @@ test('jumping to results keeps unapplied changes visible when returning to the f
   await expect(page.locator('#search-results')).toBeFocused();
   await expect(form.getByRole('status')).toContainText('結果尚未更新');
   await expect(form.getByLabel('開課單位')).toHaveValue('示範數學系');
+});
+
+test('the home page resumes a cached search without displaying the keyword', async ({ page, context }) => {
+  await page.goto('/?school=nthu&term=all&q=線性&sort=title', { waitUntil: 'networkidle' });
+  const next = await context.newPage();
+  await next.goto('/');
+  const resume = next.getByRole('link', { name: '接續上次搜尋' });
+  await expect(resume).toHaveText('接續上次搜尋');
+  await resume.click();
+  await expect(next).toHaveURL(page.url());
+  await expect(next.getByRole('searchbox')).toHaveValue('線性');
+  await next.close();
+});
+
+test('desktop course navigation can search directly without an intermediate page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/schools/nthu', { waitUntil: 'networkidle' });
+  const nav = page.getByRole('navigation', { name: '主要導覽' });
+  const query = nav.getByRole('searchbox', { name: '跨校查課關鍵字' });
+  await query.fill('資料結構');
+  await query.press('Enter');
+  await expect(page.getByRole('heading', { name: '搜尋「資料結構」' })).toBeVisible();
+  await expect(page.getByRole('searchbox')).toHaveCount(1);
+  await expect(page.getByRole('article')).toHaveCount(2);
 });

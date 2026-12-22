@@ -40,14 +40,18 @@
       byCourse.set(key, Math.max(byCourse.get(key) ?? 0, Math.round(o.credits * 100)));
     }
     const amounts = [...byCourse.values()].filter((n) => n > 0).sort((a, b) => b - a);
+    // An upper bound: one section of each course, before any time conflict.
     const total = amounts.reduce((sum, n) => sum + n, 0) / 100;
-    const largest = (amounts[0] ?? 0) / 100;
     // A minimum above every single section requires a combination. Timing still needs the solver.
     const pair = amounts.length >= 2 ? (amounts[0] + amounts[amounts.length - 1]) / 100 : null;
-    return { total, largest, unpublished, pair: pair !== null && pair <= settings.maxCredits ? pair : null };
+    return { total, unpublished, pair: pair !== null && pair <= settings.maxCredits ? pair : null };
   });
   let inverted = $derived(settings.minCredits > settings.maxCredits);
   let empty = $derived(!request.offeringIds.length);
+  // Known before searching: the included sections cannot add up to the minimum, or to the 18-credit shortcut.
+  let impossible = $derived(!empty && !inverted && settings.minCredits > creditGuide.total);
+  let goal = $derived(impossible ? settings.minCredits : 18);
+  let missing = $derived(Math.round((goal - creditGuide.total) * 100) / 100);
   let problem = $derived(inverted || empty);
 
   // Never present results (or a download) for a different set of constraints.
@@ -172,8 +176,9 @@
             <h2 id="conditions">排課條件</h2>
             <button type="button" class="quiet" onclick={reset}>重設條件</button>
           </div>
+          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
           <div class="limits">
-            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
+            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
             <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
           </div>
           {#if inverted}
@@ -185,6 +190,13 @@
           {#if !empty}
             <p class="help">每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
           {/if}
+          {#if !empty && !inverted && missing > 0}
+            <div class="gap" class:note={impossible}>
+              <p id="credit-gap">{impossible ? `最低 ${goal} 學分` : '選 18–21 學分'}還差 {missing} 學分，請先補找課程{impossible ? '或降低最低學分' : ''}。</p>
+              <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
+              <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
+            </div>
+          {/if}
           <div class="targets" role="group" aria-label="快速設定學分目標">
             {#if settings.minCredits !== 0}
               <button type="button" onclick={() => setTarget(0)}>不限最低學分</button>
@@ -193,16 +205,12 @@
               {@const target = creditGuide.pair}
               <button type="button" onclick={() => setTarget(target)}>多修幾門 · 至少 {target} 學分</button>
             {/if}
-            <button type="button" aria-label="設定為 18–21 學分" onclick={() => setTarget(18, 21)}>18–21 學分</button>
+            <button type="button" aria-label="設定為 18–21 學分" aria-describedby={!empty && !inverted && missing > 0 ? 'credit-gap' : undefined} onclick={() => setTarget(18, 21)}>18–21 學分</button>
           </div>
-          {#if !empty && !inverted && settings.minCredits > creditGuide.total}
-            <p class="note">已公布的學分不足，請再納入班次或降低最低學分。</p>
-          {/if}
           <label class="inline">跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
           <p class="help" id="travel-help">跨校或不同校區的兩堂課至少間隔多久，可設 0–240 分鐘。</p>
           <label class="tick"><input type="checkbox" aria-describedby="early-help" bind:checked={settings.avoidEarly} />希望避開早八</label>
           <p class="help" id="early-help">09:00 前開始的課會扣分，但仍可能排入。</p>
-          <PlanOrder id="order-setting" bind:value={order} help="只排列找到的方案（最多五份），不改變搜尋、分數、方案編號與匯出內容。" />
           <hr />
           {#key resetCount}<Blocks bind:blocks={settings.unavailable} />{/key}
         </section>
@@ -255,10 +263,11 @@
     <!-- On phones this bar follows the form, and stays behind with it once the results are in view. -->
     <div id="generate" class="submit" tabindex="-1">
       <div>
-        <strong aria-live="polite"><span class="wide">{term} 學期 · </span>納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班</strong>
+        <strong aria-live="polite"><span class="wide">{term} 學期 · </span>納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 · {order === 'credits' ? '盡量多修' : '原本評分'}</strong>
         {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>
         {:else if settings.minCredits == null || settings.maxCredits == null}
           <a href="#min-credits">填寫學分範圍 ↑</a>
+        {:else if impossible}<a href="#min-credits">最低 {goal} 還差 {missing} 學分 ↑</a>
         {:else if !pending && !(completed && completed.signature !== signature)}
           <a class="adjust" href="#min-credits">調整學分 {settings.minCredits}–{settings.maxCredits} ↑</a>
         {/if}
@@ -273,6 +282,7 @@
   {#if error}
     <div id="plan-results" class="failure" tabindex="-1">
       <p role="alert">{error}</p>
+      <p>這次沒有產生課表。上方的班次與條件都還在，可以直接再試一次。</p>
       <div class="add">
         <button type="submit" form="plan-settings">再試一次</button>
         <a href="#plan-settings">修改排課條件</a>

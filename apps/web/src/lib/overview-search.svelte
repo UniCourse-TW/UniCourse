@@ -100,8 +100,8 @@
   let announcement = $derived(pending ? '正在搜尋…' : !result ? '' : isEmpty ? '0 班次，沒有符合條件的課程'
     : `找到 ${displayValue(result.total)} 個班次：${[schoolName || '所有學校', filters.term === 'all' ? '全部學期' : filters.term, filters.department, ...extraLabels.map(({ label }) => label),
       `依${sortOptions.find(({ value }) => value === filters.sort)?.label.replace(/^依/, '')}`, totalPages > 1 ? `第 ${search.page} 頁，共 ${totalPages} 頁` : ''].filter(Boolean).join('、')}`);
-  /** Phones pin a bar while reading; three results or fewer need none. */
-  let pinned = $derived(courses.length > 3);
+  // Even a short list can scroll the site navigation out of view on a phone.
+  let pinned = $derived(courses.length > 1 || saved > 0);
   let displayMenu = $state<HTMLDetailsElement>();
   let jumpNav = $state<HTMLElement>();
   let pagination = $state<HTMLElement>();
@@ -248,10 +248,10 @@
     <div class="active-filters" role="group" aria-label="已套用的篩選">
       {#if extraLabels.length || filters.school || filters.department || !termDefault}<span class="applied-word">已套用</span>{/if}
       {#if filters.school}<a class="active-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
-      {#if filters.term !== 'all'}<a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? `預設查 ${filters.term} 學期：改查全部學期` : `移除篩選：${filters.term} 學期`}>{termDefault ? '預設查 ' : ''}{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.term !== 'all'}<a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? `預設查 ${filters.term} 學期：改查全部學期` : `移除篩選：${filters.term} 學期`}>{termDefault ? '預設查 ' : ''}{filters.term}<span class="term-word">{' 學期'}</span> <span aria-hidden="true">×</span></a>{/if}
       {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
       {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
-      {#if !isEmpty && (extraLabels.length || filters.school || filters.department || !termDefault)}<a class="clear" href={relaxed}>清除篩選</a>{/if}
+      {#if !isEmpty && (extraLabels.length || filters.school || filters.department || !termDefault)}<a class="clear" href={relaxed} aria-label="清除篩選">清除<span class="clear-word">篩選</span></a>{/if}
     </div>
   {/if}
 {/snippet}
@@ -282,7 +282,7 @@
       form.querySelector<HTMLButtonElement>('.submit')?.focus();
     }
   }} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus
-    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數由多到少排序')}`}>{label} <span aria-hidden="true">{active ? sort === 'title' ? '↑' : '↓' : '↕'}</span></a>
+    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數由多到少排序')}`}>{label} <span aria-hidden="true">・{sort === 'title' ? '依課名' : '人數由多到少'}</span></a>
 {/snippet}
 
 {#snippet meterKey()}
@@ -518,6 +518,7 @@
   .active-chip, .clear, .quick-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); padding-inline: var(--space-3); border-radius: var(--radius-pill); font-weight: 600; }
   .active-chip { background: var(--brand-wash); color: var(--brand-ink); text-decoration: none; }
   .active-chip.default-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--control-line); color: var(--ink-2); font-weight: 550; }
+  .active-filters .clear { gap: 0; }
   .clear:hover, .active-chip:hover { text-decoration: underline; }
   .result-top { position: relative; z-index: 5; }
   .result-top summary { min-height: var(--target-min); padding-inline: var(--space-1); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
@@ -614,6 +615,7 @@
   .course-group:first-of-type .group-heading { border-start-start-radius: inherit; border-start-end-radius: inherit; }
   .group-count { color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
   .sort-link { display: inline-flex; align-items: center; gap: 2px; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 650; text-decoration: none; }
+  .sort-link span { font-size: var(--t-xs); font-weight: 500; }
   .sort-link:hover { text-decoration: underline; }
   .sort-link.active { font-weight: 750; text-decoration: underline; text-underline-offset: .25em; }
   /* Wide: each section on one row — course | the four facts | 候選 — under a sticky header with the same tracks. */
@@ -662,7 +664,12 @@
     h1 { font-size: var(--t-2xl); }
     .toolbar { margin-block-start: var(--space-2); }
     .applied-word { display: none; }
-    .active-filters :is(.active-chip, .clear) { padding-inline: var(--space-2); gap: var(--space-1); }
+    .active-filters { column-gap: var(--space-1); }
+    .active-filters :is(.active-chip, .clear) { padding-inline: var(--space-1); gap: var(--space-1); }
+    .active-filters .clear { min-inline-size: var(--target-min); justify-content: center; }
+    .term-word, .clear-word { display: none; }
+    .toolbar { padding-inline: var(--space-2); }
+    .results { margin-block-start: var(--space-1); }
     /* The controls on one line, then the count and the scale key on one; the range and pages are in the bar below. */
     .result-top { gap: 0 var(--space-2); }
     .result-summary { order: 1; flex-basis: auto; margin-inline-end: 0; }

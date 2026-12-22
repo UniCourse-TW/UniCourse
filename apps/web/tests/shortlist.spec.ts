@@ -111,6 +111,9 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(offering.getByRole('listitem').filter({ hasText: /^教師/ })).toContainText('王示範');
   const history = page.getByRole('region', { name: /這門課的歷年資料/ });
   await expect(history.getByText('累計 113 人次・2/2 期有公布').first()).toBeVisible();
+  await expect(history.getByRole('img')).toHaveCount(0);
+  await history.getByText('查看完整歷年圖與逐期數值').click();
+  await expect(page.locator('#p-trend').getByText('累計 113 人次・2/2 期有公布')).toBeVisible();
   // A is current, B is older. Their history is shared, but only B has a newer section.
   await expect(history.getByRole('link', { name: /看最新班次/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', '/shortlist/plan');
@@ -150,8 +153,11 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await expect(page.locator('.phone .p-same')).toHaveCount(0);
   await expect(page.locator('#p-seats')).toBeVisible();
   await expect(page.locator('#p-latest')).toContainText('看最新班次');
+  await expect(page.locator('#p-latest a')).toBeVisible();
+  await expect(page.getByText(/查看完整歷年圖/)).toHaveCount(0);
   await page.getByRole('button', { name: '顯示全部' }).click();
   await expect(page.locator('.phone .p-same')).toContainText('王示範');
+  await page.getByText('查看完整歷年圖與逐期數值').click();
   await expect(page.locator('#p-trend .bars')).toBeVisible();
   await expect(page.locator('#p-seats')).toContainText('刻線＝名額');
 });
@@ -308,6 +314,8 @@ test('two sections with no published seats are not folded into 「全部相同�
   const reviews = page.locator('#p-reviews').locator('..');
   await expect(reviews).toContainText('各班皆無站內評價・尚未收錄各校看板');
   await expect(reviews.getByText(/相同|★/)).toHaveCount(0);
+  await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(0);
+  await reviews.getByText('查看校方資料').click();
   await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(2);
 });
 
@@ -447,6 +455,39 @@ test('adjacent sections share a desktop history plot but retain distinct latest-
   }
 });
 
+test('an empty shortlist can keep chosen sections from a shared comparison before swapping', async ({ page }) => {
+  const ids = [...await unevenIds(page), (await linearIds(page)).older];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
+  const saved = async () => (await page.context().cookies()).find(({ name }) => name === 'uc_shortlist')?.value;
+  const footer = page.getByRole('navigation', { name: '比較完之後' });
+  await expect(footer.getByRole('link', { name: /回候選清單換班/ })).toHaveCount(0);
+  const candidates = page.locator('#compare-candidates');
+  await footer.getByRole('link', { name: /先加入要保留的班次再換班/ }).click();
+  await expect(page.locator('#compare-save')).toBeFocused();
+  await expect(candidates).toBeInViewport();
+  expect(await saved()).toBeUndefined();
+  for (const letter of ['A', 'C']) {
+    await candidates.getByRole('button', { name: new RegExp(`^加入候選：${letter}（`) }).click();
+    await expect(candidates.getByRole('button', { name: new RegExp(`^已加入 移出候選：${letter}（`) })).toBeVisible();
+  }
+  await footer.getByRole('link', { name: /回候選清單換班/ }).click();
+  await expect(page.locator('.pick input:checked')).toHaveCount(2);
+  for (const id of [ids[0], ids[2]]) await expect(page.locator(`.pick input[value="${id}"]`)).toBeChecked();
+  expect(await saved()).toBe(`${ids[2]}.${ids[0]}`);
+});
+
+test('the empty-list shortcut reveals candidate actions in differences mode', async ({ page }) => {
+  const { current, older } = await linearIds(page);
+  await page.goto(`/shortlist/compare?ids=${current}.${older}`, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '只看差異' }).click();
+  const candidates = page.locator('#compare-candidates');
+  await expect(candidates).toBeHidden();
+  await page.getByRole('link', { name: /先加入要保留的班次再換班/ }).click();
+  await expect(candidates.getByRole('button', { name: /^加入候選：A/ })).toBeInViewport();
+  await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
+});
+
 test('a shared comparison does not claim unsaved sections are in the shortlist', async ({ page }) => {
   const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '3' } });
   const ids = ((await response.json()) as { courses: { id: string }[] }).courses.slice(0, 3).map((o) => o.id);
@@ -463,9 +504,20 @@ test('history charts line up by term and state their shared maximum', async ({ p
   await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
   for (const [width, scope] of [[390, '.phone #p-trend'], [1280, '.desktop tr:has(> th:text("歷年修課人數"))']] as const) {
     await page.setViewportSize({ width, height: 850 });
+    if (width === 390) {
+      const history = page.getByRole('region', { name: /這門課的歷年資料/ });
+      await expect(history.locator('.digest dd')).toHaveText([
+        '累計 113 人次・2/2 期有公布', '累計 72 人次・1/1 期有公布', '累計 80 人次・1/1 期有公布'
+      ]);
+      const expand = history.getByText('查看完整歷年圖與逐期數值');
+      expect((await expand.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await expect(history.locator('.trend').first()).toBeHidden();
+      await expand.click();
+    }
     const charts = page.locator(`${scope} .trend`);
     await expect(charts).toHaveCount(3);
     for (const chart of await charts.all()) {
+      await expect(chart).toBeVisible();
       await expect(chart.locator('.bar-top')).toHaveText('共同最高 80 人');
       await expect(chart.locator('.bar-axis')).toHaveText('114-2115-1');
       await expect(chart.locator('.slot')).toHaveCount(2);
@@ -601,13 +653,29 @@ test.describe('without JavaScript', () => {
     const ids = await unevenIds(page);
     await page.goto(`/shortlist/compare?ids=${ids.join('.')}`);
     const url = page.url();
+    await page.getByRole('link', { name: /先加入要保留的班次再換班/ }).click();
+    await expect(page.locator('#compare-save')).toBeInViewport();
     const candidates = page.getByRole('list', { name: '比較的班次' });
     await candidates.getByRole('button', { name: /^加入候選：C（/ }).click();
     await expect(page).toHaveURL(url);
     await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
     await expect(page.getByText(/其中 2 班未加入候選（A、B）/)).toBeVisible();
     await expect(candidates.getByRole('button', { name: /^加入候選：/ })).toHaveCount(2);
+    await expect(page.getByRole('link', { name: /回候選清單換班/ })).toBeVisible();
+    await expect(page.locator('#p-trend')).toBeHidden();
+    await page.getByText('查看完整歷年圖與逐期數值').press('Enter');
+    await expect(page.locator('#p-trend .bar-top').first()).toBeVisible();
     await expect(page.locator('#p-trend .bar-top').first()).toHaveText('共同最高 80 人');
+    const series = page.locator('#p-trend .series-data').first();
+    await series.getByText('逐期數值').click();
+    await expect(series.getByText('114-2 55 人')).toBeVisible();
+    await expect(series.getByText('115-1 58 人')).toBeVisible();
+    const reviews = page.getByRole('region', { name: /評價來源/ });
+    await expect(reviews.locator('.digest dd').first()).toContainText('外站 1 篇・1 篇提到本班教師');
+    await expect(reviews.getByRole('link', { name: /看文章/ })).toHaveCount(0);
+    await reviews.getByText('查看評價與校方資料').click();
+    await expect(reviews.getByRole('link', { name: /看文章/ }).first()).toHaveAttribute('href', `/courses/${ids[0]}#external-reviews`);
+    await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(3);
   });
 
   test('a return link with no saved matches checks nothing until defaults are restored', async ({ page }) => {
@@ -675,4 +743,15 @@ test('saving while a course opens refreshes the destination without cancelling n
   }
   await expect(page).toHaveURL(path!);
   await expect(page.getByRole('button', { name: /^移出候選/ }).first()).toBeVisible();
+});
+
+test('when all remaining sections fit, earlier terms can be included in one action', async ({ page }) => {
+  const ids = await unevenIds(page);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const checks = page.locator('.pick input:checked');
+  await expect(checks).toHaveCount(2);
+  await page.getByRole('button', { name: '補選其餘 1 班（114-2）' }).click();
+  await expect(checks).toHaveCount(3);
+  await expect(page.locator('#compare-hint')).toContainText('跨學期');
 });

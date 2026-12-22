@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import type { Institution } from '@unicourse/api-client';
   import { importedAt, isHttpUrl, shortImportedAt } from '$lib/format';
-  import { ISSUES_URL, coveragePeriod, directoryStatus, directoryStatusLabels as statusLabels, hasImportedOfferings, hasSchoolPage, ownerships, ownershipLabels, statuses, systemLabels, yearCoverage, type DirectoryStatus, type SchoolSort } from '$lib/institutions';
+  import { ISSUES_URL, coveragePeriod, directoryStatus, directoryStatusLabels, hasImportedOfferings, hasSchoolPage, ownerships, ownershipLabels, statuses, systemLabels, yearCoverage, type DirectoryStatus, type SchoolSort } from '$lib/institutions';
   import { schoolHref } from '$lib/overview-paths';
   import { changeQuery, displayValue } from '$lib/ui/format';
   import EmptyState from '$lib/ui/EmptyState.svelte';
@@ -15,7 +15,6 @@
   import '$lib/schools-browse.css';
   import type { PageProps } from './$types';
 
-  const directoryStatusLabels = { ...statusLabels, pending_import: '待收錄', blocked: '暫時無法取得' };
   let { data }: PageProps = $props();
   let filters = $derived(data.filters);
   let filtered = $derived(Object.values(filters).some(Boolean));

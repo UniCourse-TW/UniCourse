@@ -85,3 +85,16 @@ test('a disconnected course link leaves the list readable and can be retried onl
   await page.getByRole('link', { name: '重試' }).click();
   await expect(page).toHaveURL(href!);
 });
+
+test('community read failures name the affected view and retry the original address', async ({ page }) => {
+  for (const [path, title] of [
+    ['/forum?school=nthu', '暫時無法讀取論壇文章'],
+    ['/forum/123', '暫時無法讀取這篇文章與回覆'],
+    ['/u/demo', '暫時無法讀取個人頁']
+  ]) {
+    const response = await page.goto(DOWN + path);
+    expect(response?.status()).toBe(503);
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page.getByRole('link', { name: '重試' })).toHaveAttribute('href', path);
+  }
+});

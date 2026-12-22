@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import type { Offering, PlanResponse } from '@unicourse/api-client';
 import ICAL from 'ical.js';
-import { API } from './servers';
+import { API, DOWN } from './servers';
 
 async function shortlist(page: Page) {
   const response = await page.request.get(API + '/api/courses?school=nthu');
@@ -26,7 +26,7 @@ async function solve(page: Page) {
   return await r.json() as PlanResponse;
 }
 
-test('credit targets follow included sections and a single-section plan can be recalculated in one action', async ({ page }) => {
+test('credit targets follow included sections and the highest returned credits open in one action', async ({ page }) => {
   await shortlist(page);
   const min = page.getByLabel('最低學分', { exact: true });
   const goal = page.getByRole('button', { name: '至少 5.5 學分' });
@@ -48,20 +48,103 @@ test('credit targets follow included sections and a single-section plan can be r
   const first = await solve(page);
   expect(first.plans[0].offeringIds).toHaveLength(1);
   const results = page.locator('#plan-results');
-  await expect(results).toContainText('高分不代表學分最多');
+  const top = first.plans.findIndex(({ credits }) => credits === 5.5) + 1;
+  expect(top).toBeGreaterThan(1);
+  await expect(results.locator('.decide')).toContainText(`方案 ${top} 學分最高：5.5 學分 · 2 班`);
+  await expect(results.locator('.decide')).toContainText(/比方案 1 多 .* 學分、多 1 班.*評分低 \d+ 分/);
+  await expect(results.locator('.decide')).toContainText('分數看上課天數，每天扣 2 分。學分不加分，同分才比學分。符合條件的組合已全部列出');
   await expect(results).toContainText('排課不會送出選課申請');
+  // Every combination is listed, so there is nothing higher to search for.
+  await expect(results.getByRole('button', { name: /並重排/ })).toHaveCount(0);
+  let searches = 0;
+  page.on('request', (request) => { if (request.url().endsWith('/plan/solve')) searches++; });
+  await results.getByRole('button', { name: `直接看方案 ${top}（5.5 學分）` }).click();
+  const heading = results.getByRole('heading', { name: new RegExp(`方案 ${top} · 5.5 學分 · 2 班`) });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(results.locator('.decide')).toContainText(`方案 ${top} 已是這 ${first.plans.length} 份中最高的 5.5 學分`);
+  await expect(results.getByRole('button', { name: /^直接看/ })).toHaveCount(0);
+  await expect(min).toHaveValue('0');
+  expect(searches).toBe(0);
+});
+
+test('a credit shortage is explained before searching and leads the empty result', async ({ page }) => {
+  await shortlist(page);
+  const settings = page.locator('.settings');
+  const min = page.getByLabel('最低學分', { exact: true });
+  await expect(settings).toContainText('最多共 5.5 學分');
+  await expect(settings).toContainText('選 18–21 學分還差 12.5 學分');
+  await expect(settings.getByRole('link', { name: '補找清大課程' })).toHaveAttribute('href', '/?school=nthu&term=115-1');
+  await expect(settings.getByRole('link', { name: '補找陽明交大課程' })).toHaveAttribute('href', '/?school=nycu&term=115-1');
+  const shortcut = page.getByRole('button', { name: '設定為 18–21 學分' });
+  await expect(shortcut).toHaveAccessibleDescription(/還差 12.5 學分/);
+  await shortcut.click();
+  await expect(min).toHaveAccessibleDescription(/最低 18 學分還差 12.5 學分/);
+  await expect(page.locator('#generate')).toContainText('最低 18 還差 12.5 學分');
+  await min.fill('5');
+  await expect(settings).toContainText('選 18–21 學分還差 12.5 學分');
+  await min.fill('12');
+  await expect(min).toHaveAccessibleDescription(/最低 12 學分還差 6.5 學分/);
+  await min.fill('20');
+  await expect(min).toHaveAccessibleDescription(/最低 20 學分還差 14.5 學分/);
+
+  expect((await solve(page)).plans).toHaveLength(0);
+  const results = page.locator('#plan-results');
+  await expect(results.locator('.note').first()).toContainText('納入的課最多 5.5 學分，比最低 20 還差 14.5 學分');
+  await expect(results.locator('.note').first()).toContainText('尚未排除衝堂');
+  await expect(results.locator('ul.note')).toBeHidden();
+  await results.getByText('其他限制與衝突範例').click();
+  await expect(results.locator('ul.note')).toBeVisible();
+  await results.getByRole('button', { name: /最低改為 .* 學分並重排/ }).click();
+  await expect(results.locator('#plan-detail')).toBeVisible();
+});
+
+test('a partial list offers a higher minimum without claiming the returned plans are the maximum', async ({ page }) => {
+  const offerings = (await (await page.request.get(API + '/api/courses?school=nthu&term=115-1')).json() as Offering[])
+    .filter((o) => o.credits && o.schedule?.length);
+  const picked = offerings.filter((o, i) => offerings.findIndex((x) => x.courseCode === o.courseCode) === i).slice(0, 2);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: picked.map((o) => o.id).join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+  const [a, b] = picked;
+  const slot = { day: 1, start: 490, end: 540, campus: null, weeks: [1], dates: ['2026-09-07'] };
+  const single = { offeringIds: [a.id], credits: 2, score: 88, uncertain: false, explanations: [] };
+  const result: PlanResponse = {
+    complete: false, examined: 250000, reasons: [],
+    candidates: [a, b].map((o) => ({ id: o.id, school: o.school, courseCode: o.courseCode, slots: [slot], uncertain: false, partialDates: false, warnings: [] })),
+    plans: [single, { ...single, offeringIds: [b.id], credits: 3, uncertain: true }]
+  };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result }));
+  await page.getByLabel('希望避開早八').check();
+  await solve(page);
+  const decide = page.locator('.decide');
+  await expect(decide).toContainText('方案 2 學分最高：3 學分 · 1 班 · 時間待確認');
+  await expect(decide).toContainText('比方案 1 多 1 學分。');
+  await expect(decide).toContainText('有早八的日子再扣 10 分');
+  await expect(decide).toContainText('其他組合的學分可能更高');
+  await expect(decide).not.toContainText('已全部列出');
   const sent = page.waitForRequest('**/shortlist/plan/solve');
-  await results.getByRole('button', { name: '最低改為 5.5 學分並重排' }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ minCredits: 5.5, maxCredits: 21, travelMinutes: 45 });
-  await expect(results.getByRole('heading', { name: /方案 1 · 5.5 學分 · 2 班/ })).toBeVisible();
-  await expect(results).toBeFocused();
-  await expect(min).toHaveValue('5.5');
+  await decide.getByRole('button', { name: '最低改為 4 學分並重排' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ minCredits: 4, maxCredits: 21, avoidEarly: true });
+});
+
+test('an outage names the data that cannot be read and offers a retry', async ({ page }) => {
+  await page.context().addCookies([{ name: 'uc_shortlist', value: '1.2', domain: '127.0.0.1', path: '/' }]);
+  await page.goto(`${DOWN}/shortlist/plan`);
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('暫時無法讀取候選班次資料');
+  await expect(alert).toContainText('已讀到清單中的 2 個班次編號，但讀不到課名、學分與上課時間');
+  await expect(alert).toContainText('兩校最新匯入學期也暫時查不到');
+  await expect(page.getByRole('link', { name: '再試一次' })).toHaveAttribute('href', '/shortlist/plan');
+  await expect(page.getByRole('link', { name: /候選清單/ }).first()).toBeVisible();
+  await expect(page.getByText('請核對候選班次的學期')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '產生課表' })).toHaveCount(0);
 });
 
 test('anonymous planning restores conditions and the selected schedule, and exports Taipei dates', async ({ page }) => {
   const offerings = await shortlist(page);
   await expect(page.locator('header').filter({ hasText: '本站最新匯入學期' })).toContainText('尚未匯入的學期暫時無法排課');
-  await expect(page.getByRole('link', { name: '115-1', exact: true }).first()).toHaveAttribute('href', '/?school=nthu&term=115-1');
+  await expect(page.getByRole('link', { name: '清大 115-1', exact: true })).toHaveAttribute('href', '/?school=nthu&term=115-1');
+  await expect(page.getByRole('link', { name: '陽明交大 115-1', exact: true })).toHaveAttribute('href', '/?school=nycu&term=115-1');
   await page.getByRole('button', { name: '設定為 18–21 學分' }).click();
   await expect(page.getByLabel('最低學分')).toBeFocused();
   await expect(page.getByLabel('最低學分')).toHaveValue('18');
@@ -173,13 +256,13 @@ test('same-day plan summaries name every class and only shared dates show a gap'
     headers: { 'cache-control': 'private, no-store' }, json: result
   }));
   await solve(page);
-  const first = page.getByRole('button', { name: '方案 1', exact: true });
-  const second = page.getByRole('button', { name: '方案 2', exact: true });
+  const first = page.getByRole('button', { name: /^方案 1/ });
+  const second = page.getByRole('button', { name: /^方案 2/ });
   for (const o of [a, b]) {
     await expect(first).toContainText(o.title);
-    await expect(first).toHaveAccessibleDescription(new RegExp(`班次 ${o.classCode}`));
+    await expect(first).toHaveAccessibleName(new RegExp(`班次 ${o.classCode}`));
   }
-  await expect(first).toHaveAccessibleDescription(new RegExp(b.title));
+  await expect(first).toHaveAccessibleName(new RegExp(b.title));
   await expect(second).toContainText(a.title);
   await expect(second).not.toContainText(b.title);
   await expect(second).toContainText('比方案 1　減 1 班');
@@ -258,6 +341,8 @@ test('a busy planner retries the same request and returns focus to the new resul
   }, { times: 1 });
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('排課服務忙碌中');
+  await expect(page.locator('.failure')).toContainText('上方的班次與條件都還在');
+  await expect(page.getByLabel('跨校緩衝（分鐘）')).toHaveValue('47');
   const retried = page.waitForRequest('**/shortlist/plan/solve');
   await page.getByRole('button', { name: '再試一次' }).click();
   expect((await retried).postData()).toBe(sent);
@@ -304,7 +389,7 @@ test('phones keep the generate action in reach without covering focused controls
   const overlap = () => page.evaluate(() => document.querySelector('#generate')!.getBoundingClientRect().bottom
     - document.querySelector('#plan-results')!.getBoundingClientRect().top);
   expect(await overlap()).toBeLessThanOrEqual(0);
-  await page.getByRole('button', { name: '方案 2', exact: true }).click();
+  await page.getByRole('button', { name: /^方案 2/ }).click();
   await expect(page.getByRole('heading', { name: /^方案 2 ·/ })).toBeVisible();
   expect(await overlap()).toBeLessThanOrEqual(0);
 
@@ -339,34 +424,35 @@ test('viewing higher credits first rearranges only the returned plans and surviv
     return route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result });
   });
   const cards = page.locator('.options button');
-  const names = () => cards.evaluateAll((list) => list.map((card) => card.getAttribute('aria-label')));
+  const names = () => cards.evaluateAll((list) => list.map((card) => card.textContent?.match(/^方案 \d+/)?.[0]));
   const ranked = ['方案 1', '方案 2', '方案 3', '方案 4'];
   const byCredits = ['方案 2', '方案 4', '方案 3', '方案 1'];
-  const setting = page.locator('#plan-settings').getByRole('radiogroup', { name: '方案顯示順序' });
-  const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '方案顯示順序' });
+  const setting = page.locator('#plan-settings').getByRole('radiogroup', { name: '先看哪種方案' });
+  const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '先看哪種方案' });
 
-  await expect(setting.getByLabel('依原排序')).toBeChecked();
+  await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
   await expect(setting).toHaveAccessibleDescription(/最多五份.*不改變搜尋、分數、方案編號與匯出/);
-  await setting.getByLabel('依原排序').focus();
+  await setting.getByLabel('沿用原本評分').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(setting.getByLabel('先看高學分')).toBeChecked();
+  await expect(setting.getByLabel('盡量多修')).toBeChecked();
+  await expect(page.locator('#generate')).toContainText('盡量多修');
   await solve(page);
   expect(Object.keys(bodies[0]).sort()).toEqual(
     ['avoidEarly', 'maxCredits', 'minCredits', 'offeringIds', 'requiredIds', 'travelMinutes', 'unavailable']);
   expect(bodies[0]).toMatchObject({ minCredits: 0, maxCredits: 21 });
   expect(await names()).toEqual(byCredits);
   await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect(shown).toHaveAccessibleDescription(/只重排這 4 份方案，沒有重新搜尋，編號仍是原排序/);
+  await expect(shown).toHaveAccessibleDescription(/只重排這 4 份，沒有重新搜尋，編號不變/);
 
   // Reordering keeps the chosen plan, and its number still names the exported file.
-  const fourth = page.getByRole('button', { name: '方案 4', exact: true });
+  const fourth = page.getByRole('button', { name: /^方案 4/ });
   await fourth.focus();
   await page.keyboard.press('Enter');
-  await shown.getByLabel('依原排序').check();
+  await shown.getByLabel('沿用原本評分').check();
   expect(await names()).toEqual(ranked);
   await expect(fourth).toHaveAttribute('aria-pressed', 'true');
-  await expect(setting.getByLabel('依原排序')).toBeChecked();
-  await shown.getByLabel('先看高學分').check();
+  await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
+  await shown.getByLabel('盡量多修').check();
   await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 94 分/ })).toBeVisible();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: /下載 ICS/ }).click();
@@ -375,7 +461,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
 
   await page.reload();
   await expect(fourth).toHaveAttribute('aria-pressed', 'true');
-  await expect(setting.getByLabel('先看高學分')).toBeChecked();
+  await expect(setting.getByLabel('盡量多修')).toBeChecked();
   expect(await names()).toEqual(byCredits);
   expect(bodies[1]).toEqual(bodies[0]);
 
@@ -385,7 +471,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(page.getByRole('heading', { name: '找不到符合條件的課表' })).toBeVisible();
   await expect(shown).toHaveCount(0);
   await page.getByRole('button', { name: '重設條件' }).click();
-  await expect(setting.getByLabel('依原排序')).toBeChecked();
+  await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
 });
 
 test('sections left out of planning are listed with their course and reason', async ({ page }) => {

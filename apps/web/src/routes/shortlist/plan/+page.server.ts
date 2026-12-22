@@ -14,7 +14,7 @@ export const load: PageServerLoad = async ({ fetch, parent, setHeaders }) => {
     school,
     term: coverage.data.schools.find((s) => s.slug === school)?.latestTerm ?? null
   })) : null;
-  if (!shortlist.ids.length) return { latest, offerings: [], skipped: [], terms: [], unavailable: shortlist.unavailable };
+  if (!shortlist.ids.length) return { latest, offerings: [], skipped: [], terms: [], saved: 0, unavailable: shortlist.unavailable ? 'shortlist' as const : null };
   const response = await client
     .GET('/api/compare', { params: { query: { ids: shortlist.ids.join(',') } } })
     .catch(() => null);
@@ -26,5 +26,5 @@ export const load: PageServerLoad = async ({ fetch, parent, setHeaders }) => {
     return offering && eligibleForPlanner(offering) ? [] : [{ id, offering: offering ?? null }];
   });
   const terms = [...new Set(offerings.map(({ term }) => term))].sort((a, b) => compareTerms(b, a));
-  return { latest, offerings, skipped, terms, unavailable: !response?.data };
+  return { latest, offerings, skipped, terms, saved: shortlist.ids.length, unavailable: response?.data ? null : 'offerings' as const };
 };

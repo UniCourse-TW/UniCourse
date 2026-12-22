@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { recentSearch } from './offline-cache';
   import { navigating } from '$app/state';
   import type { CourseRanking, School } from '@unicourse/api-client';
   import type { PageData } from '../routes/$types';
@@ -22,6 +24,10 @@
   import type { TableColumn } from './ui/types';
 
   let { schools, terms, overview }: { schools: School[]; terms: string[]; overview: Extract<PageData['content'], { kind: 'overview' }> } = $props();
+
+  // Keep the actual search text private on the shared home screen.
+  let resume = $state<string>();
+  onMount(() => { resume = recentSearch()?.href; });
 
   let trendTerms = $derived.by(() => {
     const slots = terms.filter((term) => /^\d{3,4}-[12]$/.test(term)).map((term) => {
@@ -127,6 +133,7 @@
   <OverviewSearchForm {schools} {terms} {defaultTerm} compact />
   <div class="search-shortcuts">
     {#if defaultTerm}<p class="metadata">預設查 {defaultTerm}</p>{/if}
+    {#if resume}<a class="button text-action" href={resume}>接續上次搜尋</a>{/if}
     <button class="button text-action" form="course-search" name="all_terms" value="1">查全部學期</button>
   </div>
   <nav class="popular" aria-label="跨學期搜尋範例">
@@ -339,6 +346,8 @@
   .eyebrow span { color: var(--brand-ink); }
   h1 { margin: 0; font-size: var(--t-hero); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); text-wrap: balance; }
   .dek { margin: var(--space-2) 0 0; color: var(--ink-2); }
+  .metadata a { position: relative; }
+  .metadata a::after { content: ''; position: absolute; inset: 50% 0 auto; min-block-size: var(--target-min); transform: translateY(-50%); }
   .metadata { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .search-panel { margin-block-start: var(--space-5); padding: var(--space-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-panel); }
   .popular { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-start: var(--space-2); color: var(--muted); font-size: var(--t-sm); }

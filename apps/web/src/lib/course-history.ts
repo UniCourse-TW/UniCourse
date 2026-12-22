@@ -167,3 +167,8 @@ export function fillRatio(enrolled: number | null | undefined, capacity: number 
 
 /** Enrolment at or above 90% of capacity is drawn in the warning colour. */
 export const nearlyFull = 0.9;
+
+export function seatStatus(ratio: number | null) {
+  if (ratio == null || ratio < nearlyFull) return null;
+  return ratio > 1 ? '超額' : ratio === 1 ? '額滿' : '接近額滿';
+}

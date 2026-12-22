@@ -3,6 +3,7 @@
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref } from '$lib/overview-paths';
   import { scheduleLines } from '$lib/schedule';
+  import { fillRatio, seatStatus } from '$lib/course-history';
   import { reportedCapacity } from '$lib/schools-offerings';
   import Badge from '$lib/ui/Badge.svelte';
   import DataTable from '$lib/ui/DataTable.svelte';
@@ -122,13 +123,15 @@
   {@const capacity = reportedCapacity(row)}
   <span class="enrollment">
     {#if row.enrolled != null && capacity != null}
+      {@const status = seatStatus(fillRatio(row.enrolled, capacity))}
       <span class="enrollment-value"><span class="ui-tabular">{displayValue(row.enrolled)} / {displayValue(capacity)}</span>
-        {#if capacity > 0 && row.enrolled >= capacity * .9}
+        {#if status}
           <small class="capacity-note" title={row.enrolled >= capacity ? '匯入時已達校方公布名額' : `匯入時餘 ${displayValue(capacity - row.enrolled)} 名`}>
-            {row.enrolled > capacity ? '超額' : row.enrolled === capacity ? '額滿' : `餘 ${displayValue(capacity - row.enrolled)} 名`}
+            {status}
           </small>
         {/if}
       </span>
+      {#if capacity > row.enrolled && status}<small class="publication-note">匯入時餘 {displayValue(capacity - row.enrolled)} 名</small>{/if}
     {:else if row.enrolled != null}
       <span class="ui-tabular">{displayValue(row.enrolled)} 人</span>{#if !mostlyUnpublishedCapacity}<small class="publication-note">名額未公布</small>{/if}
     {:else if capacity != null}

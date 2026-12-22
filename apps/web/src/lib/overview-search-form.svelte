@@ -141,7 +141,7 @@
     {@render searchButton()}
     {#if keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId)} id={hintId}>{keywordHint}{#if empty && ready && filters?.query}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">選學校、學期會更新結果，編輯中請按「搜尋」</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
+    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}><span class="live-note">換學校或學期會立即更新。修改文字或進階條件後，請按「搜尋」。</span><span class="static-note">調整條件後按「搜尋」</span></p>{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if selectedSchool && !empty}{@render departmentField(filters.department)}{/if}
@@ -263,6 +263,8 @@
     /* Above results the form is for adjusting, so it takes one line per row of fields: the keyword's label is
        spoken (its placeholder says the same) and 開課單位 sits inside its frame like 學校 and 學期. */
     .result-filters .keyword-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    .result-filters .form-foot { column-gap: var(--space-1); }
+    .result-filters summary { padding-inline-end: 0; }
     .result-filters > .department-field label { display: flex; align-items: center; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); }
     .result-filters > .department-field label > span { flex: none; padding-inline-start: var(--space-2); color: var(--muted); font-weight: 600; }
     .result-filters > .department-field input { flex: 1; min-width: 0; border: 0; background: transparent; }
@@ -272,7 +274,7 @@
   }
   /* Large text (the container is narrow in ems): every field gets its own row so the chosen school and
      term stay readable instead of being cut to「所…」「11…」. Needs an inline-size container ancestor. */
-  @container (max-width: 19em) {
+  @container (max-width: 16em) {
     form:not(.compact) { grid-template-columns: minmax(0, 1fr) auto; }
     form:not(.compact) > .keyword { grid-column: 1; }
     form:not(.compact) > .submit { grid-area: 1 / 2; }

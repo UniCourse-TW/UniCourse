@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fillRatio, seatStatus } from './course-history';
   import { displayValue } from './ui/format';
 
   /**
@@ -19,8 +20,8 @@
 
   let seats = $derived(capacity === 0 && enrolled != null && enrolled > 0 ? null : capacity ?? null);
   let count = $derived(enrolled ?? null);
-  let ratio = $derived(count != null && seats ? count / seats : null);
-  let status = $derived(ratio == null ? null : ratio > 1 ? '超額' : ratio >= 1 ? '額滿' : ratio >= 0.9 ? '接近額滿' : null);
+  let ratio = $derived(fillRatio(count, seats));
+  let status = $derived(seatStatus(ratio));
   let scale = $derived(Math.max(scaleMax ?? 0, seats ?? 0, count ?? 0, 1));
   let spoken = $derived(
     count == null && seats == null ? '修課人數與名額都未公布'

@@ -107,8 +107,10 @@
   </div>
   {#if actions}<div class="actions">{@render actions()}</div>{/if}
   <dl class="facts">
-    {#if !selfName}<div class="fact teachers"><dt>教師</dt><dd>
-      {#each offering.instructors as name, index (name)}{#if index > 0}、{/if}{#if linkTeachers && name !== selfName}<a class="name" href={instructorHref(offering.school, name)}>{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</a>{:else}<span class="name">{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</span>{/if}{:else}<span class="missing">未公布</span>{/each}
+    {#if !selfName}<div class="fact teachers" class:many={offering.instructors.length > 1}><dt>教師</dt><dd>
+      {#each offering.instructors as name, index (name)}
+        <span class="teacher-name">{#if linkTeachers && name !== selfName}<a class="name" href={instructorHref(offering.school, name)}>{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</a>{:else}<span class="name">{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</span>{/if}{#if index < offering.instructors.length - 1}、{/if}</span>
+      {:else}<span class="missing">未公布</span>{/each}
     </dd></div>{/if}
     <div class="fact when"><dt>時間地點</dt><dd>
       {#each shown as line, index (index)}<span class="line">{@render meeting(parts(line))}</span>{:else}<span class="missing">未公布</span>{/each}
@@ -155,7 +157,9 @@
   .fact { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); gap: var(--space-2); min-inline-size: 0; }
   dt { color: var(--muted); font-size: var(--t-xs); line-height: 1.9; }
   dd { margin: 0; min-inline-size: 0; color: var(--ink); word-break: keep-all; overflow-wrap: break-word; }
-  .name { white-space: nowrap; }
+  .teachers dd { display: flex; align-items: center; flex-wrap: wrap; }
+  .teacher-name { display: inline-flex; align-items: center; min-inline-size: 0; max-inline-size: 100%; }
+  .name { min-inline-size: 0; word-break: normal; overflow-wrap: anywhere; }
   .line { display: block; }
   .part { display: inline-block; max-inline-size: 100%; }
   .more, .missing, .sep { color: var(--muted); }
@@ -172,12 +176,14 @@
     .teachers { grid-area: 1 / 1; }
     .teachers ~ .credits { grid-area: 1 / 2; grid-template-columns: auto auto; }
     .teachers ~ .credits.implied { display: block; }
-    .teachers ~ .credits.implied dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .teachers.many, .teachers.many ~ .credits { grid-area: auto / 1 / auto / -1; }
+    .teachers.many ~ .credits, .teachers.many ~ .credits.implied { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); }
+    .teachers:not(.many) ~ .credits.implied dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
   /* Large text: each label sits above its value, so values keep the full width. */
-  :global(html[data-large-text]) .facts > .fact { grid-column: 1 / -1; grid-row: auto; grid-template-columns: 1fr; gap: 0; }
+  :global(html[data-large-text]) .facts > .fact, :global(html[data-large-text]) .facts .teachers.many ~ .credits.implied { grid-column: 1 / -1; grid-row: auto; grid-template-columns: 1fr; gap: 0; }
   @container (max-width: 15em) {
-    .facts > .fact, .facts > .teachers ~ .credits { grid-column: 1 / -1; grid-row: auto; grid-template-columns: 1fr; gap: 0; }
+    .facts > .fact, .facts > .teachers.many ~ .credits.implied, .facts > .teachers ~ .credits { grid-column: 1 / -1; grid-row: auto; grid-template-columns: 1fr; gap: 0; }
   }
   /* Wide: the four facts in one aligned row. */
   @container (min-width: 46rem) {

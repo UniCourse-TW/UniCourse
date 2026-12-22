@@ -855,7 +855,8 @@
   .school-cols { min-block-size: 2.25rem; border-block-end: 1px solid var(--line); background: var(--table-head); color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
   .school-cols::after { content: ''; }
   .crawl-line { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
-  .crawl-line a { color: var(--brand-ink); }
+  .crawl-line a { position: relative; color: var(--brand-ink); }
+  .crawl-line a::after { content: ''; position: absolute; inset: 50% 0 auto; min-block-size: var(--target-min); transform: translateY(-50%); }
   .s-name :global(.pill), .s-name :global(span) { vertical-align: 1px; }
   .school-cols .n, .s-n { text-align: end; }
   .school { border-block-start: 1px solid var(--line); }

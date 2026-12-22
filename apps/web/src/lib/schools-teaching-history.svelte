@@ -65,7 +65,7 @@
             {:else if point.partial}<i class="partial-key" aria-hidden="true"></i>{/if}
           </a>
         {:else}
-          <span class="no-record"><span aria-hidden="true">—</span><span class="visually-hidden">未開課</span></span>
+          <span class="no-record"><span aria-hidden="true">—</span><span class="visually-hidden">無授課紀錄</span></span>
         {/if}
       </td>
     {/each}
@@ -78,7 +78,7 @@
       <ul class="matrix-legend" id={`${id}-legend`} aria-label="授課矩陣圖例" role="list">
         <li>每格：已公布人次・班次</li>
         {#if showBars}<li>滿格 {displayValue(maxEnrollment)} 人次</li>{/if}
-        <li>— 未開課</li>
+        <li>— 無授課紀錄</li>
         {#if points.some((point) => point?.partial)}<li><i class="partial-key" aria-hidden="true"></i>只收錄部分班次（推估）</li>{/if}
       </ul>
       <p class="scroll-hint" class:overflow id={`${id}-hint`}>橫向捲動查看較早學年</p>

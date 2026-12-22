@@ -134,6 +134,13 @@
       {/each}
     </div>
 
+    {#if pathname !== '/' && page.status < 400}
+      <form class="quick-search" role="search" aria-label="跨校查課" method="GET" action="/">
+        <input name="q" type="search" maxlength="100" required placeholder="課名、教師或課號" aria-label="跨校查課關鍵字" />
+        <button aria-label="查課">{@render searchIcon()}</button>
+      </form>
+    {/if}
+
     <div class="tools">
       <a href="/shortlist" class="nav-shortlist icon-action" aria-current={pathname.startsWith('/shortlist') && page.status < 400 ? 'page' : undefined}
         aria-label={`候選清單 ${shortlistCount} 班${data.shortlist.source === 'local' ? '（存在這個瀏覽器）' : ''}`} title="候選清單">
@@ -257,7 +264,16 @@
   .toast a, .toast button { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
   .toast .toast-close { min-inline-size: var(--target-min); justify-content: center; margin-inline-start: auto; text-decoration: none; font-size: var(--t-lg); }
   .toast :is(a, button):focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+  .quick-search { display: none; }
   .nav-search { text-decoration: none; }
+  @container shell (min-width: 66rem) {
+    .quick-search { display: flex; align-items: center; margin-inline-start: auto; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); }
+    .quick-search input { width: 12rem; min-block-size: var(--target-min); padding-inline: var(--space-3) 0; border: 0; background: transparent; color: var(--ink); font: inherit; }
+    .quick-search input::placeholder { color: var(--muted); }
+    .quick-search button { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); color: var(--brand-ink); background: transparent; border: 0; cursor: pointer; }
+    .quick-search + .tools { margin-inline-start: 0; }
+    .quick-search + .tools .nav-search { display: none; }
+  }
   .nav-search span { display: none; }
   @media (min-width: 56rem) {
     .nav-search { display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); font-size: var(--t-base); font-weight: 650; }

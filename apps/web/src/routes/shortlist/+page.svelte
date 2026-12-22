@@ -55,6 +55,9 @@
   let chosen = $derived((selection ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
   let ordered = $derived(groups.flatMap(([, list]) => list.map((item) => item.offering.id)).filter((id) => chosen.includes(id)));
   let crossTerm = $derived(groups.filter(([, list]) => list.some(({ offering }) => chosen.includes(offering.id))).length > 1);
+  // Offer the remaining older sections only when all fit. Keep an explicit selection untouched.
+  let remaining = $derived(selection === null && items.length <= COMPARE_LIMIT
+    ? groups.slice(1).flatMap(([, list]) => list.map(({ offering }) => offering)) : []);
   let otherTerms = $derived.by(() => {
     const newest = groups[0]?.[1];
     if (newest?.length !== 1 || chosen.length !== 1 || chosen[0] !== newest[0].offering.id) return [];
@@ -238,8 +241,13 @@
     <p class="after-error"><a href="/#course-search">去查課 →</a></p>
   {:else if !shortlist.ids.length}
     <div class="empty">
-      <h2>還沒有候選班次</h2>
-      <p>在搜尋結果或課程頁按「加入」，存 2–{COMPARE_LIMIT} 班就能在這裡並排比較。清大和陽明交大的班次也能用來排課。</p>
+      {#if signedIn && shortlist.pendingLocal.length}
+        <h2>帳號尚無候選班次</h2>
+        <p>這個瀏覽器有 {shortlist.pendingLocal.length} 班待匯入。存到帳號後，就能在這裡勾選比較。</p>
+      {:else}
+        <h2>還沒有候選班次</h2>
+        <p>在搜尋結果或課程頁按「加入」，存 2–{COMPARE_LIMIT} 班就能在這裡並排比較。清大和陽明交大的班次也能用來排課。</p>
+      {/if}
       <a class="button primary" href="/#course-search">去查課</a>
       <p class="empty-note">{#if signedIn}加入的班次會存到帳號 @{data.user?.username}，換裝置登入也看得到。{:else}未登入時清單只存在這個瀏覽器；<a href={loginHref('/shortlist')}>登入</a>後加入的班次會存到帳號。{/if}</p>
     </div>
@@ -278,6 +286,10 @@
       {#if enhanced && otherTerms.length}
         <button class="button" onclick={() => setPicked([...chosen, ...otherTerms.map(({ id }) => id)])}>
           跨學期補選同課 {otherTerms.length} 班（{[...new Set(otherTerms.map(({ term }) => term))].join('、')}）
+        </button>
+      {:else if enhanced && remaining.length}
+        <button class="button" onclick={() => setPicked([...chosen, ...remaining.map(({ id }) => id)])}>
+          補選其餘 {remaining.length} 班（{[...new Set(remaining.map(({ term }) => term))].join('、')}）
         </button>
       {/if}
       {#if selection !== null}

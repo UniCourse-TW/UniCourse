@@ -41,18 +41,25 @@
   <h1>清交智慧排課</h1>
   <p>最多產生五份同學期週課表，可匯出行事曆。不代表選課成功。</p>
   {#if data.latest}
-    <p>本站最新匯入學期為
-      {#each data.latest as { school, term }, index}
-        {#if index}、{/if}{school === 'nthu' ? '清大' : '陽明交大'}
-        {#if term}<a href={`/?school=${school}&term=${encodeURIComponent(term)}`}>{term}</a>{:else}尚無資料{/if}
-      {/each}。尚未匯入的學期暫時無法排課。</p>
-  {:else}
+    <p class="latest">本站最新匯入學期
+      {#each data.latest as { school, term }}
+        {@const name = school === 'nthu' ? '清大' : '陽明交大'}
+        {#if term}<a href={`/?school=${school}&term=${encodeURIComponent(term)}`}>{name} {term}</a>{:else}<span>{name}尚無資料</span>{/if}
+      {/each}
+      <span>尚未匯入的學期暫時無法排課。</span>
+    </p>
+  {:else if !data.unavailable}
     <p>暫時無法查詢兩校最新匯入學期，請核對候選班次的學期。</p>
   {/if}
 </header>
 
 {#if data.unavailable}
-  <ErrorState level={2} title="暫時無法讀取候選清單" description="請稍後再試。" retryHref="/shortlist/plan" />
+  {@const terms = data.latest ? '' : '兩校最新匯入學期也暫時查不到。'}
+  {#if data.unavailable === 'shortlist'}
+    <ErrorState level={2} title="暫時無法讀取帳號的候選清單" description={`目前無法確認存了哪些班次，所以不能排課。${terms}請稍後再試一次。`} retryHref="/shortlist/plan" />
+  {:else}
+    <ErrorState level={2} title="暫時無法讀取候選班次資料" description={`已讀到清單中的 ${data.saved} 個班次編號，但讀不到課名、學分與上課時間，所以不能排課。${terms}請稍後再試一次。`} retryHref="/shortlist/plan" />
+  {/if}
 {:else if !data.offerings.length}
   <section>
     <h2>先加入清大或陽明交大的班次</h2>
@@ -83,6 +90,8 @@
   h1 { font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   h2 { font-size: var(--t-lg); }
   p { margin-block-start: var(--space-1); color: var(--ink-2); font-size: var(--t-base); }
+  .latest { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+  .latest a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   header p + p { color: var(--muted); font-size: var(--t-sm); }
   @media (max-width: 40rem) { header { margin-block-end: var(--space-2); } }
   noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }

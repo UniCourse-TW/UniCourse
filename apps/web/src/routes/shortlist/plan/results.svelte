@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
   import { schoolShort, sectionCode } from '$lib/shortlist-format';
   import { calendar, clock, download, weekdays, type Section } from './calendar';
@@ -10,7 +11,7 @@
     request: PlanRequest;
     current: Offering[];
     term: string;
-    creditGuide: { largest: number; pair: number | null };
+    creditGuide: { total: number };
     retryWithMinimum: (min: number) => void;
     index: number;
     order: Order;
@@ -18,20 +19,25 @@
 
   let plan = $derived(result.plans[index]);
   let shown = $derived(arrange(result.plans, order));
-  let orderHelp = $derived.by(() => {
-    if (order === 'rank') return '依序比較時間是否確認、分數、學分。';
-    const unchanged = shown.every((i, position) => i === position) ? '目前與原排序相同。' : '';
-    // Only a complete search returning fewer than five plans has listed every combination.
-    const others = result.complete && result.plans.length < 5 ? '' : '其他組合的學分可能更高。';
-    return `只重排這 ${result.plans.length} 份方案，沒有重新搜尋，編號仍是原排序。${unchanged}${others}`;
+  let orderHelp = $derived(`只重排這 ${result.plans.length} 份，沒有重新搜尋，編號不變。${order === 'credits' && shown.every((i, position) => i === position) ? '目前與原排序相同。' : ''}`);
+  const round = (n: number) => Math.round(n * 100) / 100;
+  // Fewer than five plans from a complete search are every possible combination.
+  let exhaustive = $derived(result.complete && result.plans.length < 5);
+  // The open plan counts as the highest when it ties. Otherwise take the best ranked of the highest.
+  let highest = $derived.by(() => {
+    const top = arrange(result.plans, 'credits')[0] ?? 0;
+    return plan?.credits === result.plans[top]?.credits ? index : top;
   });
-  // Prefer a target already met by a returned combination, even if it ranks below this plan.
-  let higherTarget = $derived.by(() => {
-    const combination = result.plans.find((option) => option.credits > creditGuide.largest);
-    if (combination) return combination.credits;
-    // With fewer than five results, a complete search has already shown every possible plan.
-    return result.complete && result.plans.length < 5 ? null : creditGuide.pair;
+  // The next minimum worth searching: above every returned plan, within what the sections can add up to.
+  let nextTarget = $derived.by(() => {
+    if (!plan || exhaustive) return null;
+    const credits = result.plans[highest].credits;
+    const ceiling = Math.min(creditGuide.total, request.maxCredits);
+    return credits < ceiling ? Math.min(Math.floor(credits) + 1, ceiling) : null;
   });
+  // Without a plan, say how far the credits fall short before listing individual conflicts.
+  let shortage = $derived(plan ? 0 : round(request.minCredits - creditGuide.total));
+  let attainable = $derived(result.suggestedMinCredits ?? null);
   let sections = $derived<Section[]>(result.candidates.map((candidate) => ({
     candidate, offering: current.find((o) => o.id === candidate.id)!
   })));
@@ -68,6 +74,27 @@
       return { when, lines, change, days: days.size };
     });
   });
+
+  /** How plan `a` differs from plan `b`, e.g. 多 4 學分、多 1 班、多 1 天、評分低 2 分. */
+  function difference(a: number, b: number) {
+    const [x, y] = [result.plans[a], result.plans[b]];
+    const score = round(x.score - y.score);
+    const parts = ([
+      [x.credits - y.credits, '學分'],
+      [x.offeringIds.length - y.offeringIds.length, '班'],
+      [previews[a].days - previews[b].days, '天']
+    ] as const).filter(([n]) => round(n)).map(([n, unit]) => `${n > 0 ? '多' : '少'} ${Math.abs(round(n))} ${unit}`);
+    if (score) parts.push(`評分${score > 0 ? '高' : '低'} ${Math.abs(score)} 分`);
+    return parts.join('、');
+  }
+
+  async function open(i: number) {
+    index = i;
+    await tick();
+    const heading = document.getElementById('plan-detail');
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
+  }
 
   function explain(reason: string) {
     return reason.replace(/已達 [0-9]+ 個搜尋節點上限/u, '已達運算上限')
@@ -109,11 +136,18 @@
     <p class="note">已達運算上限。{plan ? '目前列出已找到的方案，仍可能有更合適的組合。' : '仍可能有符合條件的組合。'}請減少候選班次後再試。</p>
   {/if}
 
-  {#if result.reasons.length}
+  {#snippet reasons()}
     <ul class="note">
       {#each result.reasons as reason}<li>{explain(reason)}</li>{/each}
     </ul>
+  {/snippet}
+  {#if shortage > 0}
+    <p class="note"><strong>納入的課最多 {creditGuide.total} 學分，比最低 {request.minCredits} 還差 {shortage} 學分。</strong>每門只能取一班，此上限尚未排除衝堂。</p>
+  {:else if attainable != null}
+    <p class="note"><strong>已找到 {attainable} 學分的組合，比最低 {request.minCredits} 少 {round(request.minCredits - attainable)} 學分。</strong>這不一定是最高學分。</p>
   {/if}
+  <!-- Once the credits explain the result, single conflicts are examples. A conflict between required sections is not. -->
+  {#if result.reasons.length && attainable == null}{@render reasons()}{/if}
 
   {#if !plan}
     <div class="relax">
@@ -122,32 +156,47 @@
         <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
       {/if}
       <a href="#min-credits">調整學分範圍</a>
+      {#if shortage > 0}
+        <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
+        <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
+      {/if}
       <a href="#sections">更換候選或必留班次</a>
       {#if request.unavailable.length}<a href="#blocks">調整保留時段</a>{/if}
       {#if request.travelMinutes}<a href="#travel">檢查跨校緩衝</a>{/if}
     </div>
+    {#if result.reasons.length && attainable != null}
+      <details><summary>其他限制與衝突範例</summary>{@render reasons()}</details>
+    {/if}
   {:else}
-    {#if chosen.length === 1}
-      <div class="single">
-        <p><strong>方案 {index + 1} 只排了 1 班（{plan.credits} 學分）。</strong>已達最低 {request.minCredits} 學分。上課天數少，扣分也少，高分不代表學分最多。</p>
-        {#if higherTarget}
-          {@const target = higherTarget}
+    <div class="decide">
+      {#if result.plans.length > 1}
+        <PlanOrder id="order-results" bind:value={order} avoidEarly={request.avoidEarly} help={orderHelp} />
+        {@const top = result.plans[highest]}
+        <p>
+          {#if highest !== index}
+            <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
+          {:else}
+            <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
+          {/if}
+        </p>
+      {/if}
+      <p class="help">分數看上課天數，每天扣 2 分{request.avoidEarly ? '，有早八的日子再扣 10 分' : ''}。學分不加分，同分才比學分。{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}其他組合的學分可能更高。{:else}目前條件下沒有學分更高的組合。{/if}</p>
+      <div class="actions">
+        {#if highest !== index}<button type="button" class="primary" onclick={() => open(highest)}>直接看方案 {highest + 1}（{result.plans[highest].credits} 學分）</button>{/if}
+        {#if nextTarget != null}
+          {@const target = nextTarget}
           <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
-        {:else}
-          <a href="#min-credits">調整學分範圍 ↑</a>
-          <a href="#sections">調整納入班次 ↑</a>
         {/if}
       </div>
-    {/if}
-    {#if result.plans.length > 1}<PlanOrder id="order-results" bind:value={order} help={orderHelp} />{/if}
+    </div>
     <a class="skip" href="#schedule">查看方案 {index + 1} 的上課時段 ↓</a>
     <div class="options" role="group" aria-label="切換方案">
       {#each shown as i (i)}
         {@const option = result.plans[i]}
         {@const preview = previews[i]}
-        <button type="button" aria-label={`方案 ${i + 1}`} aria-describedby={`summary-${i}`} aria-pressed={i === index} onclick={() => index = i}>
+        <button type="button" aria-pressed={i === index} onclick={() => index = i}>
           <span>方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}</span>
-          <span id={`summary-${i}`}>{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}
+          <span class="summary">{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}
             <span class="when">{preview.days ? `已知 ${preview.days} 天 · ` : ''}{preview.when}
               <span class="courses">
                 {#if i !== index}<strong>比方案 {index + 1}　{preview.change}</strong>{/if}
@@ -160,7 +209,7 @@
     </div>
 
     <section class="score">
-      <h3 aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
+      <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
       <p>{plan.explanations.join(' ')}</p>
       {#if plan.uncertain}<p class="note"><strong>時間待確認，仍可能衝堂。</strong>保留時段和通勤緩衝也須自行核對。</p>{/if}
       <details class="roster">
@@ -234,9 +283,11 @@
 <style>
   #plan-results { margin-block-start: var(--space-6); }
   .summary { color: var(--ink-2); font-weight: 600; }
-  .single { margin-block-start: var(--space-2); padding: var(--space-3); border-radius: var(--radius-control); background: var(--brand-wash); }
-  .single button { margin-block-start: var(--space-2); }
-  .single a { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-inline-end: var(--space-3); font-weight: 650; }
+  .decide { margin-block: var(--space-2) var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
+  .decide > :global(.order) { margin-block-start: 0; }
+  .decide > .help { font-size: var(--t-sm); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .actions button { margin-block-start: var(--space-2); }
   .roster a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .roster strong { color: var(--brand-ink); font-size: var(--t-sm); }
   .roster li { border-block-start: 1px solid var(--line); }
@@ -246,7 +297,7 @@
   .courses { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); font-weight: 600; color: var(--ink); }
   .courses strong { color: var(--brand-ink); }
   .options .selected { margin-inline-start: var(--space-2); }
-  .options span[id] { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
+  .options .summary { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .score p { margin-block-start: var(--space-1); }
   h3 { font-size: var(--t-lg); }
   .score { margin-block-end: var(--space-4); }
