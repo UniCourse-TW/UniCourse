@@ -202,8 +202,8 @@
     <ErrorState level={2} title="暫時無法讀取候選清單" description={shortlist.unavailable ? '帳號裡的清單沒有遺失，請稍後再試。' : '清單沒有遺失，但目前無法取得班次資料，請稍後再試。'} retryHref={here} />
   {/if}
 
-  {#if shortlist.source === 'account' && shortlist.pendingLocal.length && !shortlist.unavailable}
-    <PendingLocal ids={shortlist.pendingLocal} sections={data.pending} {enhanced} compared={data.compared} ondone={() => focusAfterRemoval(null)} />
+  {#if data.user && shortlist.source === 'account' && shortlist.pendingLocal.length && !shortlist.unavailable}
+    <PendingLocal account={data.user.username} ids={shortlist.pendingLocal} sections={data.pending} {enhanced} compared={data.compared} ondone={() => focusAfterRemoval(null)} />
   {/if}
 
   {#if shortlist.unavailable || data.listError}
@@ -223,7 +223,8 @@
     <div class="empty">
       {#if signedIn && shortlist.pendingLocal.length}
         <h2>帳號尚無候選班次</h2>
-        <p>這個瀏覽器有 {shortlist.pendingLocal.length} 班待匯入。存到帳號後，就能在這裡勾選比較。</p>
+        {#if data.pending?.length}<p>這個瀏覽器有 {data.pending.length} 班待匯入。存到帳號後，就能在這裡勾選比較。</p>
+        {:else}<p>也可以直接查課，加入新班次。</p>{/if}
       {:else}
         <h2>還沒有候選班次</h2>
         <p>在搜尋結果或課程頁按「加入」，存 2–{COMPARE_LIMIT} 班就能在這裡並排比較。清大和陽明交大的班次也能用來排課。</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { tick } from 'svelte';
   import { enhance } from '$app/forms';
   import { invalidate } from '$app/navigation';
@@ -11,6 +12,7 @@
    * names the sections (public catalog data only, no account) before they are merged or thrown away.
    */
   interface Props {
+    account: string;
     ids: string[];
     /** What the IDs are, as far as the catalog knows them; `null` when it could not be read. */
     sections: Pick<Offering, 'id' | 'title' | 'schoolName' | 'term' | 'classCode'>[] | null;
@@ -20,7 +22,7 @@
     /** The panel is gone, so the page decides where keyboard focus goes. */
     ondone: () => void;
   }
-  let { ids, sections, enhanced, compared, ondone }: Props = $props();
+  let { account, ids, sections, enhanced, compared, ondone }: Props = $props();
 
   const SHOWN = 3;
   type LocalAction = 'import' | 'discard';
@@ -73,7 +75,7 @@
           // Disabling the pressed button (or removing the panel) drops focus; leave it alone if it moved on.
           const lost = !document.activeElement || document.activeElement === document.body || document.activeElement === submitter;
           if (!confirming?.isConnected) { if (lost) ondone(); }
-          else if (done) close();
+          else if (done && lost) close();
           else if (lost) submitter?.focus();
         }
       };
@@ -97,15 +99,19 @@
       {#if sections.length > SHOWN}
         <details><summary>其餘 {sections.length - SHOWN} 班</summary>{@render names(sections.slice(SHOWN))}</details>
       {/if}
-      {#if unknown > 0}<p>{sections.length ? '另有' : '有'} {unknown} 班找不到資料，無法存到帳號。</p>{/if}
+      {#if unknown > 0}<p>{sections.length ? '另有' : '有'} {unknown} 班找不到資料，無法存到帳號，仍會留在這個瀏覽器。</p>{/if}
     </div>
   {:else}
-    <p>暫時讀不到課名，班次仍保留在這個瀏覽器。</p>
+    <p>暫時讀不到課名，班次仍保留在這個瀏覽器。<a href={page.url.pathname + page.url.search} data-sveltekit-reload>重新讀取班次</a></p>
   {/if}
   <div class="actions">
-    <form method="POST" action={`?/import${query}`} use:enhance={manage('import')}>
-      <button class="button primary" disabled={pending !== null} aria-busy={pending === 'import'}>{pending === 'import' ? '存入中…' : `把 ${ids.length} 班存到帳號`}</button>
-    </form>
+    {#if sections?.length}
+      <form method="POST" action={`?/import${query}`} use:enhance={manage('import')}>
+        <input type="hidden" name="account" value={account} />
+        <input type="hidden" name="ids" value={sections.map(({ id }) => id).join('.')} />
+        <button class="button primary" disabled={pending !== null} aria-busy={pending === 'import'}>{pending === 'import' ? '存入中…' : `把 ${sections.length} 班存到帳號`}</button>
+      </form>
+    {/if}
     <!-- A disclosure, so the second step also exists without JavaScript. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape is a shortcut for the cancel button.) -->
     <details class="discard" bind:this={confirming} {onkeydown}>

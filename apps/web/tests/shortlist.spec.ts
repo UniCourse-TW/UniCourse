@@ -351,6 +351,36 @@ test('the server clears only confirmed sections, and never a signed-out visitor�
   expect(await localList(page)).toBe(third);
 });
 
+test('import saves only the named sections and keeps missing and later additions in the browser', async ({ page }) => {
+  const [first, later] = await currentIds(page, 2);
+  await signedInWith(page, [first, '999999999']);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const panel = page.getByRole('region', { name: '尚未存到帳號的候選' });
+  await page.context().addCookies([{ name: 'uc_shortlist', value: `${later}.${first}.999999999`, domain: '127.0.0.1', path: '/' }]);
+  await panel.getByRole('button', { name: /班存到帳號/ }).click();
+  await expect.poll(() => localList(page), { timeout: 3000 }).toBe(`${later}.999999999`);
+  await expect(panel.getByRole('button', { name: '把 1 班存到帳號' })).toBeVisible();
+  await expect(page.locator('#item-' + first)).toBeVisible();
+  await expect(page.locator('#item-' + later)).toHaveCount(0);
+  await panel.getByRole('button', { name: '把 1 班存到帳號' }).click();
+  await expect(page.locator('#item-' + later)).toBeVisible();
+  await expect(panel.getByRole('button', { name: /班存到帳號/ })).toHaveCount(0);
+  await expect(panel).toContainText('找不到資料');
+  expect(await localList(page)).toBe('999999999');
+});
+
+test('a pending import cannot save the browser list to a different signed-in account', async ({ page }) => {
+  const [first] = await currentIds(page, 1);
+  await signedInWith(page, [first]);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const other = await register(page);
+  await page.context().addCookies([{ name: 'uc_session', value: other.token, domain: '127.0.0.1', path: '/' }]);
+  await page.getByRole('button', { name: '把 1 班存到帳號' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '登入帳號已變更' }).first()).toBeVisible({ timeout: 3000 });
+  expect(await localList(page)).toBe(first);
+  expect((await (await page.request.get(`${API}/api/me/saved`)).json()).items).toEqual([]);
+});
+
 test('two tabs changing the browser list at once both keep their change', async ({ page }) => {
   const { current, older } = await linearIds(page);
   await page.context().addCookies([{ name: 'uc_shortlist', value: `${current}.${older}`, domain: '127.0.0.1', path: '/' }]);

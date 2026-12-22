@@ -49,8 +49,11 @@ async function account(token) {
 
 /** Posts the import form the way the enhanced page does; returns the action result and the new uc_shortlist. */
 async function importList(token, local) {
+  const form = new FormData();
+  form.set('account', (await (await api(token, '/api/auth/me')).json()).username);
+  form.set('ids', local.join('.'));
   const response = await fetch(`${WEB}/shortlist?/import`, {
-    method: 'POST', body: new FormData(), redirect: 'manual',
+    method: 'POST', body: form, redirect: 'manual',
     headers: {
       cookie: `uc_session=${token}; uc_shortlist=${local.join('.')}`,
       origin: WEB, accept: 'application/json', 'x-sveltekit-action': 'true'

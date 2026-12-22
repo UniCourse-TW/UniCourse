@@ -4,7 +4,6 @@ import { safeNext } from '$lib/community-paths';
 import { catalog } from '$lib/server/catalog';
 import { field } from '$lib/server/community-forms';
 import { COMPARE_LIMIT, SHORTLIST_LIMIT, loadShortlist, parseIds, readLocal, writeLocal } from '$lib/server/shortlist';
-import { leftAfterImport } from '$lib/shortlist-import';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ fetch, parent, url }) => {
@@ -96,22 +95,34 @@ export const actions = {
     return finish(event, form, { action: 'remove', id, count: local.length });
   },
 
-  /** Merges this browser's list into the signed-in account, then forgets the browser copy. */
+  /** A different tab may have changed the account or the browser list since this panel was shown. */
   import: async (event) => {
     const form = await event.request.formData();
     if (!event.locals.user) return failure(401, 'import', '請先登入，才能把清單存到帳號。');
+    if (field(form, 'account') !== event.locals.user.username) {
+      return failure(409, 'import', '登入帳號已變更，沒有匯入。請重新整理並確認帳號。');
+    }
     const local = readLocal(event.cookies);
-    if (!local.length) return finish(event, form, { action: 'import', count: 0, added: 0 });
+    const confirmed = parseIds(field(form, 'ids'));
+    const importing = local.filter((id) => confirmed.includes(id));
+    if (!importing.length || importing.length !== confirmed.length) {
+      return failure(409, 'import', '瀏覽器清單已變更，沒有匯入。請重新核對班次。');
+    }
     const result = await catalog(event.fetch)
-      .POST('/api/me/saved', { body: { offeringIds: [...local].reverse() } })
+      .POST('/api/me/saved', { body: { offeringIds: importing.reverse() } })
       .catch(() => null);
-    if (!result?.data) return failure(result?.response.status === 401 ? 401 : 503, 'import', UNAVAILABLE);
-    writeLocal(event, leftAfterImport(local, result.data.items.map((item) => item.offeringId), result.data.overLimit));
+    if (result?.response.status === 401) return failure(401, 'import', '登入已過期，請重新登入後再試。');
+    if (!result?.data) return failure(503, 'import', UNAVAILABLE);
+    const saved = new Set(result.data.items.map((item) => item.offeringId));
+    writeLocal(event, local.filter((id) => !saved.has(id)));
     if (result.data.overLimit > 0) {
       return fail(409, {
         action: 'import' as const, id: undefined,
         message: `帳號清單已滿（最多 ${SHORTLIST_LIMIT} 班），加入了 ${result.data.added} 班，另外 ${result.data.overLimit} 班沒有加入，仍留在這個瀏覽器；移出一些班次後可以再存一次。`
       });
+    }
+    if (result.data.unknown) {
+      return failure(409, 'import', `已加入 ${result.data.added} 班。另有 ${result.data.unknown} 班找不到資料，仍留在這個瀏覽器。`);
     }
     return finish(event, form, { action: 'import', count: result.data.items.length, added: result.data.added });
   },
