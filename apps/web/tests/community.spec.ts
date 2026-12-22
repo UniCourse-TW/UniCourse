@@ -343,6 +343,11 @@ test.describe('without JavaScript', () => {
     await page.goto(`/u/${username}`);
     expect(await page.locator('.bio').innerText()).toBe('第一行\n第二行');
 
+    await page.goto('/forum?compose=1');
+    const title = page.getByLabel('標題', { exact: true });
+    await title.click();
+    await expect(title).toBeFocused();
+    await page.getByRole('link', { name: '關閉發文表單' }).click();
     const nav = page.getByRole('navigation', { name: '主要導覽' });
     await nav.getByLabel('帳號選單').click();
     await nav.getByRole('button', { name: '登出' }).click();

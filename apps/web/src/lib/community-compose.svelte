@@ -38,7 +38,7 @@
   // The details element works on its own without scripting. Upgrade its contents to a
   // modal so focus and swipes cannot reach the page behind the drawer.
   $effect(() => {
-    if (!open || !dialog) return;
+    if (!hydrated || !open || !dialog) return;
     const modal = dialog;
     modal.showModal();
     void focusTitle();
@@ -132,7 +132,7 @@
 
 <details class="compose" bind:this={details} {open} ontoggle={onToggle}>
   <summary class="cm-btn"><span aria-hidden="true">＋</span> 發表文章</summary>
-  <dialog bind:this={dialog} aria-labelledby="{id}-title" oncancel={close}>
+  <dialog open={!hydrated} bind:this={dialog} aria-labelledby="{id}-title" oncancel={close}>
   <a class="backdrop" href={closeHref} onclick={close} tabindex="-1" aria-hidden="true"></a>
   <section class="drawer" aria-labelledby="{id}-title">
     <header>
@@ -151,6 +151,8 @@
           if (result.type === 'error') {
             submitting = false;
             disconnected = true;
+            await tick();
+            dialog.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' });
             return;
           }
           await update({ reset: false });
@@ -242,8 +244,7 @@
 
 <style>
   /* Keep the no-JS disclosure usable. A closed details hides this fallback as well. */
-  dialog { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; background: none; }
-  .compose[open] dialog { display: block; }
+  dialog { position: fixed; z-index: 60; inset: 0; margin: 0; padding: 0; border: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; background: none; }
   dialog::backdrop { background: transparent; }
   :global(html:has(.compose[open])) { overflow: hidden; }
   .compose > summary { list-style: none; }
@@ -356,6 +357,7 @@
   }
   .submit { position: sticky; inset-block-end: calc(-1 * var(--space-8)); z-index: 1; display: flex; gap: var(--space-2); align-items: center; padding-block: var(--space-3) max(var(--space-3), env(safe-area-inset-bottom)); border-block-start: 1px solid var(--line); background: var(--bg); }
   .drawer { scroll-padding-block: 4rem 6rem; }
+  .cm-alert { scroll-margin-block-end: 1rem; }
   @media (max-height: 30rem) { header, .submit { position: static; } }
 
   @media (max-width: 40rem) {

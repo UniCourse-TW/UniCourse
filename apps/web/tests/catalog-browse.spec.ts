@@ -51,6 +51,8 @@ test('filtering an instructor keeps the way back to the course it was opened fro
   await expect(back).toBeVisible();
   await page.getByRole('combobox', { name: '課程' }).selectOption('DEMO201');
   const applied = page.getByRole('group', { name: '已套用的篩選' });
+  // Wait for the second GET to replace the one-chip state before removing the term.
+  await expect(applied.getByRole('link')).toHaveCount(2);
   await applied.getByRole('link', { name: '移除篩選：114-2 學期' }).click();
   await expect(applied.getByRole('link')).toHaveCount(1);
   await page.getByRole('link', { name: '清除篩選' }).click();
