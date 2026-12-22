@@ -6,6 +6,9 @@ The UTF-8 query form and linked syllabi are public without login. The query host
 `robots.txt` on 2026-11-26 (Taipei). No crawler-specific terms, bulk export, or public JSON endpoint
 were linked from the inspected query and syllabus pages. The crawler uses the official HTML query,
 with the shared `UniCourseBot` user agent, rate limit and retry policy.
+Since 2026-12 a GET of `crseqry_all?p_year=…` redirects to the `crseqry_all2` form (a browser following it gets an
+empty form), so the crawler POSTs `p_year`, `v_emi` and `v_crseno` to `crseqry_all2`, the form's own action. Its
+table has the same columns in another order; the parser reads them by header (`src/samples/list-115-1-all2.html`).
 
 ## Run
 

@@ -3,6 +3,8 @@ import { parseDescription, parseList, parseSyllabusOffering, sourceUrl } from '.
 
 const digits = '0123456789';
 const fallbackCourse = new URL('Syllabus_main?v_strm=1141&v_class_nbr=3746', sourceUrl);
+// Since 2026-12 a GET of crseqry_all with query parameters redirects to the crseqry_all2 form, which takes them by POST.
+const queryUrl = new URL('crseqry_all2', sourceUrl).href;
 
 export const crawler = defineCrawler({
   school: 'nchu',
@@ -17,12 +19,10 @@ export const crawler = defineCrawler({
     let requests = 0;
 
     async function queryList(emi: string, suffix = ''): Promise<Offering[]> {
-      const query = new URL(sourceUrl);
-      query.searchParams.set('p_year', yearTerm);
-      query.searchParams.set('v_emi', emi);
-      if (suffix) query.searchParams.set('v_crseno', suffix);
+      const form = new URLSearchParams({ p_year: yearTerm, v_emi: emi });
+      if (suffix) form.set('v_crseno', suffix);
       requests++;
-      const response = await http.fetch(query.href);
+      const response = await http.fetch(queryUrl, { method: 'POST', body: form });
       if (response.ok) {
         const rows = parseList(await response.text(), yearTerm);
         if (suffix && rows.some((row) => !String(row.extra?.選課號碼).endsWith(suffix))) {
@@ -44,7 +44,7 @@ export const crawler = defineCrawler({
           return rows;
         }
       }
-      throw new Error(`GET ${query.href} -> HTTP ${response.status}`);
+      throw new Error(`POST ${queryUrl} ${form} -> HTTP ${response.status}`);
     }
 
     for (const emi of ['N', 'Y']) {
