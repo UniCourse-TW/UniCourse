@@ -364,8 +364,12 @@
 
   <!-- Site ratings and site threads side by side; indexed posts from other sites get the full width below. -->
   <div class="community" class:combined={communityEmpty}>
-    <CommunityRatings ratings={data.ratings} user={data.user} {form} courseCode={course.courseCode}
-      firstDiscussionHref={communityEmpty ? discussionHref : undefined} />
+    <!-- Ratings belong to the course: its other terms keep the form, another course starts a new one. -->
+    {#key courseKey(course.school, course.courseCode)}
+      <CommunityRatings ratings={data.ratings} user={data.user} {form} courseCode={course.courseCode}
+        courseOfferings={history.rows.flatMap((row) => row.offerings.map((offering) => offering.id))}
+        firstDiscussionHref={communityEmpty ? discussionHref : undefined} />
+    {/key}
 
     {#if !communityEmpty}
       <section class="forum" aria-labelledby="forum-title">

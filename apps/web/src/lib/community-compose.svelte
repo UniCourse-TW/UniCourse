@@ -4,6 +4,7 @@
   import { profileHref } from '$lib/community-paths';
   import { parseTags } from '$lib/community-format';
   import type { School } from '$lib/community-types';
+  import { confirmLeaving } from '$lib/unsent-draft';
   import { onMount, tick } from 'svelte';
 
   interface Draft {
@@ -37,6 +38,18 @@
   let submitting = $state(false);
   let disconnected = $state(false);
   let dialog: HTMLDialogElement;
+  let composeForm: HTMLFormElement | undefined = $state();
+  let posted = false;
+
+  confirmLeaving('文章尚未發表。確定要離開並捨棄草稿嗎？', () => {
+    if (!composeForm || posted) return false;
+    const fields = new FormData(composeForm);
+    return (
+      ['title', 'content'].some((name) => String(fields.get(name) ?? '').trim()) ||
+      tagValue !== parseTags(seedTags).join(', ') ||
+      courseCode.trim() !== seedCourse
+    );
+  });
 
   // The details element works on its own without scripting. Upgrade its contents to a
   // modal so focus and swipes cannot reach the page behind the drawer.
@@ -49,12 +62,17 @@
   });
 
   // Live state, seeded from the draft (a failed submission keeps what was typed). Writable
-  // deriveds so SSR renders the seeded values too.
-  let contentLength = $derived([...draft.content].length);
-  let school = $derived(draft.school);
-  let courseCode = $derived(draft.courseCode);
+  // deriveds so SSR renders the seeded values too. The seeds compare by value: filtering the list
+  // rebuilds `draft`, which must not reset fields whose prefill stayed the same.
+  let seedContent = $derived(draft.content);
+  let seedSchool = $derived(draft.school);
+  let seedCourse = $derived(draft.courseCode);
+  let seedTags = $derived(draft.tags);
+  let contentLength = $derived([...seedContent].length);
+  let school = $derived(seedSchool);
+  let courseCode = $derived(seedCourse);
   let invalidCourse = $derived(courseError && !disconnected && school === draft.school && courseCode === draft.courseCode);
-  let tags = $derived(parseTags(draft.tags).slice(0, MAX_TAGS));
+  let tags = $derived(parseTags(seedTags).slice(0, MAX_TAGS));
   let tagText = $state('');
   let course = $state<{ status: 'idle' | 'checking' | 'found' | 'missing' | 'unavailable'; title?: string }>({ status: 'idle' });
 
@@ -152,10 +170,13 @@
       method="POST"
       action="/forum?/create"
       class="cm-form"
+      bind:this={composeForm}
       use:enhance={() => {
         submitting = true;
         disconnected = false;
         return async ({ result, update }) => {
+          // Only the redirect to the new post is a success; an expired session redirects to sign-in.
+          posted = result.type === 'redirect' && result.location.startsWith('/forum/');
           if (result.type === 'error') disconnected = true;
           else await update({ reset: false });
           submitting = false;

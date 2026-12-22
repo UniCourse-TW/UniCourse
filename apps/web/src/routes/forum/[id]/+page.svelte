@@ -1,11 +1,12 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import '$lib/community-ui.css';
   import { authorName, dateTime, postTypeLabels, scoreSign, shortDateTime, signed } from '$lib/community-format';
   import { courseSearchHref, forumHref, loginHref, postHref, profileHref } from '$lib/community-paths';
   import type { Author } from '$lib/community-types';
+  import { confirmLeaving } from '$lib/unsent-draft';
   import Badge from '$lib/ui/Badge.svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { PageProps } from './$types';
@@ -28,7 +29,13 @@
   let here = $derived(page.url.pathname);
   let schoolName = $derived(post.school ? (data.schoolNames[post.school] ?? post.school) : '');
   let replyDraft = $derived(form?.action === 'reply' && 'content' in form ? (form.content ?? '') : '');
-  let replyText = $derived(replyDraft);
+  // A different thread starts with an empty box; reloading the same one (a vote) keeps the text.
+  let threadId = $derived(post.id);
+  let replyText = $derived.by(() => {
+    void threadId;
+    // Only initialise from a server-rendered failure. Other actions replace form, not the draft.
+    return untrack(() => replyDraft);
+  });
   let replyLength = $derived([...replyText].length);
   let replyEmpty = $derived(!replyText.trim());
   let pendingVotes = $state<number[]>([]);
@@ -36,6 +43,19 @@
   let announcement = $state('');
   let hydrated = $state(false);
   onMount(() => (hydrated = true));
+
+  let replyBox: HTMLTextAreaElement | undefined = $state();
+  let threadDeleted = false;
+  function hasEdits(item: Item) {
+    if (item.author.username !== user?.username) return false;
+    const title = document.getElementById(`edit-title-${item.id}`);
+    const content = document.getElementById(`edit-content-${item.id}`);
+    return (title instanceof HTMLInputElement && title.value !== item.title)
+      || (content instanceof HTMLTextAreaElement && content.value !== item.content.replace(/\r\n?/g, '\n'));
+  }
+  confirmLeaving('還有未儲存的修改或回覆。確定要離開並捨棄內容嗎？', () =>
+    !threadDeleted && (Boolean(replyBox?.value.trim()) || hasEdits(post) || post.replies.some(hasEdits))
+  );
 
   // Replies read oldest first; long threads can flip to newest first (a plain link, so it works without JS).
   const SORT_TOGGLE_AT = 5;
@@ -95,6 +115,12 @@
         posted?.scrollIntoView({ block: 'center' });
       }
     };
+  };
+
+  // Deleting the thread already asked, and its unsent reply has nowhere left to go.
+  const remove: SubmitFunction = () => async ({ result, update }) => {
+    threadDeleted = result.type === 'redirect' && result.location === '/forum';
+    await update();
   };
 
   const messageFor = (id: number) =>
@@ -163,7 +189,7 @@
       <div class="manage" role="group" aria-label={label}>
       <p class="manage-note">{label}</p>
       <!-- Re-created after each save so the panels close again. -->
-      {#key `${item.updatedAt}|${item.title}|${item.content}`}
+      {#key `${item.id}|${item.updatedAt}|${item.title}|${item.content}`}
         {#if isAuthor}
           {@const draft = editDraft(item)}
           <details class="panel editing" open={form?.action === 'edit' && form.target === item.id && 'message' in form}>
@@ -185,7 +211,9 @@
                 {#if hydrated}
                   <button type="button" class="cm-btn quiet" onclick={(event) => {
                     const panel = event.currentTarget.closest('details');
-                    event.currentTarget.form?.reset();
+                    const form = event.currentTarget.form!;
+                    if (item.title !== undefined) form.querySelector<HTMLInputElement>('[name=title]')!.value = item.title;
+                    form.querySelector('textarea')!.value = item.content;
                     if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
                   }}>取消編輯</button>
                 {/if}
@@ -195,7 +223,7 @@
         {/if}
         <details class="panel danger">
           <summary class="action delete">刪除<span class="cm-sr">這則{kind}</span></summary>
-          <form method="POST" action="?/delete" class="confirm" use:enhance>
+          <form method="POST" action="?/delete" class="confirm" use:enhance={remove}>
             <input type="hidden" name="target" value={item.id} />
             <p>{kind === '文章' ? '刪除後整串討論（含所有回覆）都會隱藏，無法復原。' : '刪除這則回覆後無法復原。'}</p>
             {#if hydrated}
@@ -381,10 +409,12 @@
               <label for="reply-content" class="cm-sr">{replyLabel}</label>
             {/if}
             {#if firstReplyGuide}<p class="reply-guide" id="reply-guide">{firstReplyGuide}</p>{/if}
-            <textarea id="reply-content" class="cm-input" name="content" required readonly={replying} rows="2" maxlength="20000" defaultValue={replyDraft}
-              placeholder={post.replies.length ? replyPrompt : undefined}
-              aria-describedby={firstReplyGuide ? 'reply-guide reply-identity reply-status' : 'reply-identity reply-status'}
-              oninput={(event) => { announcement = ''; replyText = event.currentTarget.value; autogrow(event.currentTarget); }}></textarea>
+            {#key threadId}
+              <textarea id="reply-content" class="cm-input" name="content" bind:this={replyBox} required readonly={replying} rows="2" maxlength="20000" defaultValue={replyDraft}
+                placeholder={post.replies.length ? replyPrompt : undefined}
+                aria-describedby={firstReplyGuide ? 'reply-guide reply-identity reply-status' : 'reply-identity reply-status'}
+                oninput={(event) => { announcement = ''; replyText = event.currentTarget.value; autogrow(event.currentTarget); }}></textarea>
+            {/key}
             {#if !post.replies.length}{@render identity(replyAuthor)}{/if}
           </div>
           <div class="row submit-row">

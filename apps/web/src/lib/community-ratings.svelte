@@ -5,6 +5,7 @@
   import Stars from '$lib/community-stars.svelte';
   import { loginHref, profileHref } from '$lib/community-paths';
   import type { CommunityUser, MyRating, Rating, RatingStats } from '$lib/community-types';
+  import { confirmLeaving } from '$lib/unsent-draft';
   import type { SubmitFunction } from '@sveltejs/kit';
 
   interface RatingForm {
@@ -20,12 +21,15 @@
     user,
     form,
     courseCode,
+    courseOfferings,
     firstDiscussionHref
   }: {
     ratings: { stats: RatingStats; list: Rating[]; mine: MyRating | null } | undefined;
     user: CommunityUser | null;
     form: RatingForm | null | undefined;
     courseCode: string;
+    /** Offerings known to be this same course: their pages keep this form and what is typed in it. */
+    courseOfferings: string[];
     firstDiscussionHref?: string;
   } = $props();
 
@@ -42,13 +46,30 @@
   let editorOpen = $derived(!ratings?.mine || Boolean(form?.action));
   let rounded = $derived(ratings?.stats.average == null ? 0 : Math.round(ratings.stats.average));
 
+  let rateForm: HTMLFormElement | undefined = $state();
+  // Reviews posted without JavaScript are stored with CRLF line breaks.
+  const entry = (score: unknown, text: unknown) => `${score ?? ''}|${String(text ?? '').replace(/\r\n/g, '\n').trim()}`;
+  const typed = (fields: FormData) => entry(fields.get('score'), fields.get('review'));
+  const current = () => (rateForm ? typed(new FormData(rateForm)) : undefined);
+  /** The stored rating, or what deleting it left behind in the form. */
+  let settled = $derived(entry(ratings?.mine?.score, ratings?.mine?.review));
+  confirmLeaving('課程評價尚未送出。確定要離開並捨棄內容嗎？', (to) =>
+    Boolean(rateForm) && current() !== settled &&
+    !(to?.route.id === page.route.id && courseOfferings.includes(to?.params?.id ?? ''))
+  );
+
   /** Keeps the typed review after saving; deleting asks first (without JavaScript it deletes directly). */
-  const submit: SubmitFunction = ({ action, cancel }) => {
-    if (action.search.includes('unrate') && !confirm('確定要刪除你對這門課的評價嗎？刪除後無法復原。')) {
+  const submit: SubmitFunction = ({ action, formData, cancel }) => {
+    const deleting = action.search.includes('unrate');
+    if (deleting && !confirm('確定要刪除你對這門課的評價嗎？刪除後無法復原。')) {
       cancel();
       return;
     }
-    return async ({ update }) => update({ reset: false });
+    return async ({ result, update }) => {
+      const untouched = current() === typed(formData);
+      await update({ reset: false });
+      if (deleting && untouched && result.type === 'success') settled = current() ?? settled;
+    };
   };
 </script>
 
@@ -136,7 +157,7 @@
             <span>我要評分</span><span class="edit"><span class="caret" aria-hidden="true"></span></span>
           {/if}
         </summary>
-        <form method="POST" action="?/rate" class="rate" use:enhance={submit}>
+        <form method="POST" action="?/rate" class="rate" bind:this={rateForm} use:enhance={submit}>
           <fieldset>
             <legend>{ratings.mine ? '更新我的評分' : '我的評分'}</legend>
             <div class="scores">
