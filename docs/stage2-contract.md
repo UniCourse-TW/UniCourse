@@ -60,6 +60,11 @@ active offerings only. Institutions without data remain in the directory with em
   a partial code, then instructor or department matches. It breaks ties by term and published
   enrollment, newest and largest first. Both Chinese and English titles participate. Explicit
   enrollment sort puts unpublished values last; explicit title sort is ascending.
+- Optional search filters apply before pagination. `day` is 1–7, Monday through Sunday.
+  `period` is one case-sensitive school period code. When both are set they must match
+  the same meeting. `credits` is an exact, finite, non-negative number. `openSeats=true`
+  requires published enrollment below published capacity at import time. A missing
+  value cannot match its corresponding filter.
 - `GET /api/schools/{school}/departments/{department}?term=` accepts an optional exact term.
   `total` and `offerings` match the filter, while `terms` always lists all available terms, newest
   first. A known department with no matches in the selected term returns 200 with an empty list.

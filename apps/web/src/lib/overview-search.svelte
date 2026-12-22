@@ -38,7 +38,7 @@
   let allTerms = $derived(overviewSearchHref({ ...filters, term: 'all' }));
   let allSchools = $derived(overviewSearchHref({ ...filters, school: '', department: '' }));
   let hasFilters = $derived(Boolean(extraLabels.length || filters.school || filters.department || filters.term !== 'all'));
-  /** The term came from the 「newest term」 default, not from the student: said as a default, not as their filter. */
+  /** The term came from the API default, not from the student: said as a default, not as their filter. */
   let termDefault = $derived(filters.term !== 'all' && !page.url.searchParams.get('term'));
   let courses = $derived(result?.courses ?? []);
   let enrollmentMax = $derived(Math.max(1, ...courses.flatMap((course) =>
@@ -244,7 +244,7 @@
     <div class="active-filters" role="group" aria-label="已套用的篩選">
       {#if extraLabels.length || filters.school || filters.department || !termDefault}<span class="applied-word">已套用</span>{/if}
       {#if filters.school}<a class="active-chip" href={allSchools} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
-      {#if filters.term !== 'all'}<a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? `只看最新的 ${filters.term} 學期：改查全部學期` : `移除篩選：${filters.term} 學期`}>{termDefault ? '只看最新的 ' : ''}{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.term !== 'all'}<a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? `預設查 ${filters.term} 學期：改查全部學期` : `移除篩選：${filters.term} 學期`}>{termDefault ? '預設查 ' : ''}{filters.term} 學期 <span aria-hidden="true">×</span></a>{/if}
       {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
       {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
       {#if !isEmpty && (extraLabels.length || filters.school || filters.department || !termDefault)}<a class="clear" href={relaxed}>清除篩選</a>{/if}
