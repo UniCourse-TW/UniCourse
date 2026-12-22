@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { catalog } from '$lib/server/catalog';
 import { loadCourseExternalReviews } from '$lib/server/course-external-reviews';
 import { browseRatings } from '$lib/schools-offering-ratings';
+import { compareFields, compareReturnHref, readCompareOrigin } from '$lib/compare-return';
 import { buildTeachingMatrix, offeringEdition } from '$lib/schools-offerings';
 import type { PageServerLoad } from './$types';
 
@@ -66,6 +67,13 @@ export const load: PageServerLoad = async ({ fetch, params, url }) => {
   const fromRow = fromId ? offerings.find((row) => String(row.id) === fromId) : undefined;
   const from = fromRow ? { id: String(fromRow.id), title: fromRow.title, term: fromRow.term, classCode: fromRow.classCode ?? null } : null;
 
+  // Opened from a comparison: the address is rebuilt from checked IDs, independently of `from`.
+  const origin = readCompareOrigin(url.searchParams);
+  const compare = origin && {
+    href: compareReturnHref(origin), fields: compareFields(origin),
+    label: `${origin.ids.length} 班${origin.differences ? '・只看差異' : ''}`
+  };
+
   const matrix = buildTeachingMatrix(offerings, offerings.length === instructor.summary.offerings);
   const matrixRows = matrix.rows.map((row) => ({ ...row, department: latestByCourse.get(row.id)?.department ?? null }));
 
@@ -76,7 +84,7 @@ export const load: PageServerLoad = async ({ fetch, params, url }) => {
     externalReviews: externalReviews?.data ?? null,
     courseReviews: courseReviews.filter(({ count }) => count > 0),
     listed: offerings.length,
-    from,
+    from, compare,
     updatedAt: offeringEdition(offerings)
   };
 };

@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount, untrack, type Snippet } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import type { CompareItem, CompareNote } from '@unicourse/api-client';
   import { averageScore } from '$lib/community-format';
+  import { compareFields, compareHref, rememberPosition, returnedTo, savedPosition, teacherAnchor } from '$lib/compare-return';
   import { compareTerms } from '$lib/course-history';
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
@@ -20,20 +21,30 @@
   import { displayValue } from '$lib/ui/format';
   import { scheduleSlots } from '$lib/schedule';
   import { eligibleForPlanner, meetingLabels } from '../offerings';
-  import type { PageProps } from './$types';
+  import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
 
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
   let notes = $derived(data.comparison?.notes ?? []);
-  let differencesOnly = $state(false);
-  let showCandidates = $state(true);
+  // `diff=1` opens the differences directly (a return link, a reload or a shared address).
+  let differencesOnly = $state(untrack(() => data.differences));
+  let showCandidates = $state(untrack(() => !data.differences));
 
   function toggleDifferences() {
     differencesOnly = !differencesOnly;
     notesOpen = false;
     showCandidates = !differencesOnly;
+    const url = new URL(location.href);
+    if (differencesOnly) url.searchParams.set('diff', '1');
+    else url.searchParams.delete('diff');
+    replaceState(url, page.state);
   }
+  /** The browser's own Back button returns to the same view too. */
+  export const snapshot: Snapshot<{ differencesOnly: boolean; showCandidates: boolean }> = {
+    capture: () => ({ differencesOnly, showCandidates }),
+    restore: (value) => ({ differencesOnly, showCandidates } = value)
+  };
   let needsCandidates = $derived(items.length >= 2 && !data.shortlist.unavailable && !data.shortlist.ids.length);
   let changeHref = $derived(items.length >= 2 ? `/shortlist?pick=${items.map(({ offering }) => offering.id).join('.')}` : '/shortlist');
   function important(note: CompareNote) {
@@ -50,7 +61,7 @@
   let unsaved = $derived(items.flatMap(({ offering }, index) => data.shortlist.ids.includes(offering.id) ? [] : [letters[index]]));
   /**
    * Sections of a shared link that were not saved when this page showed them. Their button stays after
-   * adding (as 「已加入 移出」), so focus and the way to take it back do not vanish under the reader.
+   * adding (as a status and a separate 「移出」 button), so focus and the way to take it back do not vanish under the reader.
    */
   const offered = new SvelteSet<string>();
   $effect(() => {
@@ -91,7 +102,7 @@
 
   function without(id: string) {
     const rest = items.map((item) => item.offering.id).filter((other) => other !== id);
-    return `/shortlist/compare?ids=${rest.join('.')}`;
+    return compareHref(rest, differencesOnly);
   }
 
   let crossSchool = $derived(notes.some((note) => note.kind === 'different_schools'));
@@ -259,13 +270,35 @@
 
   /** 「不比這班」 changes only this view: say so, and offer the previous set back. */
   function dropped(index: number) {
-    const previous = page.url.pathname + page.url.search;
+    const previous = location.pathname + location.search;
     // An undo notice: it stays until closed or the reader leaves the comparison (no 8-second timeout).
     const saved = data.shortlist.ids.includes(items[index].offering.id);
     shortlistUi.notify({ text: `已從這次比較拿掉 ${letters[index]}${saved ? '，它仍在候選清單' : ''}`, tone: 'done', undo: { label: '復原', run: () => { shortlistUi.dismiss(); void goto(previous); } } });
   }
   let heading = $state<HTMLHeadingElement>();
+  function teacherHref(item: CompareItem, name: string) {
+    const fields = compareFields({ ids: data.ids, differences: differencesOnly, at: item.offering.id });
+    return `${instructorHref(item.offering.school, name)}?${new URLSearchParams(fields)}`;
+  }
+
+  /** Back from a teacher: the link that was followed takes focus, at the same height on the screen. */
+  function resumeAt(id: string, name: string | undefined) {
+    const links = [...document.querySelectorAll<HTMLElement>(`[data-teacher="${id}"]`)].filter((link) => link.getClientRects().length);
+    const link = links.find((candidate) => candidate.textContent === name) ?? links[0];
+    if (!link) return heading?.focus();
+    const top = savedPosition(id);
+    if (top != null && top >= 0 && top < innerHeight - link.offsetHeight) scrollBy({ top: link.getBoundingClientRect().top - top, behavior: 'instant' });
+    else link.scrollIntoView({ block: 'center', behavior: 'instant' });
+    link.focus({ preventScroll: true });
+  }
+
   afterNavigate(({ from, type }) => {
+    const returned = type === 'link' || type === 'enter' ? returnedTo(page.url.hash) : null;
+    if (returned) {
+      // After the router's own fragment handling, which runs in a timeout and would take the focus away.
+      setTimeout(() => resumeAt(returned, from?.params?.name));
+      return;
+    }
     // The columns were re-lettered: start reading again at the heading instead of a link that is gone.
     if ((type === 'link' || type === 'goto') && from?.url.pathname === '/shortlist/compare'
         && from.url.search !== page.url.search) heading?.focus();
@@ -295,31 +328,21 @@
   const shortcuts = new Map([['schedule', '時間'], ['teacher', '教師'], ['credits', '學分'], ['seats', '名額']]);
   let highlights = $derived(split(groups[0].rows).shown.filter((row) => shortcuts.has(row.key)));
 
-  /** Phone: the floating letter legend appears only once the candidate list has scrolled away. */
-  let candList = $state<HTMLElement>();
-  let pastCands = $state(false);
-  let hasLegend = $state(false);
-  $effect(() => {
-    if (!candList || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => {
-      pastCands = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-    });
-    observer.observe(candList);
-    hasLegend = true;
-    return () => observer.disconnect();
-  });
+  /** Phone: jumps stop below the pinned key, however many lines its names take. */
+  let keyHeight = $state(0);
 </script>
 
-{#snippet foldedLine(rows: Row[])}
+{#snippet foldedLine(rows: Row[], anchors = false)}
   <ul class="folded">
-    {#each rows as row (row.key)}<li><span class="folded-label">{row.label}</span> {@render row.cell(items[0])}</li>{/each}
+    {#each rows as row (row.key)}<li id={anchors && row.key === 'teacher' ? teacherAnchor(items[0].offering.id) : undefined}><span class="folded-label">{row.label}</span> {@render row.cell(items[0])}</li>{/each}
   </ul>
 {/snippet}
 
 {#snippet missingText(text = '未公布')}<span class="missing">{text}</span>{/snippet}
 
 {#snippet teacherCell(item: CompareItem)}
-  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a href={instructorHref(item.offering.school, name)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
+  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a class="teacher" href={teacherHref(item, name)} data-teacher={item.offering.id}
+    onclick={(event) => rememberPosition(item.offering.id, event.currentTarget.getBoundingClientRect().top)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
 {/snippet}
 
 {#snippet scheduleCell(item: CompareItem)}
@@ -456,13 +479,13 @@
   {/if}
 {/snippet}
 
-{#snippet phoneValues(row: RowValues, showSection = false)}
+{#snippet phoneValues(row: RowValues, showSection = false, anchors = false)}
   {#if same(row)}
     <div class="p-cell only" class:chart={row.chart}>{@render row.cell(items[0])}</div>
   {:else}
     <dl>
       {#each cells(row) as group (group.join())}
-        <div class="p-cell" class:chart={row.chart}>
+        <div class="p-cell" class:chart={row.chart} id={anchors ? teacherAnchor(items[group[0]].offering.id) : undefined}>
           <dt>
             {#each group as index (index)}
               <span class="identity">
@@ -481,12 +504,6 @@
       {/each}
     </dl>
   {/if}
-{/snippet}
-
-{#snippet legendEntries()}
-  {#each items as item, index (item.offering.id)}
-    <span title={offeringLabel(item.offering)}><span class="letter tiny">{letters[index]}</span><span class="legend-name">{legend[index]}</span></span>
-  {/each}
 {/snippet}
 
 {#snippet candidate(item: CompareItem, index: number)}
@@ -525,7 +542,8 @@
 <div class="compare-page">
   <nav class="back" aria-label="返回">
     {#if needsCandidates}
-      <a href="#compare-save" onclick={() => showCandidates = true}>加入候選再換班 ↓</a>
+      <a class="on-wide" href="#compare-save-wide">加入候選再換班 ↓</a>
+      <a class="on-phone" href="#compare-save" onclick={() => showCandidates = true}>加入候選再換班 ↓</a>
     {:else}
       <a href={changeHref}><span aria-hidden="true">←</span> 候選清單</a>
     {/if}
@@ -538,6 +556,8 @@
         <button class="button filter" onclick={toggleDifferences}>
           {differencesOnly ? '顯示全部' : '只看差異'}
         </button>
+      {:else if hasMatches || differencesOnly}
+        <a class="button filter" href={compareHref(data.ids, !differencesOnly)}>{differencesOnly ? '顯示全部' : '只看差異'}</a>
       {/if}
     </div>
     {#if allDemo || (items.length && !unsaved.length && !data.shortlist.unavailable)}
@@ -567,15 +587,14 @@
     <nav class="p-jump" id="compare-jumps" tabindex="-1" aria-label="跳到比較項目">
       {#each highlights as row (row.key)}
         <a href={`#p-${row.key}`} aria-label={row.label}>{shortcuts.get(row.key)}</a>
-      {:else}
-        <a href="#p-offering">班次</a>
       {/each}
       <a href="#p-course">歷年</a>
       <a href="#p-reviews">評價</a>
+      <a href="#compare-sections" aria-label="班次資訊與操作" onclick={() => showCandidates = true}>班次</a>
     </nav>
     {#if data.shortlist.unavailable}
       <p class="limit-note">暫時無法確認哪些班次已存到帳號，仍可查看這次比較。</p>
-    {:else if unsaved.length && !needsCandidates}
+    {:else if unsaved.length}
       <p class="limit-note">其中 {unsaved.length} 班未加入候選（{unsaved.join('、')}）。</p>
     {:else if addedHere}
       <p class="limit-note done">這次比較的 {items.length} 班都已在候選清單。</p>
@@ -608,12 +627,8 @@
       </section>
     {/if}
 
-    {#if needsCandidates}
-      <p class="limit-note" id="compare-save" tabindex="-1">
-        其中 {unsaved.length} 班未加入候選（{unsaved.join('、')}）。<br />先在要保留的班次旁按「加入」，再換班。
-      </p>
-    {/if}
     <div class="desktop">
+      {#if needsCandidates}<p class="limit-note save-hint" id="compare-save-wide" tabindex="-1">先在要保留的班次旁按「加入」，再換班。</p>{/if}
       <div class="table-scroll" role="region" aria-label="班次比較表">
         <table class="grid">
           <caption class="sr-only">並排比較 {items.length} 個班次；欄是班次，列是比較項目</caption>
@@ -652,22 +667,14 @@
       </div>
     </div>
 
-    <div class="phone" class:inline-labels={!hasLegend || legend.some((name) => name.length > 18)}>
-      <!-- Floats only after the candidate list below has scrolled away (never both at once); needs JavaScript. -->
-      {#if pastCands}
-        <div class="legend floating" aria-hidden="true">{@render legendEntries()}</div>
-      {/if}
-      <div bind:this={candList}>
-        {#if differencesOnly}
-          {#if !showCandidates}<div class="legend">{@render legendEntries()}</div>{/if}
-          <button class="show-candidates" aria-expanded={showCandidates} aria-controls="compare-candidates" onclick={() => showCandidates = !showCandidates}>
-            {showCandidates ? '收合班次資訊' : '查看完整班次與操作'}
-          </button>
-        {/if}
-        <ol class="cands" id="compare-candidates" aria-label="比較的班次" hidden={!showCandidates}>
-          {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index)}</li>{/each}
-        </ol>
-      </div>
+    <div class="phone" class:inline-labels={legend.some((name) => name.length > 18)} style:--key-height={enhanced ? `${keyHeight}px` : undefined}>
+      <!-- Pinned by CSS for the whole comparison, so a jump, a scroll or a page without JavaScript never
+           leaves the letters unexplained. Large text names every value instead (see the styles). -->
+      <ul class="key" aria-label="班次代號" bind:offsetHeight={keyHeight}>
+        {#each items as item, index (item.offering.id)}
+          <li title={offeringLabel(item.offering)}><span class="letter tiny">{letters[index]}</span><span class="legend-name" aria-hidden="true">{legend[index]}</span><span class="sr-only">{offeringLabel(item.offering)}</span></li>
+        {/each}
+      </ul>
       {#each groups as group (group.key)}
         {@const parts = split(group.rows)}
         <section class="p-group" aria-labelledby={`p-${group.key}`}>
@@ -682,13 +689,13 @@
               <div class="p-row" class:brief={['teacher', 'credits', 'requirement', 'language'].includes(row.key)} class:same={allSame} id={`p-${row.key}`} tabindex="-1">
                 {#if shortcuts.has(row.key)}<a class="jump-back" href="#compare-jumps">回目錄 ↑</a>{/if}
                 <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
-                {@render phoneValues(row, crossSchool && (row.key === 'schedule' || row.key === 'seats'))}
+                {@render phoneValues(row, crossSchool && (row.key === 'schedule' || row.key === 'seats'), row.key === 'teacher')}
               </div>
             {/each}
             {#if parts.folded.length}
               <div class="p-row p-same">
                 <h3>全部相同<span class="row-hint">{parts.folded.length} 項，各班一樣</span></h3>
-                {@render foldedLine(parts.folded)}
+                {@render foldedLine(parts.folded, true)}
               </div>
             {/if}
           {/snippet}
@@ -716,11 +723,26 @@
           <a class="jump-back" href="#compare-jumps">回比較目錄 ↑</a>
         </section>
       {/each}
+      <!-- Full names, course links and the add/drop actions follow the values they would push off the first screen. -->
+      <section class="p-group" aria-labelledby="compare-sections">
+        <h2 tabindex="-1" id="compare-sections">班次資訊與操作</h2>
+        {#if needsCandidates}<p class="p-row save-hint" id="compare-save" tabindex="-1">先在要保留的班次旁按「加入」，再換班。</p>{/if}
+        {#if enhanced && differencesOnly}
+          <button class="show-candidates" aria-expanded={showCandidates} aria-controls="compare-candidates" onclick={() => showCandidates = !showCandidates}>
+            {showCandidates ? '收合班次資訊' : '查看完整班次與操作'}
+          </button>
+        {/if}
+        <ol class="cands" id="compare-candidates" aria-label="比較的班次" hidden={enhanced && !showCandidates}>
+          {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index)}</li>{/each}
+        </ol>
+        <a class="jump-back" href="#compare-jumps">回比較目錄 ↑</a>
+      </section>
     </div>
     <!-- After a long comparison (phones especially) the next steps are here too, not only at the top. -->
     <nav class="back bottom" aria-label="比較完之後">
       {#if needsCandidates}
-        <a href="#compare-save" onclick={() => showCandidates = true}>先加入要保留的班次再換班 ↑</a>
+        <a class="on-wide" href="#compare-save-wide">先加入要保留的班次再換班 ↑</a>
+        <a class="on-phone" href="#compare-save" onclick={() => showCandidates = true}>先加入要保留的班次再換班 ↑</a>
       {:else}
         <a href={changeHref}><span aria-hidden="true">←</span> 回候選清單換班</a>
       {/if}
@@ -846,7 +868,12 @@
   .grid .shared .trend { margin-inline: auto; max-inline-size: calc((100% + 2 * var(--gutter)) / var(--span) - 2 * var(--gutter)); }
   .grid .shared .series-data ul { justify-content: center; }
   .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
-  .phone, .p-jump { display: none; }
+  .save-hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
+  .desktop .save-hint { margin-block-end: var(--space-3); }
+  .phone, .p-jump, .back > .on-phone { display: none; }
+  @media (pointer: coarse) {
+    .grid :is(.teacher, .links a, .sub-link, .cand-title, .cand-school a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
+  }
   @media (max-width: 48rem) {
     .compare-page { gap: var(--space-2); }
   }
@@ -857,12 +884,13 @@
     .notes { padding: 0 var(--space-2); }
     .notes ul { padding-block: var(--space-1); }
     .p-cell dd { word-break: normal; overflow-wrap: anywhere; }
-    /* One compact row per candidate (full name, school, section, 不比這班): the sticky legend below
-       carries the short names while scrolling, so the cards need not repeat it at full size. */
-    .cands { display: grid; gap: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel-raised); list-style: none; }
+    .back > .on-wide { display: none; }
+    .back > .on-phone { display: inline-flex; }
+    /* One compact row per candidate: full name, school, section and its actions. */
+    .cands { display: grid; gap: 0; margin: 0; padding: 0; border-block-start: 1px solid var(--line); list-style: none; }
     .cands[hidden] { display: none; }
     .show-candidates { min-block-size: var(--target-min); border: 0; background: none; color: var(--brand-ink); font: inherit; font-size: var(--t-sm); font-weight: 650; cursor: pointer; text-decoration: underline; }
-    .cands .cand-title, .cands .cand-school a, .brief dd a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
+    .phone .teacher, .cands .cand-title, .cands .cand-school a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .cands .cand { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
     .cands .cand + .cand { border-block-start: 1px solid var(--line); }
     .p-group { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
@@ -870,7 +898,7 @@
     .p-row { padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
     .digest .p-cell { font-size: var(--t-sm); }
     #p-history .sub { display: inline-block; margin-inline-start: var(--space-2); }
-    .more > summary { padding-inline: var(--space-3); border-block-start: 1px solid var(--line); min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; scroll-margin-block-start: 6rem; }
+    .more > summary { padding-inline: var(--space-3); border-block-start: 1px solid var(--line); min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
     .more > summary:focus-visible { outline-offset: -3px; }
     .p-row h3 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
     /* One letter column for the whole row, so charts and meters below each other start at the same x. */
@@ -884,18 +912,18 @@
     .bars { block-size: 3rem; }
     .p-jump { display: flex; flex-wrap: wrap; gap: var(--space-1); }
     .p-jump a, .jump-back { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 650; }
-    .p-jump > a { flex: 1 0 max(44px, 2.5rem); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); text-decoration: none; }
+    .p-jump > a { flex: 1 0 max(44px, 2.2em); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); text-decoration: none; }
     .p-group > .jump-back { border-block-start: 1px solid var(--line); }
     .p-row .jump-back { display: none; }
     .p-row:target { box-shadow: inset 3px 0 var(--brand); }
     .p-row:target .jump-back { display: inline-flex; float: right; margin-inline-start: var(--space-1); }
     .p-row:target dl { clear: both; }
-    .p-group h2, .p-row, .p-row :is(summary, a) { scroll-margin-block-start: 6rem; }
+    /* Added to the page's own scroll padding, so a jump or a focused link stops below the key. */
+    .p-group h2, .p-cell, .folded li, .p-row, .phone :is(summary, a, button) { scroll-margin-block-start: calc(var(--key-height, 5rem) - var(--space-2)); }
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
-    .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); }
-    .legend.floating { position: fixed; inset-block-start: var(--shell-height, 0px); inset-inline: var(--space-4); z-index: 6; }
-    .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); font-size: var(--t-sm); font-weight: 600; }
-    .legend > span { display: flex; align-items: start; gap: var(--space-1); min-width: 0; }
+    .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); min-inline-size: var(--target-min); }
+    .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 600; line-height: 1.4; list-style: none; }
+    .key li { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
     .legend-name { min-width: 0; }
     .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
     .cands .cand-box { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
@@ -909,8 +937,8 @@
     .cands .badges { margin-inline-start: var(--space-1); }
     .cands .letter { inline-size: 1.5rem; block-size: 1.5rem; font-size: var(--t-sm); }
   }
-  @container comparison (21rem <= width < 48rem) {
-    /* Short facts fit in pairs when the floating legend identifies each letter. */
+  @container comparison (20rem <= width < 48rem) {
+    /* Short facts fit in pairs when the pinned key identifies each letter. */
     :global(html:not([data-large-text])) .phone:not(.inline-labels) .brief dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     :global(html:not([data-large-text])) .phone:not(.inline-labels) .brief .p-cell { grid-column: auto; grid-template-columns: auto minmax(0, 1fr); }
     .brief .p-cell { align-items: center; }
@@ -931,9 +959,8 @@
   }
   /* Short answers can sit beside their labels. Longer values wrap onto their own line. */
   @container comparison (max-width: 18rem) {
-    .p-group h2, .p-row, .p-row :is(summary, a) { scroll-margin-block-start: var(--space-1); }
-    /* Four full-width rows would cover too much of the screen: no floating legend at large text. */
-    .legend.floating { display: none; }
+    /* Pinned names would cover too much of the screen at large text: every value is named in place. */
+    .key { display: none; }
     .p-row { padding: var(--space-2); }
     .p-row dl { gap: var(--space-1); }
     .p-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
@@ -943,11 +970,14 @@
     .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
     .p-cell .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
   }
-  :global(html[data-large-text]) .legend.floating, .inline-labels .legend.floating { display: none; }
-  /* Without a floating legend, keep each short name beside its column letter. */
+  :global(html[data-large-text]) .key, .inline-labels .key { display: none; }
+  /* Without the key, keep each short name beside its column letter. */
   .cell-name, .section-tag { display: none; }
   @media (min-width: 23rem) {
-    :global(html:not([data-large-text])) .phone:not(.inline-labels) .section-tag { display: inline; font-size: var(--t-xs); color: var(--ink-2); }
+    /* Only beside a bare letter: at large text the short name is already there. */
+    @container comparison (width > 18rem) {
+      :global(html:not([data-large-text])) .phone:not(.inline-labels) .section-tag { display: inline; font-size: var(--t-xs); color: var(--ink-2); }
+    }
   }
   :global(html[data-large-text]) .p-cell:not(.only), .inline-labels .p-cell:not(.only) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
   /* With names beside the letters, a chart takes its own full line so all of them keep one width. */

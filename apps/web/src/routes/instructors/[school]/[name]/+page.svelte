@@ -60,8 +60,8 @@
     event.currentTarget.form?.requestSubmit();
   }
 
-  /** Narrowing the list keeps the way back to the course this page was opened from. */
-  let origin = $derived<Record<string, string>>(data.from ? { from: data.from.id } : {});
+  /** Narrowing the list keeps the way back to the course or comparison this page was opened from. */
+  let origin = $derived<Record<string, string>>({ ...(data.from ? { from: data.from.id } : {}), ...data.compare?.fields });
   function listHref(params: Record<string, string> = {}) {
     const query = new URLSearchParams({ ...params, ...origin }).toString();
     return `${base}${query ? `?${query}` : ''}#offerings`;
@@ -79,6 +79,7 @@
     <a href="/">查課</a><span aria-hidden="true">/</span><a href="/schools">學校</a><span aria-hidden="true">/</span><a href={schoolHref(instructor.school)}>{instructor.schoolName}</a><span aria-hidden="true">/</span><span aria-current="page">{instructor.name}</span>
   </nav>
     <span class="return-links">
+      {@render compareLink()}
       {#if data.from}<a class="back-course" href={`/courses/${data.from.id}`} onclick={backToCourse}><span aria-hidden="true">←</span> 回到 {data.from.title}<span class="back-meta">（{data.from.term}{#if data.from.classCode}{` 班次 ${data.from.classCode}`}{/if}）</span></a>{/if}
       <SearchReturnLink fallback={{ href: overviewSearchHref({ query: instructor.name, school: instructor.school, term: 'all' }), label: `搜尋${instructor.name}的課` }} />
     </span>
@@ -132,6 +133,8 @@
   <section class="browse-stack instructor-section offering-section" aria-labelledby="offerings">
     <SectionHeader title={data.year ? `${data.year} 學年開課列表（${displayValue(data.matched)} 班）` : `開課列表（${displayValue(data.listed)} 班）`} id="offerings" />
     {@render offeringFilters()}
+    <!-- Again where the filters leave the reader, far below the top of the page. -->
+    {@render compareLink()}
     {#if data.ratedCourses.length > 1}
       <details class="rating-courses" id="rated-courses" bind:this={ratedCourses}>
         <summary>查看有評價的課程</summary>
@@ -143,7 +146,11 @@
     {#if truncated}<p class="browse-note">這裡可篩選最近 {displayValue(data.listed)} 班（共 {displayValue(summary.offerings)} 班）。<a href={`/?${new URLSearchParams({ school: instructor.school, term: 'all', q: instructor.name })}`}>按教師姓名查找較早班次</a></p>{/if}
     {#if data.rows.length}
       {#if data.totalPages > 1 || filtered}<p class="browse-note">{#if data.totalPages > 1}第 {displayValue(data.firstRow)}–{displayValue(data.firstRow + data.rows.length - 1)} 班，{/if}{filtered ? '符合' : '共'} {displayValue(data.matched)} 班</p>{/if}
+      <div class="offering-list">
+      <!-- One set of column names for the whole list; each row keeps its own for screen readers. -->
+      <div class="list-head" aria-hidden="true"><span>班次</span><div><span>時間地點</span><span>學分</span><span>修課／名額</span></div></div>
       <SchoolsOfferingTable offerings={data.rows} groupTerms={data.termsByCourse} ratings={data.summaryRatings} mode="instructor" caption="授課班次" oldestFirst={data.oldestFirst} showTerm saveable selfName={instructor.name} />
+      </div>
       <Pagination url={new URL('#offerings', page.url)} page={data.page} totalPages={data.totalPages} label="授課班次分頁" />
     {:else}
       <EmptyState title="沒有符合條件的開課班次" description={truncated ? '這個條件在已列出的班次中沒有結果。' : '試試其他學期或課程。'}>
@@ -157,6 +164,10 @@
   </div>
   <a class="back-to-top" href="#instructor-top">↑ 回到頂端</a>
 </div>
+
+{#snippet compareLink()}
+  {#if data.compare}<a class="back-course" href={data.compare.href}><span aria-hidden="true">←</span> 回到並排比較<span class="back-meta">（{data.compare.label}）</span></a>{/if}
+{/snippet}
 
 {#snippet ratingTile()}
   <StatTile label={data.ratedCourses.length ? '課程評價（跨班） →' : '課程評價（跨班）'} value={checkedCourses ? rating.count : null} unit="則"
@@ -200,6 +211,7 @@
   .rating-tail { white-space: nowrap; }
   .rating-courses ul { margin: 0; padding-inline-start: var(--space-5); }
   .return-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .offering-section > .back-course { justify-self: start; }
   .back-meta { color: var(--ink-2); font-weight: 500; }
   /* One inline run, so the underline is one piece; the padding keeps a 44 px target. */
   .back-course { display: inline-block; padding-block: calc((var(--target-min) - 1.45em) / 2); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; line-height: 1.45; }
@@ -227,6 +239,19 @@
   .noscript-apply:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .instructor-filters :global(.field) { flex: 0 1 auto; }
   .instructor-filters :global(select[name='course']) { min-inline-size: 0; max-inline-size: min(40vw, 14rem); }
+  .offering-list { container: offerings / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .list-head { display: none; }
+  /* Wide: one pinned header names the columns and each section is a single row under it. */
+  @container offerings (min-width: 56rem) {
+    .list-head, .offering-list :global(.section-summary) { grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.6fr) 8rem; gap: 0 var(--space-4); }
+    .list-head { order: 1; position: sticky; inset-block-start: var(--shell-height); z-index: 2; display: grid; padding: var(--space-1) calc(var(--space-3) + 1px); border: 1px solid var(--line); border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+    .list-head > div, .offering-list :global(.section-summary .facts) { display: grid; grid-template-columns: minmax(11rem, 1.8fr) minmax(6.5rem, .8fr) minmax(8.5rem, 1fr); gap: 0 var(--space-4); }
+    .offering-list :global(.instructor-list) { order: 2; border-block-start: 0; border-radius: 0 0 var(--radius-card) var(--radius-card); }
+    .offering-list :global(.section-summary .facts) { grid-area: 1 / 2; padding-block-start: var(--space-1); }
+    .offering-list :global(.section-summary .actions) { grid-area: 1 / 3; }
+    .offering-list :global(.section-summary .fact > dt) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+  :global(html[data-large-text]) .list-head { position: static; }
   @media (min-width: 40.0625rem) {
     .filter-hint { order: 1; }
 

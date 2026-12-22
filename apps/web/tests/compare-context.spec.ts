@@ -1,0 +1,221 @@
+import { expect, test, type Page } from '@playwright/test';
+import { compareFields, compareReturnHref, readCompareOrigin } from '../src/lib/compare-return';
+import { API } from './servers';
+
+/** Four 清大 sections: 線性代數 in two terms (one teacher), and two other courses. */
+async function fourIds(page: Page) {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { school: 'nthu', limit: '50' } });
+  const { courses } = (await response.json()) as { courses: { id: string; term: string; courseCode: string }[] };
+  const ids = [['DEMO201', '115-1'], ['DEMO202', '115-1'], ['DEMO204', '114-2'], ['DEMO201', '114-2']]
+    .map(([code, term]) => courses.find((course) => course.courseCode === code && course.term === term)?.id);
+  expect(ids.every(Boolean)).toBe(true);
+  return ids as string[];
+}
+
+/** Three of them, all 必修, so 「只看差異」 has a row to hide. The middle one is 林範例's. */
+async function requiredIds(page: Page) {
+  const [current, , calculus, older] = await fourIds(page);
+  return [current, calculus, older];
+}
+
+const compareUrl = (ids: string[], diff = false) => `/shortlist/compare?ids=${ids.join('.')}${diff ? '&diff=1' : ''}`;
+const enlarge = (page: Page, percent: number) => page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
+const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+test('return fields rebuild a comparison address only from offering IDs', () => {
+  const read = (query: string) => readCompareOrigin(new URLSearchParams(query));
+  const origin = { ids: ['11', '22', '33'], differences: true, at: '22' };
+  expect(read(String(new URLSearchParams(compareFields(origin))))).toEqual(origin);
+  expect(compareReturnHref(origin)).toBe('/shortlist/compare?ids=11.22.33&diff=1#teacher-22');
+  for (const query of [
+    '', 'compare=11&at=11', 'compare=11.22', 'compare=11.22&at=33', 'compare=11.11&at=11', 'compare=1.2.3.4.5&at=1',
+    'compare=https://example.com&at=11', 'compare=//example.com.22&at=22', 'compare=11.22%23x&at=11', 'compare=11.-2&at=11'
+  ]) expect(read(query), query).toBeNull();
+});
+
+test('every jump on a phone keeps the four letters named above the row it opens', async ({ page }) => {
+  const ids = await fourIds(page);
+  for (const width of [360, 390, 700]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+    const key = page.getByRole('list', { name: '班次代號' });
+    const names = key.getByRole('listitem');
+    await expect(names).toHaveCount(4);
+    // The first teacher is on the first screen, under the key.
+    await expect(page.locator('#p-teacher .p-cell').first()).toBeInViewport({ ratio: 1 });
+    const menu = page.getByRole('navigation', { name: '跳到比較項目' });
+    for (const [label, target] of [['教師', '#p-teacher'], ['修課人數／名額', '#p-seats'], ['歷年', '#p-course'], ['評價', '#p-reviews'], ['班次資訊與操作', '#compare-sections']]) {
+      await menu.getByRole('link', { name: label, exact: true }).click();
+      await expect(page.locator(target)).toBeFocused();
+      for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
+      const box = (await key.boundingBox())!;
+      expect(box.height).toBeLessThan(844 * .13);
+      expect((await page.locator(target).boundingBox())!.y, `${width} ${label}`).toBeGreaterThanOrEqual(box.y + box.height);
+    }
+    expect(await noSideScroll(page)).toBe(true);
+  }
+});
+
+test('large text names each value once and reaches the teachers on the first screen', async ({ page }) => {
+  const ids = await fourIds(page);
+  for (const [width, percent] of [[390, 150], [320, 100], [320, 200]]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+    await enlarge(page, percent);
+    if (percent < 200) await expect(page.locator('#p-teacher .cell-name').first()).toBeInViewport();
+    for (const row of ['#p-teacher', '#p-schedule', '#p-seats']) {
+      // A cell may stand for several sections; each letter keeps one visible name.
+      const identities = page.locator(`${row} .identity`);
+      expect(await identities.count()).toBeGreaterThanOrEqual(3);
+      for (const identity of await identities.all()) {
+        await expect(identity.locator('.cell-name')).toBeVisible();
+        await expect(identity.locator('.section-tag:visible')).toHaveCount(0);
+      }
+    }
+    expect(await noSideScroll(page)).toBe(true);
+  }
+});
+
+test('schools compared at large text are not named twice beside a value', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '50' } });
+  const { courses } = (await response.json()) as { courses: { id: string; school: string }[] };
+  const pair = ['nthu', 'ntnu'].map((school) => courses.find((course) => course.school === school)!.id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl(pair), { waitUntil: 'networkidle' });
+  const tags = page.locator('#p-schedule .section-tag');
+  await expect(tags.first()).toBeVisible();
+  await enlarge(page, 150);
+  await expect(page.locator('#p-schedule .cell-name').first()).toBeVisible();
+  await expect(tags.first()).toBeHidden();
+  await expect(tags.last()).toBeHidden();
+});
+
+test('comparison links on a phone are at least 44 px both ways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
+  await page.getByText('查看評價與校方資料').click();
+  const links = page.locator('.phone :is(.teacher, .cand-school a, .cand-title, .links a, .sub-link):visible');
+  expect(await links.count()).toBeGreaterThan(10);
+  const small = await links.evaluateAll((nodes) => nodes.map((node) => {
+    const { width, height } = node.getBoundingClientRect();
+    return [node.textContent, width, height] as const;
+  }).filter(([, width, height]) => width < 44 || height < 44));
+  expect(small).toEqual([]);
+});
+
+for (const [width, height] of [[390, 844], [1280, 700]]) {
+  test(`a filtered teacher returns to the same differences, link and position at ${width}px`, async ({ page }) => {
+    const ids = await requiredIds(page);
+    await page.setViewportSize({ width, height });
+    await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: '只看差異' }).click();
+    await expect(page).toHaveURL(compareUrl(ids, true));
+    // Not where the router would leave the page: a link away from the top and from the pinned bars.
+    const teacher = page.locator(`[data-teacher="${ids[1]}"]:visible`);
+    await teacher.evaluate((link) => scrollBy(0, link.getBoundingClientRect().top - 320));
+    const before = (await teacher.boundingBox())!.y;
+    await teacher.click();
+    await expect(page.getByRole('heading', { level: 1, name: '林範例' })).toBeVisible();
+
+    const back = page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' });
+    await expect(back).toHaveCount(2);
+    await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
+    await expect(page).toHaveURL(/[?&]term=114-2/);
+    await page.getByRole('combobox', { name: '課程' }).selectOption('DEMO204');
+    await expect(page.getByRole('group', { name: '已套用的篩選' }).getByRole('link')).toHaveCount(2);
+    await page.getByRole('link', { name: '清除篩選' }).click();
+    await expect(page.getByRole('group', { name: '已套用的篩選' })).toHaveCount(0);
+    await page.reload({ waitUntil: 'networkidle' });
+    await back.last().click();
+
+    await expect(page).toHaveURL(`${compareUrl(ids, true)}#teacher-${ids[1]}`);
+    await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
+    await expect(teacher).toBeFocused();
+    expect(Math.abs((await teacher.boundingBox())!.y - before)).toBeLessThan(3);
+    // Still there after the router's delayed fragment handling.
+    await page.waitForTimeout(300);
+    await expect(teacher).toBeFocused();
+    expect(Math.abs((await teacher.boundingBox())!.y - before)).toBeLessThan(3);
+  });
+}
+
+test('the browser Back button and undoing a dropped section keep the differences view', async ({ page }) => {
+  const ids = await requiredIds(page);
+  await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '只看差異' }).click();
+  await page.locator(`[data-teacher="${ids[1]}"]:visible`).click();
+  await expect(page.getByRole('heading', { level: 1, name: '林範例' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
+  await page.getByRole('button', { name: '查看完整班次與操作' }).click();
+  await page.getByRole('link', { name: /^不比這班：C/ }).click();
+  await expect(page).toHaveURL(compareUrl([ids[0], ids[1]], true));
+  await page.getByRole('button', { name: '復原', exact: true }).click();
+  await expect(page).toHaveURL(compareUrl(ids, true));
+  await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
+  await page.getByRole('button', { name: '顯示全部' }).click();
+  await expect(page).toHaveURL(compareUrl(ids));
+});
+
+test('the comparison, course and search ways back stay separate on a teacher page', async ({ page }) => {
+  const ids = await fourIds(page);
+  await page.goto('/?q=線性&school=nthu&term=all', { waitUntil: 'networkidle' });
+  await page.getByRole('article').first().getByRole('link', { name: '線性代數' }).click();
+  await expect(page).toHaveURL(/\/courses\/\d+$/);
+  const teacher = `/instructors/nthu/${encodeURIComponent('王示範')}`;
+  await page.goto(`${teacher}?from=${ids[0]}&${new URLSearchParams(compareFields({ ids, differences: false, at: ids[0] }))}`, { waitUntil: 'networkidle' });
+  await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
+  await expect(page).toHaveURL(/[?&]term=114-2/);
+  await expect(page.getByRole('link', { name: /^回到 線性代數/ })).toHaveAttribute('href', `/courses/${ids[0]}`);
+  await expect(page.getByRole('link', { name: /回到搜尋結果\s*：「線性」/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: '回到並排比較（4 班）' }).first()).toHaveAttribute('href', `${compareUrl(ids)}#teacher-${ids[0]}`);
+  // Anything but plain offering IDs offers no way back, and is not carried along by the filters.
+  await page.goto(`${teacher}?compare=https://example.com&at=${ids[0]}&diff=1`, { waitUntil: 'networkidle' });
+  await expect(page.getByRole('link', { name: /回到並排比較/ })).toHaveCount(0);
+  await expect(page.locator('input[name="compare"]')).toHaveCount(0);
+});
+
+test('wide teacher lists name their columns once and keep each value under its column', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/instructors/nthu/${encodeURIComponent('王示範')}`, { waitUntil: 'networkidle' });
+  const head = page.locator('.list-head');
+  await expect(head).toBeVisible();
+  const list = page.getByRole('list', { name: '授課班次' });
+  const facts = list.locator('.facts').first();
+  const left = (nodes: Element[]) => nodes.map((node) => node.getBoundingClientRect().left);
+  const columns = await head.locator('div > span').evaluateAll(left);
+  const values = await facts.locator('dd').evaluateAll(left);
+  expect(values).toHaveLength(3);
+  for (const [index, x] of values.entries()) expect(Math.abs(x - columns[index])).toBeLessThan(2);
+  // Still in each row for screen readers, but not drawn.
+  await expect(facts.locator('dt')).toHaveText(['時間地點', '學分', '修課／名額']);
+  for (const box of await facts.locator('dt').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width))) expect(box).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(head).toBeHidden();
+  expect((await facts.locator('dt').first().boundingBox())!.width).toBeGreaterThan(20);
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('the key stays pinned and a teacher leads back to the same differences', async ({ page }) => {
+    const ids = await requiredIds(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(compareUrl(ids));
+    await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name: '評價' }).click();
+    for (const name of await page.getByRole('list', { name: '班次代號' }).getByRole('listitem').all()) await expect(name).toBeInViewport({ ratio: 1 });
+    await page.getByRole('link', { name: '只看差異' }).click();
+    await expect(page).toHaveURL(compareUrl(ids, true));
+    // The full section list has no button to open it here, so it is not folded.
+    await expect(page.getByRole('list', { name: '比較的班次' })).toBeVisible();
+    await page.locator('#p-teacher').getByRole('link', { name: '林範例' }).click();
+    await page.getByRole('combobox', { name: '課程' }).selectOption('DEMO204');
+    await page.getByRole('button', { name: '套用' }).click();
+    await expect(page).toHaveURL(/[?&]course=DEMO204/);
+    await page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).first().click();
+    await expect(page).toHaveURL(`${compareUrl(ids, true)}#teacher-${ids[1]}`);
+    await expect(page.locator(`#teacher-${ids[1]}`)).toBeInViewport();
+    await expect(page.getByRole('link', { name: '顯示全部' })).toHaveAttribute('href', compareUrl(ids));
+  });
+});
