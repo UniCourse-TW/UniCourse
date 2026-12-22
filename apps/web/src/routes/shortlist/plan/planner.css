@@ -103,3 +103,9 @@
   /* Enlarged text on a narrow phone: keep the bar to the count and the action. */
   @container planner (max-width: 17rem) { html:not([data-large-text]) .uc-plan .submit .adjust { display: none; } }
 }
+
+/* On wide screens keep the submit row in view above the focused results,
+   clear of the sticky site header. The phone action already sticks to its form. */
+@media (min-width: 40.01rem) and (min-height: 35rem) {
+  .uc-plan #plan-results { scroll-margin-block-start: 5.5rem; }
+}

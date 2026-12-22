@@ -281,8 +281,7 @@
       if (menu) menu.value = sort;
       form.querySelector<HTMLButtonElement>('.submit')?.focus();
     }
-  }} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus
-    aria-label={`${label}：${active ? (sort === 'title' ? '目前依課名排序' : '目前依修課人數由多到少排序') : (sort === 'title' ? '改依課名排序' : '改依修課人數由多到少排序')}`}>{label} <span aria-hidden="true">・{sort === 'title' ? '依課名' : '人數由多到少'}</span></a>
+  }} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus>{label}<span>・{sort === 'title' ? '依課名' : '人數由多到少'}</span>{#if active}<span class="sr-only">（目前排序）</span>{/if}</a>
 {/snippet}
 
 {#snippet meterKey()}
