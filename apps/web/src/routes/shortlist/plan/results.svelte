@@ -28,12 +28,12 @@
     const top = arrange(result.plans, 'credits')[0] ?? 0;
     return plan?.credits === result.plans[top]?.credits ? index : top;
   });
-  // The next minimum worth searching: above every returned plan, within what the sections can add up to.
+  // The next minimum worth searching: one solver unit (0.01 credit) above every returned plan, so that
+  // no higher combination is skipped, and within what the sections can add up to.
   let nextTarget = $derived.by(() => {
     if (!plan || exhaustive) return null;
-    const credits = result.plans[highest].credits;
-    const ceiling = Math.min(creditGuide.total, request.maxCredits);
-    return credits < ceiling ? Math.min(Math.floor(credits) + 1, ceiling) : null;
+    const target = round(result.plans[highest].credits + 0.01);
+    return target <= Math.min(creditGuide.total, request.maxCredits) ? target : null;
   });
   // Without a plan, say how far the credits fall short before listing individual conflicts.
   let shortage = $derived(plan ? 0 : round(request.minCredits - creditGuide.total));
@@ -58,6 +58,17 @@
   });
   let file = $derived(calendar(chosen));
   let comparing = $state(false);
+  // Only that the browser was asked: a page cannot tell whether the file was saved.
+  let requested = $state('');
+  $effect.pre(() => {
+    void plan;
+    requested = '';
+  });
+
+  function save() {
+    download(file.events, term, index);
+    requested = `已要求下載方案 ${index + 1}，共 ${file.events.length} 筆。請到瀏覽器的下載項目確認檔案，再自行匯入行事曆。`;
+  }
 
   function courseName(o: Offering) {
     const sameTitle = current.filter((other) => other.title === o.title && other.school === o.school);
@@ -202,7 +213,7 @@
       </div>
     {/if}
     <div class="decide">
-      <p>
+      <p id="credit-search">
         {#if result.plans.length > 1}
           {@const top = result.plans[highest]}
           {#if highest !== index}
@@ -210,11 +221,11 @@
           {:else}
             <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
           {/if}
-        {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}其他組合的學分可能更高。{:else}目前條件下沒有學分更高的組合。{/if}
+        {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}其他組合的學分可能更高。繼續找會把最低學分改為 {nextTarget} 並重排。{:else}目前條件下沒有學分更高的組合。{/if}
       </p>
       {#if nextTarget != null}
         {@const target = nextTarget}
-        <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
+        <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>找超過 {result.plans[highest].credits} 學分的方案</button>
       {/if}
     </div>
 
@@ -234,7 +245,7 @@
     <div id="schedule" role="group" aria-label={`方案 ${index + 1} 每週上課時段`}>
       <Week sections={chosen} blocks={request.unavailable} />
     </div>
-    <p class="muted zone">台北時間 · 按各校節次分列</p>
+    <p class="muted zone">臺北時間 · 按各校節次分列</p>
     {#if chosen.some(({ candidate }) => candidate.uncertain || candidate.warnings.length)}
       <div class="note">{@render warnings(chosen)}</div>
     {/if}
@@ -265,8 +276,9 @@
         {#if file.partial.length}
           <p class="note"><strong>{file.events.length ? '僅部分匯出' : '未匯出'}</strong> · {file.partial.map((o) => o.title).join('、')} 有時間、週次或校曆待確認，未確定的時段不會寫入。</p>
         {/if}
+        <p class="requested" role="status">{requested}</p>
       </div>
-      <button type="button" class="primary" disabled={!file.events.length} onclick={() => download(file.events, term, index)}>下載 ICS</button>
+      <button type="button" class="primary" disabled={!file.events.length} onclick={save}>下載 ICS</button>
     </section>
     {#if result.plans.length > 1}
       <a class="skip" href="#plan-results">回到方案選擇 ↑</a>
@@ -352,6 +364,7 @@
   .relax { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
   .export { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-4); margin-block-start: var(--space-4); border-radius: var(--radius-card); background: var(--panel); border: 1px solid var(--line); }
   .export div { flex: 1 1 18rem; }
+  .requested { font-weight: 600; }
   .warnings, ul.note { list-style-position: inside; padding-inline-start: var(--space-3); }
   .warnings { margin: 0; padding-inline-start: 0; }
   details { margin-block-start: var(--space-2); }

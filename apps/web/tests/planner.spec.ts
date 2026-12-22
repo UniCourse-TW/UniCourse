@@ -138,11 +138,46 @@ test('a partial list offers a higher minimum without claiming the returned plans
   await expect(decide).toContainText('比方案 1 多 1 學分。');
   await expect(page.locator('.method')).toContainText('有早八的日子再扣 10 分');
   await expect(page.getByRole('button', { name: /^方案 2/ })).toContainText('待確認');
-  await expect(decide).toContainText('其他組合的學分可能更高');
+  await expect(decide).toContainText('其他組合的學分可能更高。繼續找會把最低學分改為 3.01 並重排');
   await expect(decide).not.toContainText('已全部列出');
   const sent = page.waitForRequest('**/shortlist/plan/solve');
-  await decide.getByRole('button', { name: '最低改為 4 學分並重排' }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ minCredits: 4, maxCredits: 21, avoidEarly: true });
+  await decide.getByRole('button', { name: '找超過 3 學分的方案' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ minCredits: 3.01, maxCredits: 21, avoidEarly: true });
+});
+
+test('searching for more credits never skips a fractional total', async ({ page }) => {
+  const offerings = await shortlist(page);
+  const { id, school, courseCode } = offerings.find((o) => o.term === '115-1' && o.credits)!;
+  const totals = [1.15, 3, 3.5, 3.51, 4];
+  const bodies: Record<string, unknown>[] = [];
+  // Each search returns only the lowest total in range, as one cut short may.
+  await page.route('**/shortlist/plan/solve', (route) => {
+    const body = route.request().postDataJSON();
+    bodies.push(body);
+    const credits = totals.find((n) => n >= body.minCredits && n <= body.maxCredits)!;
+    const json: PlanResponse = {
+      complete: false, examined: 250000, reasons: [],
+      candidates: [{ id, school, courseCode, slots: [], uncertain: true, partialDates: false, warnings: [] }],
+      plans: [{ offeringIds: [id], credits, score: 100, uncertain: true, explanations: [] }]
+    };
+    return route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json });
+  });
+  await page.getByLabel('最高學分').fill('4');
+  await solve(page);
+  const decide = page.locator('.decide');
+  const minimums = [1.16, 3.01, 3.51, 3.52];
+  for (const [i, min] of minimums.entries()) {
+    await expect(page.locator('#plan-detail')).toContainText(`方案 1 · ${totals[i]} 學分`);
+    const search = decide.getByRole('button', { name: `找超過 ${totals[i]} 學分的方案`, exact: true });
+    await expect(search).toHaveAccessibleDescription(new RegExp(`最低學分改為 ${min} 並重排`));
+    await search.click();
+    await expect(page.getByLabel('最低學分', { exact: true })).toHaveValue(String(min));
+  }
+  await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分');
+  await expect(decide).toContainText('目前條件下沒有學分更高的組合');
+  await expect(decide.getByRole('button')).toHaveCount(0);
+  // Only the minimum changes between searches.
+  expect(bodies).toEqual([0, ...minimums].map((minCredits) => ({ ...bodies[0], minCredits })));
 });
 
 test('an outage names the data that cannot be read and offers a retry', async ({ page }) => {
@@ -197,6 +232,8 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   await expect(page.locator('#plan-results')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
+  const requested = page.locator('#export').getByRole('status');
+  await expect(requested).toHaveText('');
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: /下載 ICS/ }).click();
   const download = await downloading;
@@ -215,6 +252,20 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   const programming = events.filter((e) => e.summary === '計算機程式設計');
   expect(programming).toHaveLength(2 * 14);
   expect(programming.some((e) => ['2026-09-28', '2026-10-26'].includes(e.startDate.toString().slice(0, 10)))).toBe(false);
+
+  // The status names the plan that was requested, never the one opened afterwards.
+  await expect(requested).toHaveText(`已要求下載方案 2，共 ${events.length} 筆。請到瀏覽器的下載項目確認檔案，再自行匯入行事曆。`);
+  const firstPlan = page.getByRole('button', { name: /^方案 1/ });
+  await firstPlan.click();
+  await expect(requested).toHaveText('');
+  await second.click();
+  await expect(requested).toHaveText('');
+  await firstPlan.click();
+  const another = page.waitForEvent('download');
+  await page.getByRole('button', { name: /下載 ICS/ }).click();
+  expect((await another).suggestedFilename()).toMatch(/115-1-1\.ics$/);
+  const count = (await readFile(await (await another).path(), 'utf-8')).match(/BEGIN:VEVENT/g)!.length;
+  await expect(requested).toContainText(`已要求下載方案 1，共 ${count} 筆`);
 
   // Text enlargement does not always change CSS viewport breakpoints.
   await page.setViewportSize({ width: test.info().project.name === 'Pixel 7' ? 320 : 768, height: 850 });
