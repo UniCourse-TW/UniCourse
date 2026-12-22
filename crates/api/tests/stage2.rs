@@ -1432,6 +1432,48 @@ async fn rankings_default_to_academic_courses(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
+async fn current_term_waits_until_most_schools_have_the_next_term(pool: PgPool) {
+    let app = unicourse_api::router(pool.clone());
+    let empty = call(&app, "GET", "/api/terms/current", None, None).await;
+    assert_eq!(empty.status, StatusCode::OK);
+    assert_eq!(empty.body, json!({"term": null}));
+
+    // nthu 115-1 + 114-2, ntnu and nycu 115-1: 115-1 is both the newest term and held by every school.
+    seed(&pool).await;
+    let current = |app: Router| async move {
+        call(&app, "GET", "/api/terms/current", None, None)
+            .await
+            .body
+    };
+    assert_eq!(current(app.clone()).await, json!({"term": "115-1"}));
+
+    // One of three schools publishes 115-2 early: listed, but not the default yet.
+    let mut next: Value = serde_json::from_slice(NTHU).unwrap();
+    next["term"] = json!("115-2");
+    next["offerings"] = json!([synthetic_offering("NEXT1", "下學期課程", 0)]);
+    import(
+        &pool,
+        &parse_snapshot(&serde_json::to_vec(&next).unwrap()).unwrap(),
+    )
+    .await
+    .unwrap();
+    let terms = call(&app, "GET", "/api/terms", None, None).await;
+    assert_eq!(terms.body, json!(["115-2", "115-1", "114-2"]));
+    assert_eq!(current(app.clone()).await, json!({"term": "115-1"}));
+
+    // Two of three (at least half) have it: it becomes the default.
+    let mut ntnu: Value = serde_json::from_slice(NTNU).unwrap();
+    ntnu["term"] = json!("115-2");
+    import(
+        &pool,
+        &parse_snapshot(&serde_json::to_vec(&ntnu).unwrap()).unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(current(app).await, json!({"term": "115-2"}));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn coverage_endpoints_share_all_imported_data_and_cache(pool: PgPool) {
     let empty_app = unicourse_api::router(pool.clone());
     let empty = call(&empty_app, "GET", "/api/coverage", None, None).await;

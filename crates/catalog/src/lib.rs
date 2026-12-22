@@ -190,6 +190,21 @@ pub async fn terms(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
         .await
 }
 
+/// The term to show by default: the newest term that at least half of the schools have imported. The nightly crawl
+/// also fetches the next term as soon as a school publishes it, so the newest term may cover only a few schools for
+/// weeks; it becomes the default once most schools have it. Falls back to the newest term; `None` when nothing is
+/// imported.
+pub async fn current_term(pool: &PgPool) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "WITH per_term AS (SELECT term, count(DISTINCT school) AS schools FROM course_snapshots GROUP BY term)
+         SELECT term FROM per_term
+         ORDER BY schools * 2 >= (SELECT count(DISTINCT school) FROM course_snapshots) DESC, term DESC
+         LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await
+}
+
 /// Offering units with at least one active offering at `school`, sorted by name.
 pub async fn departments(pool: &PgPool, school: &str) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(

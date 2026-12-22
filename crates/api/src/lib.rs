@@ -41,7 +41,7 @@ mod text;
 #[derive(OpenApi)]
 #[openapi(
     paths(
-        schools, terms, departments, search, search_page, detail, rankings, overview, school_detail,
+        schools, terms, current_term, departments, search, search_page, detail, rankings, overview, school_detail,
         department_detail, instructor, institutions, coverage,
         history::course_history, history::school_trends, history::department_trends,
         history::instructor_trends,
@@ -52,7 +52,7 @@ mod text;
         planner::plan, shortlist::compare, shortlist::mine, shortlist::save, shortlist::unsave, shortlist::import,
     ),
     components(schemas(
-        School, Offering, Meeting, Requirement, ExtraValue, ErrorBody, CourseRanking, Overview,
+        School, CurrentTerm, Offering, Meeting, Requirement, ExtraValue, ErrorBody, CourseRanking, Overview,
         SchoolOverview, OverviewTotals, SchoolDetail, DepartmentCount, DepartmentOfferings,
         InstructorOfferings, InstructorSummary, Institutions, Institution, InstitutionKind,
         Ownership, EducationSystem, CrawlStatus, SearchSort, Coverage, SchoolCoverage,
@@ -357,6 +357,7 @@ pub fn router_with(pool: PgPool, config: Config) -> Router {
             get(external_reviews::course),
         )
         .route("/api/terms", get(terms))
+        .route("/api/terms/current", get(current_term))
         .route("/api/departments", get(departments))
         .route("/api/courses", get(search))
         .route("/api/courses/search", get(search_page))
@@ -441,6 +442,25 @@ async fn terms(State(pool): State<PgPool>) -> Result<Json<Vec<String>>, ApiError
     catalog::terms(&pool)
         .await
         .map(Json)
+        .map_err(database_error)
+}
+
+/// The default term for browsing and search; see `catalog::current_term`.
+#[derive(Debug, Serialize, ToSchema)]
+struct CurrentTerm {
+    /// Newest term that at least half of the schools have imported (else the newest term); null when empty.
+    #[schema(required = true)]
+    term: Option<String>,
+}
+
+#[utoipa::path(get, path = "/api/terms/current", responses(
+    (status = 200, description = "Default term: the newest term most schools have imported", body = CurrentTerm),
+    (status = 500, body = ErrorBody)
+))]
+async fn current_term(State(pool): State<PgPool>) -> Result<Json<CurrentTerm>, ApiError> {
+    catalog::current_term(&pool)
+        .await
+        .map(|term| Json(CurrentTerm { term }))
         .map_err(database_error)
 }
 

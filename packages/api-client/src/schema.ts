@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/terms/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["current_term"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{username}": {
         parameters: {
             query?: never;
@@ -784,6 +800,11 @@ export interface components {
          * @enum {string}
          */
         CrawlStatus: "live" | "partial" | "blocked" | "planned" | "none";
+        /** @description The default term for browsing and search; see `catalog::current_term`. */
+        CurrentTerm: {
+            /** @description Newest term that at least half of the schools have imported (else the newest term); null when empty. */
+            term: string | null;
+        };
         DepartmentCount: {
             /**
              * Format: int64
@@ -3443,6 +3464,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    current_term: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default term: the newest term most schools have imported */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentTerm"];
                 };
             };
             500: {
