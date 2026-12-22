@@ -136,6 +136,31 @@ export function recall(key: string): CachedList | null {
   }
 }
 
+/** Recover only the requested public summaries, in link order. The merged 'known' index
+ * has neither per-section dates nor a way to distinguish searches from another shortlist. */
+export function recallSections(ids: string[], savedIds: string[]) {
+  const keys = ['search:last', ...searchKeys().filter((key) => key.startsWith('search:?')).slice(0, MAX_SEARCHES)];
+  if (ids.some((id) => savedIds.includes(id))) keys.push('shortlist');
+  const found = new Map<string, CachedOffering>();
+  const savedAt = new Map<string, string>();
+  for (const key of keys) {
+    const list = recall(key);
+    if (!list || !Number.isFinite(Date.parse(list.savedAt))) continue;
+    for (const item of list.items) {
+      if (!ids.includes(item?.id) || (key === 'shortlist' && !savedIds.includes(item.id))) continue;
+      const previous = savedAt.get(item.id);
+      if (previous && Date.parse(previous) >= Date.parse(list.savedAt)) continue;
+      if (![item.title, item.schoolName, item.term, item.courseCode].every((value) => typeof value === 'string')
+        || !Array.isArray(item.instructors) || !item.instructors.every((name) => typeof name === 'string')
+        || !Array.isArray(item.schedule) || !item.schedule.every((line) => typeof line === 'string')) continue;
+      found.set(item.id, item);
+      savedAt.set(item.id, list.savedAt);
+    }
+  }
+  const items = ids.flatMap((id) => found.get(id) ?? []);
+  return items.length ? { ids, items, savedAt } : null;
+}
+
 /** 「12/10 14:05」 in Taipei time. */
 export function savedAtLabel(iso: string) {
   const date = new Date(iso);

@@ -54,8 +54,10 @@ active offerings only. Institutions without data remain in the directory with em
 
 - `GET /api/courses` retains its array response. `GET /api/courses/search` accepts the same filters
   plus `offset` (non-negative, default 0) and `sort` (`relevance`, `enrolled`, `title`), and returns
-  `{ total, offset, courses: Offering[] }`. Each page contains at most 50 active offerings. `total`
-  is the unpaginated count, including when `offset` is beyond the last match. Relevance prefers an
+  `{ total, seatScale, offset, courses: Offering[] }`. Each page contains at most 50 active offerings. `total`
+  is the unpaginated count, including when `offset` is beyond the last match. `seatScale` is the largest
+  published enrollment or positive quota among all matches, independent of sorting and offset.
+  It is null if neither value is available. Relevance prefers an
   exact code, an exact title, a title prefix, a title substring (ordered by trigram word similarity),
   a partial code, then instructor or department matches. It breaks ties by term and published
   enrollment, newest and largest first. Both Chinese and English titles participate. Explicit

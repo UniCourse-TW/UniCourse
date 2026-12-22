@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import ErrorPage from '$lib/error-page.svelte';
+  import { recallSections } from '$lib/offline-cache';
+  import OfflineList from '$lib/offline-list.svelte';
+  import SearchReturnLink from '$lib/search-return-link.svelte';
 
   type Copy = NonNullable<Parameters<typeof ErrorPage>[1]>;
 
@@ -93,11 +97,27 @@
   }
 
   let copy = $derived(page.status === 404 ? notFoundCopy(page.route.id, page.url.pathname) : {});
+  let courseId = $derived(page.status === 503 && page.route.id === '/courses/[id]' ? page.params.id : undefined);
+  let mounted = $state(false);
+  onMount(() => { mounted = true; });
+  let offline = $derived(mounted && courseId && /^\d{1,18}$/.test(courseId)
+    ? recallSections([courseId], page.data.shortlist?.ids ?? []) : null);
 </script>
 
-<ErrorPage
-  status={page.status}
-  message={page.error?.message}
-  retryHref={`${page.url.pathname}${page.url.search}`}
-  {...copy}
-/>
+{#if courseId}
+  <div class="course-outage">
+    <SearchReturnLink fallback={{ href: '/#course-search', label: '去查課' }} />
+    <ErrorPage status={page.status} title="暫時無法讀取這個班次" description="課程資料庫暫時無法連線，請稍後再試。"
+      retryHref={`${page.url.pathname}${page.url.search}`} secondary={{ href: '/shortlist', label: '回候選清單' }} />
+    {#if offline}
+      <OfflineList list={offline} title="上次讀到的班次摘要" note="教師和上課時間可能已變動，最新名額與修課人數請等連線恢復後再查。" />
+    {/if}
+  </div>
+{:else}
+  <ErrorPage status={page.status} message={page.error?.message} retryHref={`${page.url.pathname}${page.url.search}`} {...copy} />
+{/if}
+
+<style>
+  .course-outage { max-inline-size: 48rem; margin-inline: auto; }
+  .course-outage :global(.error-wrap) { min-block-size: 0; }
+</style>

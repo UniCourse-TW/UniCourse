@@ -9,13 +9,16 @@
   import { compareTerms } from '$lib/course-history';
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
+  import { recallSections } from '$lib/offline-cache';
+  import OfflineList from '$lib/offline-list.svelte';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SeatFigure from '$lib/seat-figure.svelte';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
-  import { legendNames, letters, meetingLines, noteText, noteTone, offeringLabel, schoolShort, seatScale } from '$lib/shortlist-format';
+  import { legendNames, letters, noteText, noteTone, offeringLabel, schoolShort, seatScale } from '$lib/shortlist-format';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
+  import { scheduleSlots } from '$lib/schedule';
   import { eligibleForPlanner, meetingLabels } from '../offerings';
   import type { PageProps } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
@@ -41,6 +44,7 @@
   let notesOpen = $state(false);
   let enhanced = $state(false);
   onMount(() => { enhanced = true; });
+  let offline = $derived(enhanced && data.outage ? recallSections(data.ids, data.shortlist.ids) : null);
   let allDemo = $derived(items.length >= 2 && items.every(({ offering }) => offering.isDemo));
   let missing = $derived(data.comparison ? data.ids.length - items.length : 0);
   let unsaved = $derived(items.flatMap(({ offering }, index) => data.shortlist.ids.includes(offering.id) ? [] : [letters[index]]));
@@ -90,8 +94,11 @@
     return `/shortlist/compare?ids=${rest.join('.')}`;
   }
 
-  function scheduleValue(item: CompareItem) {
-    return meetingLines(item.offering).join('；') || '—';
+  let crossSchool = $derived(notes.some((note) => note.kind === 'different_schools'));
+
+  function comparisonLines({ offering }: CompareItem) {
+    if (!crossSchool) return meetingLabels(offering);
+    return scheduleSlots(offering, offering.term).map(({ time, location }) => [time, location].filter(Boolean).join(' · '));
   }
 
   /** Both numbers unpublished is 「no data」 ('—'), which never counts as the same value as another column. */
@@ -172,7 +179,7 @@
         { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.length ? `${item.offering.school}|${item.offering.instructors.join('、')}` : '—' },
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
-        { key: 'schedule', label: '上課時間地點', hint: notes.some((note) => note.kind === 'different_schools') ? '未提供跨校起訖時間，請查各校鐘點表確認是否衝堂。' : undefined, cell: scheduleCell, value: (item) => { const text = scheduleValue(item); return text === '—' ? text : `${item.offering.school}|${text}`; } },
+        { key: 'schedule', label: '上課時間地點', hint: crossSchool ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const text = comparisonLines(item).join('；'); return text ? `${item.offering.school}|${text}` : '—'; } },
         { key: 'seats', label: '修課人數／名額', hint: scaleMax ? `長條滿格＝${scaleMax} 人${hasTick ? '・刻線＝名額' : ''}` : undefined, chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
@@ -316,7 +323,7 @@
 {/snippet}
 
 {#snippet scheduleCell(item: CompareItem)}
-  {@const lines = meetingLabels(item.offering)}
+  {@const lines = comparisonLines(item)}
   {#if lines.length}<ul class="lines">{#each lines as line, index (index)}<li>{line}</li>{/each}</ul>
   {:else}{@render missingText('校方未公布上課時間')}{/if}
 {/snippet}
@@ -449,7 +456,7 @@
   {/if}
 {/snippet}
 
-{#snippet phoneValues(row: RowValues)}
+{#snippet phoneValues(row: RowValues, showSection = false)}
   {#if same(row)}
     <div class="p-cell only" class:chart={row.chart}>{@render row.cell(items[0])}</div>
   {:else}
@@ -461,6 +468,10 @@
               <span class="identity">
                 <span class="letter small">{letters[index]}</span>
                 <span class="cell-name" aria-hidden="true">{legend[index]}</span>
+                {#if showSection}
+                  {@const o = items[index].offering}
+                  <span class="section-tag" aria-hidden="true">{schoolShort(o.schoolName)} {o.classCode ?? ''}</span>
+                {/if}
                 <span class="sr-only">{offeringLabel(items[index].offering)}</span>
               </span>
             {/each}
@@ -518,7 +529,7 @@
     {:else}
       <a href={changeHref}><span aria-hidden="true">←</span> 候選清單</a>
     {/if}
-    <SearchReturnLink fallback={items.length >= 2 ? { href: '/#course-search', label: '去查課' } : undefined} />
+    <SearchReturnLink fallback={items.length >= 2 || data.error ? { href: '/#course-search', label: '去查課' } : undefined} />
   </nav>
   <header class="head">
     <div class="heading">
@@ -529,7 +540,7 @@
         </button>
       {/if}
     </div>
-    {#if allDemo || (!unsaved.length && !data.shortlist.unavailable)}
+    {#if allDemo || (items.length && !unsaved.length && !data.shortlist.unavailable)}
       <p class="stored">
         {#if allDemo}<Badge label="全為示範資料" tone="demo" />{/if}
         {#if !unsaved.length && !data.shortlist.unavailable}
@@ -540,7 +551,12 @@
   </header>
 
   {#if data.error}
-    <ErrorState level={2} title="暫時無法取得比較資料" description="候選清單沒有遺失，請稍後再試。" retryHref={`/shortlist/compare?ids=${data.ids.join('.')}`} />
+    <ErrorState level={2} title="暫時無法取得比較資料" description="請稍後再試，或回候選清單換班。" retryHref={`/shortlist/compare${page.url.search}`} />
+    {#if offline}
+      {@const absent = data.ids.flatMap((id, index) => offline.savedAt.has(id) ? [] : [index + 1])}
+      <OfflineList list={offline} title={`上次讀到的班次摘要（${offline.items.length}／${data.ids.length} 班）`}
+        note={`${data.requested > data.ids.length ? '只比較前 4 班。' : ''}${absent.length ? `第 ${absent.join('、')} 筆沒有摘要。` : ''}教師和上課時間可能已變動，最新名額與修課人數請等連線恢復後再查。`} />
+    {/if}
   {:else if items.length < 2}
     <div class="empty">
       <h2>{items.length === 1 ? '再選一班才能比較' : '選 2–4 班來比較'}</h2>
@@ -666,7 +682,7 @@
               <div class="p-row" class:brief={['teacher', 'credits', 'requirement', 'language'].includes(row.key)} class:same={allSame} id={`p-${row.key}`} tabindex="-1">
                 {#if shortcuts.has(row.key)}<a class="jump-back" href="#compare-jumps">回目錄 ↑</a>{/if}
                 <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
-                {@render phoneValues(row)}
+                {@render phoneValues(row, crossSchool && (row.key === 'schedule' || row.key === 'seats'))}
               </div>
             {/each}
             {#if parts.folded.length}
@@ -929,7 +945,10 @@
   }
   :global(html[data-large-text]) .legend.floating, .inline-labels .legend.floating { display: none; }
   /* Without a floating legend, keep each short name beside its column letter. */
-  .cell-name { display: none; }
+  .cell-name, .section-tag { display: none; }
+  @media (min-width: 23rem) {
+    :global(html:not([data-large-text])) .phone:not(.inline-labels) .section-tag { display: inline; font-size: var(--t-xs); color: var(--ink-2); }
+  }
   :global(html[data-large-text]) .p-cell:not(.only), .inline-labels .p-cell:not(.only) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
   /* With names beside the letters, a chart takes its own full line so all of them keep one width. */
   :global(html[data-large-text]) .p-cell.chart:not(.only) dd, .inline-labels .p-cell.chart:not(.only) dd { flex: 1 1 100%; }

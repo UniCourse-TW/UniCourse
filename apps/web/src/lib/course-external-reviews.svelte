@@ -415,7 +415,9 @@
           </div>
         </div>
 
-        {#if perYear.length > 1}
+        {#if perYear.length > 1 && years.length < 5}
+          <p class="year-counts num">依發文年份　{perYear.filter(({ count }) => count).map(({ year, count }) => `${year} 年 ${count} 篇`).join('、')}</p>
+        {:else if perYear.length > 1}
           <!-- Posts per year: a short strip above the list on wide screens; phones fold it after the list. -->
           <details class="years-box" bind:open={yearsOpen}>
             <summary>依發文年份 <span class="cap-range num">{perYear[0].year}–{perYear.at(-1)?.year}・最多 {peakYear?.count} 篇</span></summary>
@@ -571,7 +573,8 @@
 
   .posts { display: grid; gap: var(--space-2); min-inline-size: 0; }
   .posts > .toolbar { order: -1; }
-  .posts > .years-box { order: -1; }
+  .posts > .years-box, .posts > .year-counts { order: -1; }
+  .year-counts { margin: 0; font-size: var(--t-base); color: var(--ink-2); }
   .posts > .col-head { order: -2; }
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: end; justify-content: space-between; }
   .kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }

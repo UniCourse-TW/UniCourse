@@ -43,7 +43,10 @@
   })));
   let chosen = $derived(sections.filter(({ offering }) => plan?.offeringIds.includes(offering.id)));
   let otherWarnings = $derived(sections.filter((s) => !chosen.includes(s) && (s.candidate.uncertain || s.candidate.warnings.length)));
+  // Classes without a known time have no place in the week, so name them next to it.
+  let untimed = $derived(chosen.filter(({ candidate }) => !candidate.slots.length));
   let file = $derived(calendar(chosen));
+  let comparing = $state(false);
 
   function courseName(o: Offering) {
     const sameTitle = current.filter((other) => other.title === o.title && other.school === o.school);
@@ -54,6 +57,7 @@
     return `${o.title}（${schoolShort(o.schoolName)}${code}${section}${number}）`;
   }
 
+  // The switcher above the week stays short. These full differences sit in the comparison below it.
   // Keep short lists self-contained. For long lists, name just the changed sections.
   // Plan numbers always refer to the solver order, even when comparing by credits.
   let previews = $derived.by(() => {
@@ -126,12 +130,17 @@
     </h2>
     <a href="#plan-settings">修改排課條件 ↑</a>
   </div>
+  {#snippet conditions()}
   <p class="summary ui-tabular">
     {request.offeringIds.length} 班納入 · {request.requiredIds.length} 班必留 · {request.minCredits}–{request.maxCredits} 學分 · 跨校緩衝 {request.travelMinutes} 分鐘
     {#if request.unavailable.length} · 保留 {request.unavailable.length} 個時段{/if}
     {#if request.avoidEarly} · 避早八優先{/if}
   </p>
-  <p class="help">{result.complete ? '搜尋完成' : '搜尋未完成'}{#if plan}。排課不會送出選課申請。{/if}</p>
+  {/snippet}
+  {#if !plan}
+    {@render conditions()}
+    <p class="help">{result.complete ? '搜尋完成' : '搜尋未完成'}</p>
+  {/if}
   {#if !result.complete && !result.reasons.length}
     <p class="note">已達運算上限。{plan ? '目前列出已找到的方案，仍可能有更合適的組合。' : '仍可能有符合條件的組合。'}請減少候選班次後再試。</p>
   {/if}
@@ -168,79 +177,59 @@
       <details><summary>其他限制與衝突範例</summary>{@render reasons()}</details>
     {/if}
   {:else}
+    {#if result.plans.length > 1}
+      <div class="options" role="group" aria-label="切換方案">
+        {#each shown as i (i)}
+          {@const option = result.plans[i]}
+          <button type="button" aria-pressed={i === index} onclick={() => index = i}>
+            <span>方案 {i + 1}</span>
+            <span class="facts ui-tabular"><span>{option.credits} 學分</span>
+              {#if previews[i].days}<span>{previews[i].days} 天</span>{/if}
+              {#if option.uncertain}<span>待確認</span>{/if}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
     <div class="decide">
-      {#if result.plans.length > 1}
-        <PlanOrder id="order-results" bind:value={order} avoidEarly={request.avoidEarly} help={orderHelp} />
-        {@const top = result.plans[highest]}
-        <p>
+      <p>
+        {#if result.plans.length > 1}
+          {@const top = result.plans[highest]}
           {#if highest !== index}
             <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
           {:else}
             <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
           {/if}
-        </p>
+        {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}其他組合的學分可能更高。{:else}目前條件下沒有學分更高的組合。{/if}
+      </p>
+      {#if nextTarget != null}
+        {@const target = nextTarget}
+        <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
       {/if}
-      <p class="help">分數看上課天數，每天扣 2 分{request.avoidEarly ? '，有早八的日子再扣 10 分' : ''}。學分不加分，同分才比學分。{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}其他組合的學分可能更高。{:else}目前條件下沒有學分更高的組合。{/if}</p>
-      <div class="actions">
-        {#if highest !== index}<button type="button" class="primary" onclick={() => open(highest)}>直接看方案 {highest + 1}（{result.plans[highest].credits} 學分）</button>{/if}
-        {#if nextTarget != null}
-          {@const target = nextTarget}
-          <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
-        {/if}
-      </div>
-    </div>
-    <a class="skip" href="#schedule">查看方案 {index + 1} 的上課時段 ↓</a>
-    <div class="options" role="group" aria-label="切換方案">
-      {#each shown as i (i)}
-        {@const option = result.plans[i]}
-        {@const preview = previews[i]}
-        <button type="button" aria-pressed={i === index} onclick={() => index = i}>
-          <span>方案 {i + 1}{#if i === index}<span class="selected" aria-hidden="true">✓</span>{/if}</span>
-          <span class="summary">{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}
-            <span class="when">{preview.days ? `已知 ${preview.days} 天 · ` : ''}{preview.when}
-              <span class="courses">
-                {#if i !== index}<strong>比方案 {index + 1}　{preview.change}</strong>{/if}
-                {#each preview.lines as line}<span>{line}</span>{/each}
-              </span>
-            </span>
-          </span>
-        </button>
-      {/each}
     </div>
 
-    <section class="score">
+    <div class="bar detail">
       <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
-      <p>{plan.explanations.join(' ')}</p>
-      {#if plan.uncertain}<p class="note"><strong>時間待確認，仍可能衝堂。</strong>保留時段和通勤緩衝也須自行核對。</p>{/if}
-      <details class="roster">
-        <summary>核對方案 {index + 1} 的 {chosen.length} 個班次</summary>
-        <ul>
-          {#each chosen as { offering, candidate } (offering.id)}
-            <li>
-              <a href={`/courses/${offering.id}`}>{offering.title}（{schoolShort(offering.schoolName)} · {sectionCode(offering)}）</a>
-              {#if request.requiredIds.includes(offering.id)}<strong>必留</strong>{/if}
-              {#if !candidate.slots.length}<strong>無已知時段</strong>{/if}
-            </li>
-          {/each}
-        </ul>
-      </details>
-    </section>
+      <div class="jumps">
+        {#if result.plans.length > 1}<a href="#plan-compare" onclick={() => comparing = true}>比較差異 ↓</a>{/if}
+        <a href="#export">前往匯出 ↓</a>
+      </div>
+    </div>
+    {#if plan.uncertain}
+      <p class="note"><strong>時間待確認，仍可能衝堂。</strong>保留時段和通勤緩衝也須自行核對。{#if untimed.length}課表未列出無已知時段的{untimed.map(({ offering }) => courseName(offering)).join('、')}。{/if}</p>
+    {/if}
+    <div id="schedule" role="group" aria-label={`方案 ${index + 1} 每週上課時段`}>
+      <Week sections={chosen} blocks={request.unavailable} />
+    </div>
+    <p class="muted zone">台北時間 · 按各校節次分列</p>
     {#if chosen.some(({ candidate }) => candidate.uncertain || candidate.warnings.length)}
       <div class="note">{@render warnings(chosen)}</div>
     {/if}
-
-    <div class="bar">
-      <h3 id="schedule" tabindex="-1">每週上課時段</h3>
-      <span class="muted">台北時間 · 按各校節次分列</span>
-      <a href="#export">前往匯出 ↓</a>
-    </div>
-    <Week sections={chosen} blocks={request.unavailable} />
 
     <section id="export" class="export" tabindex="-1">
       <div>
         <h3>匯出行事曆 · 方案 {index + 1}</h3>
         {#if file.events.length}
-          <p>將下載本學期全部 {file.events.length} 筆已確認的上課時段，包含已過日期（Asia/Taipei），請以校方最新公告為準。</p>
+          <p>將下載本學期全部 {file.events.length} 筆已確認的上課時段，包含已過日期（Asia/Taipei），請以校方最新公告為準。排課不會送出選課申請。</p>
           <details>
             <summary>核對上課日期</summary>
             {#each chosen as { offering, candidate }}
@@ -265,7 +254,41 @@
       </div>
       <button type="button" class="primary" disabled={!file.events.length} onclick={() => download(file.events, term, index)}>下載 ICS</button>
     </section>
-    {#if result.plans.length > 1}<a class="skip" href="#plan-results">回到方案選擇 ↑</a>{/if}
+    {#if result.plans.length > 1}
+      <a class="skip" href="#plan-results">回到方案選擇 ↑</a>
+      <details id="plan-compare" class="compare" tabindex="-1" bind:open={comparing}>
+        <summary>比較這 {result.plans.length} 份的差異與班次</summary>
+        <PlanOrder id="order-results" bind:value={order} avoidEarly={request.avoidEarly} help={orderHelp} />
+        <ul class="plans">
+          {#each shown as i (i)}
+            {@const option = result.plans[i]}
+            {@const preview = previews[i]}
+            <li class:current={i === index}>
+              <strong>方案 {i + 1}{i === index ? ' · 目前顯示' : ''}</strong>
+              <span class="ui-tabular">{option.credits} 學分 · {option.offeringIds.length} 班 · {option.score} 分{option.uncertain ? ' · 待確認' : ''}</span>
+              <span class="when">{preview.days ? `已知 ${preview.days} 天 · ` : ''}{preview.when}</span>
+              <span class="courses">
+                {#if i !== index}<strong>比方案 {index + 1}　{preview.change}</strong>{/if}
+                {#each preview.lines as line}<span>{line}</span>{/each}
+              </span>
+              {#if i !== index}<button type="button" onclick={() => open(i)}>改看方案 {i + 1}</button>{/if}
+            </li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+    <details class="roster">
+      <summary>核對方案 {index + 1} 的 {chosen.length} 個班次</summary>
+      <ul>
+        {#each chosen as { offering, candidate } (offering.id)}
+          <li>
+            <a href={`/courses/${offering.id}`}>{offering.title}（{schoolShort(offering.schoolName)} · {sectionCode(offering)}）</a>
+            {#if request.requiredIds.includes(offering.id)}<strong>必留</strong>{/if}
+            {#if !candidate.slots.length}<strong>無已知時段</strong>{/if}
+          </li>
+        {/each}
+      </ul>
+    </details>
   {/if}
 
   {#if otherWarnings.length}
@@ -274,33 +297,40 @@
       {@render warnings(otherWarnings)}
     </details>
   {/if}
-  <details>
-    <summary>排課運算明細</summary>
-    <p>共檢查 {result.examined.toLocaleString('zh-TW')} 個搜尋節點，包含起始條件與尚未排完的組合。</p>
+  <details class="method">
+    <summary>{plan ? '評分方式與排課運算明細' : '排課運算明細'}</summary>
+    {#if plan}
+      {@render conditions()}
+      <p>分數看上課天數，每天扣 2 分{request.avoidEarly ? '，有早八的日子再扣 10 分' : ''}。學分不加分，同分才比學分。</p>
+      <p>方案 {index + 1}：{plan.explanations.join(' ')}</p>
+    {/if}
+    <p>搜尋{result.complete ? '完成' : '未完成'}，共檢查 {result.examined.toLocaleString('zh-TW')} 個搜尋節點，包含起始條件與尚未排完的組合。</p>
   </details>
 </section>
 
 <style>
   #plan-results { margin-block-start: var(--space-6); }
   .summary { color: var(--ink-2); font-weight: 600; }
-  .decide { margin-block: var(--space-2) var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
-  .decide > :global(.order) { margin-block-start: 0; }
-  .decide > .help { font-size: var(--t-sm); }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .actions button { margin-block-start: var(--space-2); }
+  .options { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .options button { flex: 1 1 3.35rem; max-inline-size: 12rem; display: grid; align-content: start; justify-items: center; padding: var(--space-1) 0; font-size: var(--t-base); line-height: 1.4; }
+  .options button[aria-pressed='true'] { background: var(--brand); color: var(--on-brand); }
+  .facts { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
+  [aria-pressed='true'] .facts { color: inherit; }
+  .decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); font-size: var(--t-sm); }
+  .decide p { flex: 0 1 auto; }
+  .zone { margin-block-start: var(--space-1); }
+  .detail { row-gap: 0; margin-block-start: var(--space-2); }
   .roster a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .roster strong { color: var(--brand-ink); font-size: var(--t-sm); }
   .roster li { border-block-start: 1px solid var(--line); }
-  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-block-end: var(--space-4); gap: var(--space-2); }
-  .options button { display: flex; flex-direction: column; align-items: stretch; text-align: start; padding: var(--space-2) var(--space-3); font-size: var(--t-md); }
-  .options .when { display: block; overflow-wrap: anywhere; text-wrap: pretty; }
-  .courses { display: grid; gap: var(--space-1); margin-block-start: var(--space-2); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); font-weight: 600; color: var(--ink); }
+  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-2); padding: 0; list-style: none; }
+  .plans li { display: flex; flex-direction: column; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-card); font-size: var(--t-sm); color: var(--ink-2); }
+  .plans li.current { border-color: var(--brand); background: var(--brand-wash); }
+  .plans li > strong { color: var(--ink); font-size: var(--t-md); }
+  .plans button { margin-block-start: auto; }
+  .courses { display: grid; gap: var(--space-1); margin-block: var(--space-2); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); font-weight: 600; color: var(--ink); }
   .courses strong { color: var(--brand-ink); }
-  .options .selected { margin-inline-start: var(--space-2); }
-  .options .summary { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
-  .score p { margin-block-start: var(--space-1); }
   h3 { font-size: var(--t-lg); }
-  .score { margin-block-end: var(--space-4); }
   .bar { margin-block-end: var(--space-2); }
   .bar a, .relax a { display: inline-flex; align-items: center; min-height: var(--target-min); font-weight: 650; }
   .relax { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { recentSearch } from './offline-cache';
-  import { navigating } from '$app/state';
+  import { lastSearch, rememberSearch, requestRestore, type LastSearch } from './search-return';
+  import { navigating, page } from '$app/state';
   import type { CourseRanking, School } from '@unicourse/api-client';
   import type { PageData } from '../routes/$types';
   import { importedAt, shortImportedAt } from './format';
@@ -26,8 +27,16 @@
   let { schools, terms, overview }: { schools: School[]; terms: string[]; overview: Extract<PageData['content'], { kind: 'overview' }> } = $props();
 
   // Keep the actual search text private on the shared home screen.
-  let resume = $state<string>();
-  onMount(() => { resume = recentSearch()?.href; });
+  let resume = $state<LastSearch | null>(null);
+  onMount(() => {
+    const last = lastSearch();
+    const recent = recentSearch();
+    const list = page.data.shortlist;
+    const saved = list?.source === 'local' && list.ids.length ? recentSearch(list.ids) : null;
+    // Prefer the exact reading position in this tab. In a new tab only use a
+    // candidate from the most recent query, never a different search.
+    resume = last ?? (saved && saved.href === recent?.href ? saved : recent);
+  });
 
   let trendTerms = $derived.by(() => {
     const slots = terms.filter((term) => /^\d{3,4}-[12]$/.test(term)).map((term) => {
@@ -133,7 +142,9 @@
   <OverviewSearchForm {schools} {terms} {defaultTerm} compact />
   <div class="search-shortcuts">
     {#if defaultTerm}<p class="metadata">預設查 {defaultTerm}</p>{/if}
-    {#if resume}<a class="button text-action" href={resume}>接續上次搜尋</a>{/if}
+    {#if resume}<a class="button text-action" href={resume.href} onclick={() => {
+      if (resume) { rememberSearch(resume); requestRestore(); }
+    }}>接續上次搜尋</a>{/if}
     <button class="button text-action" form="course-search" name="all_terms" value="1">查全部學期</button>
   </div>
   <nav class="popular" aria-label="跨學期搜尋範例">

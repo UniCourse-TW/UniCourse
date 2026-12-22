@@ -18,16 +18,20 @@ test('the old static address redirects and the page renders from the bundled dat
   await expect(page.locator('.school-table .school').first()).not.toContainText('國立政治大學');
 
   const thirdParty = page.getByRole('table', { name: /第三方查課網站/ }).or(page.getByRole('list', { name: '第三方查課網站' }));
+  await expect(thirdParty.filter({ visible: true })).toHaveCount(0);
+  const thirdJump = page.locator('#filters a[href="#third-party"]');
+  await thirdJump.press('Enter');
   await expect(thirdParty.filter({ visible: true })).toHaveCount(1);
-  await page.locator('a[href="#third-party"]').first().click();
+  await expect(thirdJump).toHaveAttribute('aria-current', 'location');
   await expect(page).toHaveURL(/#third-party$/);
   const thirdHeading = page.locator('#third-party');
-  await expect(page.locator('#by-system').locator('xpath=following::h2[@id="third-party"]')).toHaveCount(1);
+  await expect(page.locator('#schools-title')).toBeHidden();
   const thirdPager = page.getByRole('navigation', { name: '第三方查課網站分頁' });
   const firstRows = await thirdParty.filter({ visible: true }).getByRole('link').allTextContents();
   await thirdPager.getByRole('link', { name: '下一頁' }).click();
   await expect(page).toHaveURL(/third_page=2#third-party$/);
   await expect(page).toHaveURL(/school_page=2/);
+  await page.locator('#filters a[href="#cross"]').click();
   await page.getByRole('navigation', { name: '跨校與全國平台分頁' }).getByRole('link', { name: '下一頁' }).click();
   await expect(page).toHaveURL(/platform_page=2#cross$/);
   await page.locator('a[href="#third-party"]').first().click();
@@ -38,6 +42,7 @@ test('the old static address redirects and the page renders from the bundled dat
     return heading.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
   })).toBeGreaterThanOrEqual(0);
   // Each school is one summary row; a fragment link opens that school's sites and its UniCourse link.
+  await schoolJump.click();
   await expect(page.getByRole('heading', { name: /^各校（\d+ 所）$/ })).toBeVisible();
   const ntu = page.locator('#ntu');
   await page.goto('/landscape');
@@ -114,7 +119,7 @@ test('unknown pages and courses get a helpful 404 with a search box', async ({ p
 });
 
 test('tablet widths keep the wide directory inside its own scroll region', async ({ page }) => {
-  await page.goto('/landscape', { waitUntil: 'networkidle' });
+  await page.goto('/landscape#by-system', { waitUntil: 'networkidle' });
   for (const width of [641, 768, 820, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -122,4 +127,47 @@ test('tablet widths keep the wide directory inside its own scroll region', async
     await expect(track).toBeVisible();
     expect((await track.boundingBox())!.width).toBeGreaterThan(60);
   }
+});
+
+test('directory fragments, sorting and pagination work without JavaScript', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport: { width: 1280, height: 800 } });
+  try {
+    const page = await context.newPage();
+    await page.goto('/landscape?status=active');
+    await page.locator('#filters a[href="#third-party"]').click();
+    const table = page.getByRole('table', { name: /第三方查課網站/ });
+    await table.getByRole('link', { name: '網站', exact: true }).click();
+    await expect(table.locator('[aria-sort="ascending"]')).toHaveText(/網站/);
+    await page.getByRole('navigation', { name: '第三方查課網站分頁' }).getByRole('link', { name: '下一頁' }).click();
+    await expect(page).toHaveURL(/status=active&third_sort=site&third_page=2#third-party$/);
+    await page.locator('#filters a[href="#cross"]').click();
+    const site = page.getByRole('list', { name: '跨校與全國平台' }).getByRole('link').first();
+    expect((await site.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.locator('#filters a[href="#by-system"]').click();
+    await expect(page.locator('#by-system')).toBeVisible();
+    await page.goBack();
+    await expect(site).toBeVisible();
+    await page.goBack();
+    await expect(table).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('desktop keeps the chosen directory through filtering and history', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/landscape#third-party', { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: '只看運作中' }).click();
+  await expect(page).toHaveURL('/landscape?status=active#third-party');
+  await expect(page.locator('#third-party')).toBeVisible();
+  await page.locator('#filters a[href="#by-system"]').click();
+  const ranking = page.getByRole('list', { name: '第三方工具最多的學校' });
+  const school = ranking.getByRole('link').first();
+  expect((await school.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await school.click();
+  await expect(page.locator('.school:target[open]')).toBeVisible();
+  await page.goBack();
+  await expect(ranking).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#third-party')).toBeVisible();
 });

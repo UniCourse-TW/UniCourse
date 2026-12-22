@@ -1270,6 +1270,7 @@ async fn search_pages_sort_and_keep_totals(pool: PgPool) {
         let mut offering = template.clone();
         offering["sourceId"] = json!(format!("class-{section}"));
         offering["enrolled"] = json!(section);
+        offering["capacity"] = json!(section + 1);
         offerings.push(offering);
     }
     import(
@@ -1286,6 +1287,7 @@ async fn search_pages_sort_and_keep_totals(pool: PgPool) {
     assert_eq!(first.status, StatusCode::OK);
     assert_eq!(first.body["offset"], 0);
     assert_eq!(first.body["total"], 51);
+    assert_eq!(first.body["seatScale"], 60);
     assert_eq!(first.body["courses"].as_array().unwrap().len(), 50);
     assert_eq!(legacy.body, first.body["courses"]);
     let last = call(
@@ -1297,12 +1299,13 @@ async fn search_pages_sort_and_keep_totals(pool: PgPool) {
     )
     .await;
     assert_eq!(last.body["total"], 51);
+    assert_eq!(last.body["seatScale"], 60);
     assert_eq!(last.body["offset"], 50);
     assert_eq!(last.body["courses"][0]["enrolled"], 1);
     let empty = call(&app, "GET", &format!("{path}&offset=90"), None, None).await;
     assert_eq!(
         empty.body,
-        json!({"total": 51, "offset": 90, "courses": []})
+        json!({"total": 51, "seatScale": 60, "offset": 90, "courses": []})
     );
     let titles = call(
         &app,
@@ -1327,10 +1330,14 @@ async fn search_pages_sort_and_keep_totals(pool: PgPool) {
         );
         let page = call(&app, "GET", &format!("{filtered}&offset=50"), None, None).await;
         assert_eq!(page.body["total"], 51, "{}", page.body);
+        assert_eq!(page.body["seatScale"], 60);
         assert_eq!(page.body["courses"].as_array().unwrap().len(), 1);
         assert_eq!(page.body["courses"][0]["enrolled"], 1);
         let past = call(&app, "GET", &format!("{filtered}&offset=51"), None, None).await;
-        assert_eq!(past.body, json!({"total": 51, "offset": 51, "courses": []}));
+        assert_eq!(
+            past.body,
+            json!({"total": 51, "seatScale": 60, "offset": 51, "courses": []})
+        );
     }
     for extra in [
         "offset=-1",

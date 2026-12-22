@@ -173,8 +173,8 @@
   @container (max-width: 45.99rem) {
     .facts { grid-template-columns: minmax(0, 1fr) fit-content(60%); column-gap: var(--space-3); }
     .fact { grid-column: 1 / -1; }
-    .teachers { grid-area: 1 / 1; }
-    .teachers ~ .credits { grid-area: 1 / 2; grid-template-columns: auto auto; }
+    .teachers { grid-area: 1 / 1; align-items: baseline; }
+    .teachers ~ .credits { grid-area: 1 / 2; align-self: center; grid-template-columns: auto auto; }
     .teachers ~ .credits.implied { display: block; }
     .teachers.many, .teachers.many ~ .credits { grid-area: auto / 1 / auto / -1; }
     .teachers.many ~ .credits, .teachers.many ~ .credits.implied { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); }

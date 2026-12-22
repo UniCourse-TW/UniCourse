@@ -43,7 +43,7 @@
   </span>
   <!-- A shared headcount scale works without a quota. Only the tick needs the quota. -->
   {#if meter && (seats != null || (count != null && scaleMax != null))}
-    <span class="meter" aria-hidden="true">
+    <span class="meter" class:unknown-count={count == null} class:unknown-quota={seats == null} aria-hidden="true" title={spoken}>
       {#if count != null}<span class="fill" style:--quota={ratio && ratio > 1 ? `${100 / ratio}%` : undefined} class:over={ratio != null && ratio > 1} style:inline-size={`${Math.min(100, (100 * count) / scale)}%`}></span>{/if}
       {#if seats != null}<span class="tick" style:inset-inline-start={`${Math.min(100, (100 * seats) / scale)}%`}></span>{/if}
     </span>
@@ -62,6 +62,10 @@
   .status.over { background: color-mix(in srgb, var(--down) 14%, transparent); }
   .meter { position: relative; display: block; inline-size: 100%; max-inline-size: 9rem; block-size: 4px; border-radius: 2px; background: color-mix(in srgb, var(--axis, var(--line)) 55%, transparent); }
   .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 2px; background: var(--brand); }
+  /* A missing count is not zero. Hatching still encodes the headcount on the
+     common scale without making a full-length bar look like a filled quota. */
+  .unknown-count { background: repeating-linear-gradient(to right, var(--muted) 0 4px, transparent 4px 8px) center / 100% 2px no-repeat; }
+  .unknown-quota .fill { background: repeating-linear-gradient(120deg, var(--brand) 0 3px, transparent 3px 5px); }
   .fill.over { background: linear-gradient(to right, var(--brand) var(--quota), var(--warn) var(--quota)); }
   .tick { position: absolute; inset-block: -3px; inline-size: 2px; margin-inline-start: -1px; background: var(--ink-2); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

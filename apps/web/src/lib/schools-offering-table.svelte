@@ -3,7 +3,8 @@
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref } from '$lib/overview-paths';
   import { scheduleLines } from '$lib/schedule';
-  import { fillRatio, seatStatus } from '$lib/course-history';
+  import { nearlyFull } from '$lib/course-history';
+  import SeatFigure from '$lib/seat-figure.svelte';
   import { reportedCapacity } from '$lib/schools-offerings';
   import Badge from '$lib/ui/Badge.svelte';
   import DataTable from '$lib/ui/DataTable.svelte';
@@ -51,7 +52,11 @@
   let mostlyUnpublishedCapacity = $derived(
     offerings.length >= 4 && offerings.filter((row) => reportedCapacity(row) === null).length > offerings.length * .75
   );
-  let hasRatio = $derived(offerings.some((row) => row.enrolled != null && (reportedCapacity(row) ?? 0) > 0));
+  let scaleMax = $derived(Math.max(1, ...offerings.flatMap((row) => [row.enrolled ?? 0, reportedCapacity(row) ?? 0])));
+  let hasCapacity = $derived(offerings.some((row) => reportedCapacity(row) != null));
+  let hasMeter = $derived(hasCapacity || offerings.some((row) => row.enrolled != null));
+  let missingCount = $derived(offerings.some((row) => row.enrolled == null && reportedCapacity(row) != null));
+  let missingQuota = $derived(offerings.some((row) => row.enrolled != null && reportedCapacity(row) == null));
   let hasExcess = $derived(offerings.some((row) => {
     const capacity = reportedCapacity(row);
     return row.enrolled != null && capacity != null && row.enrolled > capacity;
@@ -62,7 +67,7 @@
   let hasSourceCodes = $derived(mode === 'department' && offerings.some(sourceCode));
   function officialSourceHref(row: Offering) {
     const capacity = reportedCapacity(row);
-    if (capacity != null && capacity > 0 && row.enrolled != null && row.enrolled >= capacity * .9 && isHttpUrl(row.sourceUrl)) {
+    if (capacity != null && capacity > 0 && row.enrolled != null && row.enrolled >= capacity * nearlyFull && isHttpUrl(row.sourceUrl)) {
       return row.sourceUrl;
     }
   }
@@ -74,7 +79,7 @@
     { id: 'teachers', label: '授課教師', width: saveable ? '9rem' : '12rem' },
     ...(offerings.some(({ grade }) => grade) ? [gradeColumn] : []),
     { id: 'category', label: '學分／類別', width: '8.75rem' },
-    { id: 'enrollment', label: '匯入時人數／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '9rem' },
+    { id: 'enrollment', label: '匯入時人數／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '11rem' },
     { id: 'schedule', label: '時間地點' },
     ...(saveable ? [{ id: 'save', label: '候選', align: 'end' as const, width: '6rem' }] : [])
   ]);
@@ -122,31 +127,9 @@
 {#snippet enrollment(row: Offering)}
   {@const capacity = reportedCapacity(row)}
   <span class="enrollment">
-    {#if row.enrolled != null && capacity != null}
-      {@const status = seatStatus(fillRatio(row.enrolled, capacity))}
-      <span class="enrollment-value"><span class="ui-tabular">{displayValue(row.enrolled)} / {displayValue(capacity)}</span>
-        {#if status}
-          <small class="capacity-note" title={row.enrolled >= capacity ? '匯入時已達校方公布名額' : `匯入時餘 ${displayValue(capacity - row.enrolled)} 名`}>
-            {status}
-          </small>
-        {/if}
-      </span>
-      {#if capacity > row.enrolled && status}<small class="publication-note">匯入時餘 {displayValue(capacity - row.enrolled)} 名</small>{/if}
-    {:else if row.enrolled != null}
-      <span class="ui-tabular">{displayValue(row.enrolled)} 人</span>{#if !mostlyUnpublishedCapacity}<small class="publication-note">名額未公布</small>{/if}
-    {:else if capacity != null}
-      <span class="ui-tabular">名額 {displayValue(capacity)}</span><small class="publication-note">人數未公布</small>
-    {:else}
-      <span class="publication-note">人數、名額未公布</span>
-    {/if}
-    {#if row.enrolled != null && capacity != null && capacity > 0}
-      {@const total = Math.max(row.enrolled, capacity)}
-      <span class="meter-line">
-        <span class="track" aria-hidden="true">
-          <span class="fill" class:positive={row.enrolled > 0} style:inline-size={`${100 * Math.min(row.enrolled, capacity) / total}%`}></span>
-          {#if row.enrolled > capacity}<span class="excess"></span>{/if}
-        </span>
-      </span>
+    <SeatFigure enrolled={row.enrolled} {capacity} {scaleMax} />
+    {#if capacity != null && row.enrolled != null && capacity > row.enrolled && row.enrolled >= capacity * nearlyFull}
+      <small class="publication-note">匯入時餘 {displayValue(capacity - row.enrolled)} 名</small>
     {/if}
   </span>
 {/snippet}
@@ -172,7 +155,15 @@
 
 {#if mostlyUnpublishedCapacity}<p class="browse-note">本頁多數班次的名額未公布。</p>{/if}
 {#if mode === 'department'}
-  {#if hasRatio}<p class="browse-note">長條顯示修課人數占名額的比例。{#if hasExcess}橘色段為超出名額的人數。{/if}</p>{/if}
+  <p class="browse-note seat-key">
+    <span>匯入時人數／校方名額</span>
+    {#if hasMeter}<span>本頁滿格 {displayValue(scaleMax)} 人</span>{/if}
+    {#if hasCapacity}<span>刻線＝名額</span>{/if}
+    {#if hasExcess}<span>橘色段＝超額</span>{/if}
+    {#if missingCount}<span>虛線＝人數未公布</span>{/if}
+    {#if missingQuota}<span>斜紋＝名額未公布</span>{/if}
+    {#if offerings.some(({ credits }) => credits === 0)}<span>0 學分依校方資料</span>{/if}
+  </p>
   {#if hasSourceCodes}
     <details class="source-codes phone-only">
       <summary aria-controls={`${listId}-cards`}><span class="closed-label">顯示選課代碼</span><span class="open-label">收合選課代碼</span></summary>
@@ -238,13 +229,15 @@
     <div class="course-entry" class:with-source={hasOfficialSources}>
       <span class="browse-course-cell">
         <a class="course-link" href={courseHref(row)}><strong>{row.title}</strong></a>
-        <span class="offering-ids"><span class="offer-code">{row.courseCode}</span>{@render classIds(row)}</span>
-        {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
+        <span class="offering-ids">
+          <span class="offer-code">{row.courseCode}</span>{@render classIds(row)}
+          {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
+        </span>
       </span>
       {#if hasOfficialSources}{@render officialSource(row)}{/if}
     </div>
   {:else if column.id === 'teachers'}{@render teachers(row)}
-  {:else if column.id === 'enrollment'}{@render enrollment(row)}{@render rating(row)}
+  {:else if column.id === 'enrollment'}{@render enrollment(row)}
   {:else if column.id === 'schedule'}{@render schedule(row)}
   {:else if column.id === 'save'}<ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" />
   {:else if column.id === 'category'}
@@ -284,7 +277,6 @@
     </div>
     <div class="meeting">{@render schedule(row)}</div>
     <div class="card-actions">
-      {@render rating(row)}
       {#if saveable}<div class="card-save"><ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" /></div>{/if}
     </div>
   </div>
@@ -297,9 +289,9 @@
   .course-link { display: grid; justify-items: start; color: var(--brand-ink); text-decoration: none; }
   .course-link:hover strong, .course-link:focus-visible strong { text-decoration: underline; text-underline-offset: .2em; }
   .offer-code { font: 600 var(--t-sm) / var(--leading-table) var(--font-mono); overflow-wrap: anywhere; }
-  .offering-ids { display: inline-flex; flex-wrap: wrap; gap: 0 var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
+  .offering-ids { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
   .department-table .browse-course-cell { max-inline-size: 18em; }
-  .course-entry.with-source { display: grid; grid-template-columns: minmax(0, 1fr) 1.75rem; align-items: center; gap: var(--space-1); }
+  .course-entry.with-source { display: grid; grid-template-columns: minmax(0, 1fr) var(--target-min); align-items: center; gap: var(--space-1); }
   .teacher-list { display: flex; flex-wrap: wrap; align-items: center; }
   .teacher-link { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
   .teacher-link > span:first-child { overflow-wrap: anywhere; white-space: normal; text-decoration: underline; text-underline-offset: .2em; }
@@ -309,24 +301,20 @@
   .offering-ids:empty { display: none; }
   .teachers { color: var(--ink-2); font-size: var(--t-sm); }
   details > summary { width: fit-content; min-height: var(--target-min); align-content: center; cursor: pointer; color: var(--brand-ink); }
-  .table-view .teachers > summary { min-height: 1.5rem; }
+  .table-view :is(.course-link, .teacher-link) { align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   .table-view .course-link strong { font-weight: 650; }
   .card-view, .open-label, .phone-only { display: none; }
   .credit-value, .term-cell { white-space: nowrap; }
-  .enrollment { display: grid; min-inline-size: 3rem; gap: .15rem; }
-  .enrollment-value { display: flex; align-items: center; justify-content: end; gap: var(--space-1); font-weight: 700; white-space: nowrap; }
-  .meter-line { display: flex; align-items: center; justify-content: end; gap: var(--space-1); }
-  .track { display: flex; overflow: hidden; inline-size: min(100%, 7.5rem); min-inline-size: 1.5rem; block-size: .375rem; background: var(--line); border-radius: var(--radius-pill); }
-  .fill { display: block; block-size: 100%; background: var(--brand); }
-  .fill.positive, .excess { min-inline-size: 3px; }
-  .excess { flex: 1; background: var(--warn); }
-  .capacity-note { padding-inline: var(--space-1); border-radius: var(--radius-control); background: var(--warn-wash); color: var(--warn); font-size: var(--t-sm); font-weight: 650; white-space: nowrap; }
+  .seat-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
+  .enrollment { display: grid; min-inline-size: 0; gap: var(--space-1); }
+  .enrollment :global(.text) { justify-content: end; gap: 0 var(--space-1); }
+  .enrollment :global(.meter) { justify-self: end; max-inline-size: none; }
   .official-source {
     display: inline-grid;
     place-items: center;
     justify-self: end;
-    inline-size: 1.75rem;
-    block-size: 1.75rem;
+    inline-size: var(--target-min);
+    block-size: var(--target-min);
     border-radius: var(--radius-control);
     background: var(--chip);
     font-size: var(--t-base);
@@ -363,7 +351,7 @@
     .department > li { padding-block: var(--space-1) var(--space-2); }
     .card-view li + li { border-block-start: 1px solid var(--line); }
     .card-body { position: relative; font-size: var(--t-base); color: var(--ink-2); line-height: var(--leading-table); }
-    .card-title { display: grid; grid-template-columns: minmax(0, 1fr) min(8.5rem, 48%); align-items: center; gap: var(--space-2); }
+    .card-title { display: grid; grid-template-columns: minmax(0, 1fr) min(10.5rem, 50%); align-items: center; gap: var(--space-2); }
     .card-course { display: flex; align-items: center; min-block-size: var(--target-min); font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); }
     .card-course::after { content: ''; position: absolute; inset: 0; }
     .card-body:has(.card-course:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); z-index: 1; }
@@ -373,15 +361,24 @@
     .card-meta { font-size: var(--t-sm); row-gap: var(--space-1); }
     .card-ids { gap: 0 var(--space-1); font-variant-numeric: tabular-nums; }
     .card-meta .offer-code { color: var(--ink); }
-    .enrollment { min-inline-size: 0; text-align: end; font-size: var(--t-sm); line-height: 1.3; }
-    .enrollment-value { flex-wrap: wrap; color: var(--ink); }
-    .track { inline-size: 100%; }
+    .enrollment { text-align: end; font-size: var(--t-sm); line-height: 1.3; }
+    .seat-key { flex: 1 1 11rem; }
+    .source-codes { font-size: var(--t-base); }
     .people { min-block-size: var(--target-min); }
     .card-actions { margin-block-start: var(--space-1); }
+    @container page (min-width: 21rem) {
+      .card-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-2); }
+      .card-title, .card-meta, .people { grid-column: 1 / -1; }
+      .card-actions { margin-block-start: 0; }
+    }
+    @container page (max-width: 17rem) {
+      .card-title { grid-template-columns: minmax(0, 1fr); }
+      .enrollment :global(.nums) { white-space: normal; }
+    }
     .card-save { position: relative; margin-inline-start: auto; }
-    .card-view :is(.people a, .people summary, .official-source, .rating-sample) { position: relative; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
+    .card-view :is(.people a, .people summary, .official-source) { position: relative; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .official-source { margin-inline-start: auto; background: transparent; font-size: var(--t-lg); }
-    .official-source span { display: grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-control); background: var(--chip); }
+    .official-source span { display: grid; place-items: center; inline-size: min(1.75rem, 100%); block-size: min(1.75rem, 100%); border-radius: var(--radius-control); background: var(--chip); }
     .official-source:hover span { background: var(--brand-wash); }
     .source-code { display: none; }
     .source-codes[open] ~ .card-view .source-code { display: inline; }

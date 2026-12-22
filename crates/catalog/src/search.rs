@@ -95,6 +95,7 @@ pub async fn search(
 #[derive(FromRow)]
 struct SearchHit {
     total: Option<i64>,
+    seat_scale: Option<i32>,
     #[sqlx(flatten)]
     course: Offering,
 }
@@ -107,10 +108,11 @@ async fn search_rows(
     with_total: bool,
 ) -> Result<Vec<SearchHit>, sqlx::Error> {
     let (prefilter, matches) = match_predicates(query);
-    let total = if with_total {
-        "count(*) OVER ()"
+    let totals = if with_total {
+        "count(*) OVER () AS total,
+         max(greatest(offering.enrolled, nullif(offering.capacity, 0))) OVER () AS seat_scale"
     } else {
-        "NULL::bigint"
+        "NULL::bigint AS total, NULL::integer AS seat_scale"
     };
     let (priority, similarity) = if query.is_empty() {
         ("0", "0")
@@ -125,17 +127,17 @@ async fn search_rows(
     let statement = format!(
         "WITH page AS MATERIALIZED (
              SELECT offering.id, offering.term, offering.enrolled, offering.title, offering.school,
-                 priority, {similarity} AS similarity, {total} AS total
+                 priority, {similarity} AS similarity, {totals}
              FROM offerings AS offering CROSS JOIN LATERAL (VALUES ({priority})) AS rank(priority)
              {FILTERS} {prefilter} {matches}
              ORDER BY {sort_prefix} priority, similarity DESC, term DESC, enrolled DESC NULLS LAST,
                  title, school, id
              LIMIT 50 OFFSET $9
          ), ordered_page AS (
-             SELECT id, total, row_number() OVER (ORDER BY {sort_prefix} priority, similarity DESC,
+             SELECT id, total, seat_scale, row_number() OVER (ORDER BY {sort_prefix} priority, similarity DESC,
                  term DESC, enrolled DESC NULLS LAST, title, school, id) AS position FROM page
          )
-         SELECT ordered_page.total, details.* FROM ordered_page
+         SELECT ordered_page.total, ordered_page.seat_scale, details.* FROM ordered_page
          CROSS JOIN LATERAL ({OFFERINGS} WHERE offering.id = ordered_page.id) AS details
          ORDER BY ordered_page.position"
     );
@@ -166,13 +168,17 @@ pub async fn search_page(
         .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         .await?;
     let hits = search_rows(&mut transaction, query, filters, options, !query.is_empty()).await?;
-    let total = match hits.first().and_then(|hit| hit.total) {
-        Some(total) => total,
-        None if offset == 0 && hits.is_empty() => 0,
+    let (total, seat_scale) = match hits
+        .first()
+        .and_then(|hit| Some((hit.total?, hit.seat_scale)))
+    {
+        Some(summary) => summary,
+        None if offset == 0 && hits.is_empty() => (0, None),
         None => {
             let (prefilter, matches) = match_predicates(query);
-            sqlx::query_scalar(&format!(
-                "SELECT count(*) FROM offerings AS offering {FILTERS} {prefilter} {matches}"
+            sqlx::query_as(&format!(
+                "SELECT count(*), max(greatest(offering.enrolled, nullif(offering.capacity, 0)))
+                 FROM offerings AS offering {FILTERS} {prefilter} {matches}"
             ))
             .persistent(false)
             .bind(filters.school)
@@ -190,6 +196,7 @@ pub async fn search_page(
     transaction.commit().await?;
     Ok(SearchPage {
         total,
+        seat_scale,
         offset,
         courses: hits.into_iter().map(|hit| hit.course).collect(),
     })

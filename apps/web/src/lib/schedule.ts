@@ -27,6 +27,13 @@ const clockTimes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   nycu: { y: '06:00–06:50', z: '07:00–07:50', n: '12:20–13:10', ...evening }
 };
 
+// Both schools use these daytime labels in their published 115 timetables.
+// Each period is shown separately so a break never reads as class time.
+const daytime: Readonly<Record<string, string>> = {
+  '1': '08:00–08:50', '2': '09:00–09:50', '3': '10:10–11:00', '4': '11:10–12:00',
+  '5': '13:20–14:10', '6': '14:20–15:10', '7': '15:30–16:20', '8': '16:30–17:20', '9': '17:30–18:20'
+};
+
 /** Position of a period in the school's day; undefined when its place is not known. */
 function rank(school: string | undefined, period: string) {
   const order = school ? periodOrder[school] : undefined;
@@ -87,8 +94,16 @@ function ordered(school: string | undefined, slots: Slot[]) {
  * Every meeting of a section, the same wording and order on every page. Text the school published in a form
  * we cannot decode is kept as it is, in its published order.
  */
-export function scheduleSlots({ school, schedule, scheduleText }: Source): ScheduleSlot[] {
-  const readable = (slot: Slot): ScheduleSlot => ({ time: `${weekday(slot.day)} ${periodText(school, slot.periods)}`, location: slot.location });
+export function scheduleSlots({ school, schedule, scheduleText }: Source, compareTerm?: string): ScheduleSlot[] {
+  const readable = (slot: Slot): ScheduleSlot => {
+    const day = weekday(slot.day);
+    if (!compareTerm) return { time: `${day} ${periodText(school, slot.periods)}`, location: slot.location };
+    const periods = chronological([...new Set(slot.periods)], (p) => rank(school, p));
+    const verified = (school === 'nthu' || school === 'nycu') && ['115-1', '115-2'].includes(compareTerm);
+    const times = periods.map((p) => verified && rank(school, p) != null ? daytime[p] ?? clockTimes[school][p] : undefined);
+    const clocks = times.every(Boolean) ? times.join('、') : '起訖時間未確認';
+    return { time: `${day} 第 ${periods.join('、')} 節（${clocks}）`, location: slot.location };
+  };
   const slots = schedule?.filter(({ day, periods }) => day >= 1 && day <= 7 && periods.length);
   if (slots?.length) return ordered(school, slots.map(({ day, periods, location }) => ({ day, periods, location: location ?? undefined }))).map(readable);
 
@@ -97,7 +112,7 @@ export function scheduleSlots({ school, schedule, scheduleText }: Source): Sched
   if (decoded.every((line) => line !== null)) return ordered(school, decoded.flat()).map(readable);
   return lines.flatMap((line, index) => {
     const known = decoded[index];
-    return known ? ordered(school, known).map(readable) : [{ time: line }];
+    return known ? ordered(school, known).map(readable) : [{ time: compareTerm ? `${line}（起訖時間未確認）` : line }];
   });
 }
 

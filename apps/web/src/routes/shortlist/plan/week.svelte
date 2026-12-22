@@ -136,6 +136,9 @@
     section { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-content: start; gap: var(--space-2); }
     h4 { grid-row: 1; padding-block: var(--space-2); }
     article, .blocked, .none, .interval { grid-column: 2; margin-block: 0; text-align: start; }
+    /* Days without a class take one short row, and a class keeps its periods on one line. */
+    section:not(:has(article, .blocked)) { padding-block: 0; }
+    article strong { display: inline-block; margin-inline-end: var(--space-3); }
   }
   @container planner (max-width: 16rem) {
     section:has(article, .blocked) { grid-template-columns: minmax(0, 1fr); }

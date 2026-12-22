@@ -51,6 +51,7 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
 
 test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await page.goto('/?q=線性&school=nthu', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   const term = page.getByRole('combobox', { name: /^學期/ });
   await expect(term).toHaveValue('115-1');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
@@ -70,8 +71,8 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   // Seats read 「修課 / 名額 人」 with the fill rate; the bar has a tick for the quota.
   await expect(card.locator('.seat-figure').getByText(/^58 \/ 60 人$/)).toBeVisible();
   await expect(card.locator('.seat-figure .meter .tick')).toHaveCount(1);
-  // The scale key is not pinned any more, so phones get it in words too (bars are per page).
-  await expect(page.getByText('長條滿格＝60 人（限本頁）', { exact: true })).toBeVisible();
+  // The scale key is not pinned any more, so phones get it in words too (bars share a scale across pages).
+  await expect(page.getByText('長條滿格＝60 人（全部結果）', { exact: true })).toBeVisible();
   await expect(page.getByText('刻線＝名額', { exact: true }).filter({ visible: true })).toBeVisible();
 
   // fixtures/nthu-114-2.json has a 線性代數 offering too, so each term filter shows a different set.
@@ -122,6 +123,7 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await page.getByRole('navigation', { name: '所在位置' }).getByRole('link', { name: '示範數學系' }).click();
   await expect(page.getByRole('heading', { level: 1, name: '示範數學系' })).toBeVisible();
   await page.goto('/?school=nthu&term=115-1&department=示範數學系');
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   const department = page.getByLabel('開課單位', { exact: true });
   await expect(department).toBeVisible();
   await expect(department).toHaveValue('示範數學系');
@@ -281,6 +283,7 @@ test('school, term and sort menus keep the keyboard focus and the new result is 
   await expect(status).toContainText('依修課人數高到低');
   await expect(sort).toBeFocused();
 
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   const term = page.getByRole('combobox', { name: /^學期/ });
   await term.focus();
   await term.selectOption('114-2');
@@ -290,6 +293,7 @@ test('school, term and sort menus keep the keyboard focus and the new result is 
   // Without results the form moves into the empty state, and back again: the focus follows the menu.
   const school = page.getByRole('combobox', { name: /^學校/ });
   await page.goto('/?q=線性&term=114-2&school=nthu', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   await school.focus();
   await school.selectOption('nycu');
   await expect(status).toContainText('0 班次');
@@ -371,6 +375,7 @@ test('meeting, credits and availability use the full result set, including on a 
     try {
       await page.goto('/?school=nthu&term=all', { waitUntil: 'networkidle' });
       const form = page.getByRole('search');
+      if (javaScriptEnabled) await page.getByRole('button', { name: '篩選', exact: true }).click();
       await form.locator('.advanced summary').click();
       await form.getByLabel('星期').selectOption('2');
       await form.getByLabel('節次代號').fill('4');
@@ -405,6 +410,7 @@ test('invalid optional filters have their own recovery action', async ({ page })
 test('a hidden invalid credit filter can be corrected after a keyword search', async ({ page }) => {
   await page.goto('/?term=all', { waitUntil: 'networkidle' });
   const form = page.getByRole('search');
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   const advanced = form.locator('.advanced summary');
   await advanced.click();
   await form.getByLabel('學分', { exact: true }).fill('-1');
@@ -420,6 +426,7 @@ test('a hidden invalid credit filter can be corrected after a keyword search', a
 test('arrowing through schools and editing advanced filters wait for confirmation', async ({ page }) => {
   await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
   const form = page.getByRole('search');
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   const school = form.getByLabel('學校', { exact: true });
   const start = page.url();
   await school.press('ArrowDown');
@@ -432,6 +439,7 @@ test('arrowing through schools and editing advanced filters wait for confirmatio
   await school.press('Enter');
   await expect(page).toHaveURL(new RegExp('school=' + value));
   await page.goto('/?school=nthu&term=115-1', { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   await form.locator('.advanced summary').click();
   await form.getByLabel('星期').selectOption('2');
   await form.getByLabel('學期', { exact: true }).selectOption('all');
@@ -460,6 +468,7 @@ test('editing a department holds the sort and an empty result keeps its own retu
   await page.goto('/?school=nthu&term=all&q=線性', { waitUntil: 'networkidle' });
   const start = page.url();
   const form = page.getByRole('search');
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   await form.getByLabel('開課單位').fill('不存在的學系');
   await expect(form.getByRole('status')).toContainText('結果尚未更新');
   await page.getByRole('combobox', { name: '排序' }).selectOption('title');
@@ -478,6 +487,7 @@ test('editing a department holds the sort and an empty result keeps its own retu
 test('jumping to results keeps unapplied changes visible when returning to the form', async ({ page }) => {
   await page.goto('/?school=nthu&term=all&q=線性', { waitUntil: 'networkidle' });
   const form = page.getByRole('search');
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   await form.getByLabel('開課單位').fill('示範數學系');
   await page.getByRole('link', { name: '看結果' }).click();
   await expect(page.locator('#search-results')).toBeFocused();
@@ -507,4 +517,41 @@ test('desktop course navigation can search directly without an intermediate page
   await expect(page.getByRole('heading', { name: '搜尋「資料結構」' })).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveCount(1);
   await expect(page.getByRole('article')).toHaveCount(2);
+});
+
+test('a school facet cannot silently submit a draft on the next menu change', async ({ page }) => {
+  await page.goto('/?q=資料&term=all', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  const filters = form.getByRole('button', { name: '篩選', exact: true });
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('article').first()).toBeInViewport();
+  await filters.click();
+  await form.getByRole('searchbox').fill('線性');
+  await form.locator('.advanced summary').click();
+  await form.getByLabel('學分', { exact: true }).fill('6');
+  await page.locator('.facet-menu summary').click();
+  await page.locator('.facet-menu a').first().click();
+  await expect(page).toHaveURL(/school=/);
+  const applied = page.url();
+  await expect(form.getByRole('status')).toContainText('結果尚未更新');
+  await form.getByLabel('學期', { exact: true }).selectOption('115-1');
+  await expect(page).toHaveURL(applied);
+  await expect(form.getByRole('searchbox')).toHaveValue('線性');
+  await form.getByRole('link', { name: '放棄修改' }).click();
+  await expect(form.getByRole('searchbox')).toHaveValue('資料');
+  await expect(form.getByRole('status')).toHaveCount(0);
+  await expect(form.locator('[name=credits]')).toHaveValue('');
+});
+
+test('resuming from home in the same tab returns to the last section', async ({ page }) => {
+  await page.goto('/?term=all', { waitUntil: 'networkidle' });
+  const title = page.locator('article [data-offering]').last();
+  const id = await title.getAttribute('data-offering');
+  await title.click();
+  await page.waitForURL(/courses\/\d+/);
+  await page.goto('/');
+  await page.getByRole('link', { name: '接續上次搜尋' }).click();
+  await expect(page).toHaveURL('/?term=all');
+  await expect(page.locator(`[data-offering="${id}"]`)).toBeFocused();
+  await expect(title).toBeInViewport();
 });

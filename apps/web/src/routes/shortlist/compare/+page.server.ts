@@ -10,5 +10,8 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const result = await catalog(fetch)
     .GET('/api/compare', { params: { query: { ids: ids.join(',') } } })
     .catch(() => null);
-  return { ids, requested: requested.length, comparison: result?.data ?? null, error: !result?.data };
+  return {
+    ids, requested: requested.length, comparison: result?.data ?? null, error: !result?.data,
+    outage: !result || result.response.status >= 500
+  };
 };

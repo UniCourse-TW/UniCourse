@@ -82,6 +82,13 @@
     return null;
   }
 
+  function sourceNote(school: Institution) {
+    const source = sourceInfo(school);
+    if (!school.note || !source || hasImportedOfferings(school)) return school.note;
+    const extra = school.note.replace(resourceNetwork, '').replace(/^每日更新[，。、； ]*/, '');
+    return `預定來源為${source.name}。${extra}`;
+  }
+
   function missingTerms(school: Institution) {
     const covered = new Set(school.terms);
     return data.coverage.terms.filter((term) => !covered.has(term));
@@ -160,7 +167,9 @@
 {#snippet sourceDetails(school: Institution)}
   {#if !hasImportedOfferings(school)}<p class="browse-note">{importState(school)}</p>{/if}
   {#if school.latestImportedAt}<p class="browse-note">最近更新 <time datetime={school.latestImportedAt}>{importedAt(school.latestImportedAt)}</time>（臺北時間）</p>{/if}
-  {#if school.note}<p class="browse-note">{school.note}</p>{/if}
+  {#if school.note}
+    <p class="browse-note">{sourceNote(school)}</p>
+  {/if}
   {#if sourceInfo(school)?.href === '#resource-network'}<a href="#resource-network">課程資源網說明</a>{/if}
   {#if school.issue}<a href={`${ISSUES_URL}/${school.issue}`} rel="external">{school.name}收錄紀錄 ↗</a>{/if}
   {#if school.website && isHttpUrl(school.website)}<a href={school.website} rel="external">{school.name}官網 ↗</a>{/if}
@@ -320,7 +329,7 @@
                         <span class="source-summary" id={`coverage-${school.code}`}>
                           <span class="visually-hidden">{school.name}的收錄明細</span>
                           {#if !imported}<span class="mobile-date">{availability(school)}</span>{/if}
-                          {#if source}<span class="desktop-source">{source.shortName}・{source.frequency}更新</span>{/if}
+                          {#if source}<span class="desktop-source">{#if imported}{source.shortName}・{source.frequency}更新{:else}預定來源・{source.shortName}{/if}</span>{/if}
                           {#if imported && commonTerm !== school.terms[0]}<span class="mobile-date nowrap">最新 {school.terms[0]}</span>{/if}
                           {#if imported && (!day || day !== commonDay)}
                             {#if school.latestImportedAt}<time class="mobile-date nowrap" datetime={school.latestImportedAt}>更新 {day}</time>
@@ -342,7 +351,7 @@
             </tbody>
         </table>
       </div>
-      <p id="resource-network" class="browse-note">— 表示尚無可查班次。<span>校方每日更新，教育部課程資源網每週更新。資源網未提供上課時間、教室及名額。</span></p>
+      <p id="resource-network" class="browse-note">— 表示尚無可查班次。<span>已收錄學校依來源更新，校方每日、教育部課程資源網每週。資源網未提供上課時間、教室及名額。</span></p>
       {#if data.totalPages > 1}
         <div id="directory-pages"><Pagination url={new URL('#directory', page.url)} page={data.page} totalPages={data.totalPages} label="學校名錄分頁" numbered /></div>
       {/if}

@@ -1,13 +1,15 @@
 <script lang="ts">
   import { compareTerms } from './course-history';
   import { savedAtLabel, searchKnown, type CachedList, type CachedOffering } from './offline-cache';
+  import { isHttpUrl } from './format';
   import { offeringLabel } from './shortlist-format';
   import type { ComponentProps } from 'svelte';
   import SectionSummary from './section-summary.svelte';
   import ShortlistToggle from './shortlist-toggle.svelte';
 
   interface Props {
-    list: CachedList;
+    /** A course or comparison can combine sections saved at different times. */
+    list: CachedList | { ids: string[]; items: CachedOffering[]; savedAt: Map<string, string> };
     /** Heading text, e.g. 「上次查到的班次」. */
     title: string;
     /** One sentence on what this is and what still works. */
@@ -53,9 +55,9 @@
 </script>
 
 <!-- Shown only while the catalog is unreachable: the copy this browser kept from its last successful reads. -->
-<section class="offline" aria-labelledby={`${uid}-title`}>
+<section class="offline" class:recovered={'ids' in list} aria-labelledby={`${uid}-title`}>
   <svelte:element this={`h${level}`} id={`${uid}-title`} class="title">{title}</svelte:element>
-  <p class="note">{note}<span class="saved">（這個瀏覽器在 <time datetime={list.savedAt}>{savedAtLabel(list.savedAt)}</time> 保存）</span></p>
+  <p class="note">{note}{#if !('ids' in list)}<span class="saved">（這個瀏覽器在 <time datetime={list.savedAt}>{savedAtLabel(list.savedAt)}</time> 保存）</span>{/if}</p>
 
   {#if searchable !== undefined}
     <div class="find" role="search" aria-label="在看過的班次裡找">
@@ -74,6 +76,10 @@
       {#each rows as item (item.id)}
         {@const capped = !chosen.includes(item.id) && chosen.length >= LIMIT}
         <li>
+          {#if 'ids' in list}
+            {@const date = list.savedAt.get(item.id)!}
+            <p class="count">{#if list.ids.length > 1}第 {list.ids.indexOf(item.id) + 1} 筆 · {/if}這個瀏覽器於 <time datetime={date}>{savedAtLabel(date)}</time> 保存</p>
+          {/if}
           <!-- The same row as the live lists, minus what only the catalog can say (course page, credits, seats). -->
           <SectionSummary offering={asOffering(item)} lines={item.schedule} href={null} seats={false} showCredits={false} linkTeachers={false} heading={comparable || level === 3 ? 'h4' : 'h3'} hideTerm={comparable}>
             {#snippet lead()}
@@ -86,7 +92,7 @@
             {#snippet actions()}
               <div class="acts">
                 {#if action}<ShortlistToggle id={item.id} label={label(item)} size="compact" removeOnly={action === 'remove'} />{/if}
-                {#if item.sourceUrl}<a class="source" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">校方課程頁<span aria-hidden="true"> ↗</span><span class="sr-only">：{label(item)}（外部網站）</span></a>{/if}
+                {#if item.sourceUrl && isHttpUrl(item.sourceUrl)}<a class="source" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">校方課程頁<span aria-hidden="true"> ↗</span><span class="sr-only">：{label(item)}（外部網站）</span></a>{/if}
               </div>
             {/snippet}
           </SectionSummary>
@@ -130,6 +136,11 @@
   /* min-inline-size: 0 so the side-by-side table scrolls inside its box instead of widening the page. */
   .offline { min-inline-size: 0; margin-block-start: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-panel); background: var(--panel); }
   .title { margin: 0; font-size: var(--t-md); }
+  .recovered { margin-block-start: 0; --summary-cols: 1fr 2fr; }
+  .recovered li > .count { margin-block-end: var(--space-1); }
+  @media (min-width: 60rem) {
+    .recovered ul:has(li + li) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-5); }
+  }
   .note { margin: var(--space-1) 0 var(--space-2); color: var(--ink-2); font-size: var(--t-base); }
   .saved { color: var(--muted); }
   .find { display: grid; gap: var(--space-1); margin-block-end: var(--space-2); }

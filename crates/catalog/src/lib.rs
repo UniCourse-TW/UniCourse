@@ -160,6 +160,10 @@ pub enum SearchSort {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SearchPage {
     pub total: i64,
+    /// Largest reported headcount or quota across all matching sections, before pagination.
+    #[serde(rename = "seatScale")]
+    #[schema(required = true)]
+    pub seat_scale: Option<i32>,
     pub offset: i64,
     pub courses: Vec<Offering>,
 }

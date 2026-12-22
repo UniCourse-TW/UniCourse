@@ -227,7 +227,8 @@ for (const action of ['discard', 'import'] as const) {
     ]);
     await page.goto('/shortlist', { waitUntil: 'networkidle' });
     const panel = page.getByRole('region', { name: '尚未存到帳號的候選' });
-    const submit = panel.locator(`form[action="?/${action}"] button`);
+    if (action === 'discard') await panel.getByText('不用了，清除這個瀏覽器的清單').click();
+    const submit = panel.getByRole('button', { name: action === 'import' ? /存到帳號|存入中/ : /^確定清除|清除中/ });
     const other = panel.locator(`form:not([action="?/${action}"])`);
     const posts: string[] = [];
     page.on('request', (request) => {
@@ -238,7 +239,9 @@ for (const action of ['discard', 'import'] as const) {
     await submit.click();
     await expect(page.getByText(/無法確認處理結果/)).toBeVisible();
     await expect(submit).toBeEnabled();
-    await expect(other.getByRole('button')).toBeEnabled();
+    await expect(submit).toBeFocused();
+    const otherSubmit = other.locator('button:not([type="button"])');
+    await expect(otherSubmit).toBeEnabled();
 
     let release!: () => void;
     const hold = new Promise<void>((resolve) => { release = resolve; });
@@ -249,7 +252,7 @@ for (const action of ['discard', 'import'] as const) {
     try {
       await expect(submit).toHaveAttribute('aria-busy', 'true');
       await expect(submit).toBeDisabled();
-      await expect(other.getByRole('button')).toBeDisabled();
+      await expect(otherSubmit).toBeDisabled();
       // requestSubmit bypasses disabled buttons. The shared submit guard must also reject it.
       await other.evaluate((form: HTMLFormElement) => form.requestSubmit());
     } finally {
@@ -257,9 +260,96 @@ for (const action of ['discard', 'import'] as const) {
     }
     await expect(panel).toHaveCount(0);
     expect(posts).toEqual([`?/${action}`, `?/${action}`]);
+    await expect(page.getByRole('heading', { level: 1, name: '候選清單' })).toBeFocused();
     await expect(page.locator('.item')).toHaveCount(action === 'import' ? 1 : 0);
   });
 }
+
+/** The first `count` 115-1 sections in the fixtures (which have six), as the search lists them. */
+async function currentIds(page: Page, count: number) {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '20' } });
+  const ids = ((await response.json()) as { courses: { id: string }[] }).courses.map(({ id }) => id).slice(0, count);
+  expect(ids).toHaveLength(count);
+  return ids;
+}
+
+const localList = async (page: Page) => (await page.context().cookies()).find(({ name }) => name === 'uc_shortlist')?.value;
+
+/** Signed in to a new account while the browser still holds `ids`. */
+async function signedInWith(page: Page, ids: string[]) {
+  const account = await register(page);
+  await page.context().addCookies([
+    { name: 'uc_session', value: account.token, domain: '127.0.0.1', path: '/' },
+    { name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }
+  ]);
+  return account;
+}
+
+test('clearing the browser list names its sections and needs a second step that can be cancelled', async ({ page }) => {
+  const ids = await currentIds(page, 5);
+  const { username } = await signedInWith(page, [...ids, '999999999']);
+  const posts: string[] = [];
+  page.on('request', (request) => { if (request.method() === 'POST') posts.push(request.url()); });
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+
+  await expect(page.locator('.head')).toContainText('目前使用帳號清單');
+  await expect(page.locator('.head')).not.toContainText('已存到帳號');
+  const panel = page.getByRole('region', { name: '尚未存到帳號的候選' });
+  // What is waiting, without saying whose account it would go to.
+  await expect(panel).toContainText('這個瀏覽器還有 6 班');
+  await expect(panel).not.toContainText(username);
+  await expect(panel.getByRole('listitem')).toHaveCount(3);
+  await expect(panel.getByRole('listitem').first()).toContainText('115-1');
+  await panel.getByText('其餘 2 班').click();
+  await expect(panel.getByRole('listitem')).toHaveCount(5);
+  await expect(panel).toContainText('另有 1 班找不到資料，無法存到帳號');
+
+  const opener = panel.locator('summary', { hasText: '不用了，清除這個瀏覽器的清單' });
+  const confirm = panel.getByRole('button', { name: '確定清除 6 班' });
+  await expect(confirm).toBeHidden();
+  await opener.press('Enter');
+  await expect(confirm).toBeVisible();
+  await expect(panel).toContainText('確定清除這 6 班？清除後無法復原，帳號清單不會變更。');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // The first stop after opening is the way out, not the destructive button.
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', { name: '取消' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(confirm).toBeHidden();
+  await expect(opener).toBeFocused();
+  await opener.press('Enter');
+  await confirm.focus();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect(posts).toEqual([]);
+  expect(await localList(page)).toBe([...ids, '999999999'].join('.'));
+
+  await opener.click();
+  await confirm.click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByText('已清除這個瀏覽器的清單，帳號清單未變更')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '候選清單' })).toBeFocused();
+  expect(posts).toHaveLength(1);
+  expect(await localList(page)).toBeUndefined();
+});
+
+test('the server clears only confirmed sections, and never a signed-out visitor’s only list', async ({ page }) => {
+  const [first, second, third] = await currentIds(page, 3);
+  await signedInWith(page, [first, second, third]);
+  const discard = async (form: Record<string, string>) => (await (await page.request.post('/shortlist?/discard', {
+    form, headers: { origin: WEB, accept: 'application/json', 'x-sveltekit-action': 'true' }
+  })).json()) as { type: string; status: number };
+  expect(await discard({})).toMatchObject({ type: 'failure', status: 400 });
+  expect(await localList(page)).toBe([first, second, third].join('.'));
+  // `third` was added in another tab after the confirmation was shown.
+  expect(await discard({ ids: `${first}.${second}` })).toMatchObject({ type: 'success' });
+  expect(await localList(page)).toBe(third);
+  await page.context().clearCookies({ name: 'uc_session' });
+  expect(await discard({ ids: third })).toMatchObject({ type: 'failure', status: 401 });
+  expect(await localList(page)).toBe(third);
+});
 
 test('two tabs changing the browser list at once both keep their change', async ({ page }) => {
   const { current, older } = await linearIds(page);
@@ -608,6 +698,87 @@ test('at the comparison limit a phone can jump to the first checked row and swap
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('at the comparison limit another section can replace a checked one from its own row', async ({ page }) => {
+  const ids = await currentIds(page, 6);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const url = page.url();
+  const checked = page.locator('.pick input:checked');
+  const values = () => checked.evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).value));
+  await expect(checked).toHaveCount(4);
+  const before = await values();
+  const [fifth, sixth] = ids.filter((id) => !before.includes(id));
+  const box = (id: string) => page.locator(`.pick input[value="${id}"]`);
+  const choices = page.getByRole('group', { name: /換掉哪一班/ });
+  const swapWith = (id: string) => page.locator(`#item-${id}`).getByRole('group', { name: /換掉哪一班/ });
+
+  // Touch: the choice opens in the tapped row, above the pinned bar; nothing is swapped yet.
+  await box(fifth).click();
+  await expect(swapWith(fifth)).toBeFocused();
+  await expect(swapWith(fifth).getByRole('button', { name: /^換掉/ })).toHaveCount(4);
+  await expect(page.locator('#compare-hint')).toContainText('請選要換掉的班次');
+  expect(await values()).toEqual(before);
+  const panel = (await swapWith(fifth).boundingBox())!;
+  const bar = (await page.locator('.compare-bar').boundingBox())!;
+  expect(panel.y).toBeGreaterThanOrEqual(0);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(bar.y);
+  await swapWith(fifth).getByRole('button', { name: /^取消/ }).click();
+  await expect(choices).toHaveCount(0);
+  await expect(box(fifth)).toBeFocused();
+  await expect(box(fifth)).not.toBeChecked();
+
+  // Only one row asks at a time, and the replaced section is the one that was named.
+  await box(fifth).click();
+  await box(sixth).click();
+  await expect(choices).toHaveCount(1);
+  const out = before[1];
+  const title = (await page.locator(`#item-${out} h3 a`).getAttribute('aria-label'))!;
+  await swapWith(sixth).getByRole('button', { name: `換掉 ${title}` }).click();
+  await expect(choices).toHaveCount(0);
+  await expect(box(sixth)).toBeFocused();
+  expect(new Set(await values())).toEqual(new Set([...before.filter((id) => id !== out), sixth]));
+  // The reader is still at the row they tapped, not back at the replaced one.
+  await expect(box(sixth)).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(`#item-${sixth} h3 a`)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/已換掉〈.+〉，仍留在候選清單/)).toBeVisible();
+
+  // Keyboard: a repeated Space does not swap, Escape backs out, Enter on a choice swaps.
+  await box(fifth).focus();
+  await page.keyboard.press('Space');
+  await expect(swapWith(fifth)).toBeFocused();
+  await expect(page.getByText(/已換掉〈.+〉/)).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(swapWith(fifth)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(choices).toHaveCount(0);
+  await expect(box(fifth)).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  await expect(swapWith(fifth).getByRole('button', { name: /^換掉/ }).first()).toBeFocused();
+  const dropped = (await values())[0];
+  await page.keyboard.press('Enter');
+  await expect(box(fifth)).toBeFocused();
+  await expect(box(fifth)).toBeChecked();
+  await expect(box(dropped)).not.toBeChecked();
+
+  // The saved list and the address never change; the new set survives a reload and is what gets compared.
+  expect(await localList(page)).toBe(ids.join('.'));
+  expect(page.url()).toBe(url);
+  const final = await values();
+  expect(final).toHaveLength(4);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(checked).toHaveCount(4);
+  expect(await values()).toEqual(final);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.locator('.pick input:not(:checked)').first().click();
+  await expect(choices).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: '比較所選 4 班' }).click();
+  await expect(page).toHaveURL(`/shortlist/compare?ids=${final.join('.')}`);
+});
+
 test('comparison shortcuts jump directly to differences at large text and desktop titles meet target size', async ({ page }) => {
   const { current, older } = await linearIds(page);
   await page.setViewportSize({ width: 320, height: 850 });
@@ -687,6 +858,39 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('checkbox')).not.toBeChecked();
     await page.getByRole('link', { name: '恢復預選' }).click();
     await expect(page.getByRole('checkbox')).toBeChecked();
+  });
+
+  test('the browser list can be reviewed, kept, cleared after a second step, or saved to the account', async ({ page }) => {
+    const [first, second, third] = await currentIds(page, 3);
+    const { token } = await signedInWith(page, [second, third]);
+    const saved = await page.request.put(`${API}/api/me/saved/${first}`, { headers: { cookie: `uc_session=${token}` } });
+    expect(saved.ok()).toBe(true);
+    await page.goto(`/shortlist?pick=`);
+    const panel = page.getByRole('region', { name: '尚未存到帳號的候選' });
+    await expect(panel.getByRole('listitem')).toHaveCount(2);
+    const confirm = panel.getByRole('button', { name: '確定清除 2 班' });
+    await expect(confirm).toBeHidden();
+    await panel.getByText('不用了，清除這個瀏覽器的清單').click();
+    await panel.getByRole('link', { name: '取消' }).click();
+    // Cancelling keeps the list and the ticks this page was opened with (none).
+    await expect(page).toHaveURL('/shortlist?pick=');
+    await expect(confirm).toBeHidden();
+    await expect(page.getByRole('checkbox')).not.toBeChecked();
+    expect(await localList(page)).toBe(`${second}.${third}`);
+
+    await panel.getByText('不用了，清除這個瀏覽器的清單').click();
+    await confirm.click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByRole('checkbox')).toHaveCount(1);
+    await expect(page.getByRole('checkbox')).not.toBeChecked();
+    expect(await localList(page)).toBeUndefined();
+
+    await page.context().addCookies([{ name: 'uc_shortlist', value: second, domain: '127.0.0.1', path: '/' }]);
+    await page.goto('/shortlist');
+    await panel.getByRole('button', { name: '把 1 班存到帳號' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByRole('checkbox')).toHaveCount(2);
+    expect(await localList(page)).toBeUndefined();
   });
 
   test('any saved section can be picked for comparison, not only the pre-ticked four', async ({ page }) => {

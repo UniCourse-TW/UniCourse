@@ -196,3 +196,51 @@ test('the department filter form may shrink to the phone width', async ({ page }
   const box = await form.boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 });
+
+test('the department keeps two phone sections in reach and compares enrolment on one page scale', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${department}?term=all`, { waitUntil: 'networkidle' });
+  const sections = page.getByRole('list', { name: '所有學期開課班次' }).getByRole('listitem');
+  await expect(sections.nth(1)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('combobox', { name: '排序' })).toBeInViewport();
+  const codes = page.locator('.source-codes summary');
+  await codes.press('Enter');
+  await expect(sections.first().locator('.source-code')).toBeVisible();
+  await expect(page.locator('.seat-key')).toContainText('本頁滿格 80 人');
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const rows = width === 390 ? sections : page.getByRole('table', { name: '所有學期開課班次' }).locator('tbody tr');
+    const row = rows.filter({ hasText: '匯入時餘 2 名' });
+    await expect(row).toHaveCount(1);
+    const meter = row.locator('.seat-figure .meter');
+    const track = await meter.boundingBox();
+    const fill = await meter.locator('.fill').boundingBox();
+    const tick = await meter.locator('.tick').boundingBox();
+    expect(fill!.width / track!.width).toBeCloseTo(58 / 80);
+    expect((tick!.x + tick!.width / 2 - track!.x) / track!.width).toBeCloseTo(60 / 80);
+    await expect(rows.first().locator('.seat-figure')).toContainText('未公布');
+    await expect(rows.first().locator('.tick')).toHaveCount(0);
+    await expect(rows.locator('a[href$="#ratings"]')).toHaveCount(0);
+  }
+});
+
+test('a department GET keeps the class, query and sort when changing terms without JavaScript', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL: WEB, viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${department}?term=115-1`);
+    await page.getByRole('navigation', { name: '班次類別' }).getByRole('link', { name: '必修' }).click();
+    await page.getByRole('searchbox', { name: '搜尋教師或課程' }).fill('線性');
+    await page.getByRole('combobox', { name: '排序' }).selectOption('title');
+    await page.getByRole('button', { name: '套用', exact: true }).click();
+    await page.getByRole('navigation', { name: '切換學期' }).getByRole('link', { name: '114-2' }).click();
+    await expect(page.getByRole('list', { name: '114-2 學期開課班次' })).toContainText('線性代數');
+    await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('title');
+    await expect(page.getByRole('searchbox', { name: '搜尋教師或課程' })).toHaveValue('線性');
+    await expect(page).toHaveURL(/class_filter=required/);
+    await page.goBack();
+    await expect(page.getByRole('list', { name: '115-1 學期開課班次' })).toContainText('線性代數');
+  } finally {
+    await context.close();
+  }
+});

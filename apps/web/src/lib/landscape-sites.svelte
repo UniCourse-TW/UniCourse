@@ -105,6 +105,7 @@
   .third .kind { color: var(--ink-2); }
   .name { min-inline-size: 0; }
   .identity { display: flex; flex-wrap: wrap; column-gap: var(--space-2); align-items: baseline; min-inline-size: 0; }
+  .name a, dd a { display: inline-block; min-block-size: var(--target-min); min-inline-size: var(--target-min); align-content: center; }
   .name a { color: var(--brand-ink); font-weight: 600; text-underline-offset: 0.15em; text-decoration: none; overflow-wrap: anywhere; }
   .name a:hover { text-decoration: underline; }
   .name a:focus-visible, summary:focus-visible, dd a:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); border-radius: 2px; }
@@ -149,7 +150,7 @@
   dd { margin: 0; overflow-wrap: anywhere; }
   dd a { color: var(--brand-ink); }
 
-  @media (max-width: 56rem) {
+  @container page (max-width: 56rem) {
     .cols { display: none; }
     li {
       grid-template-columns: minmax(0, 1fr) auto var(--target-min);
@@ -161,20 +162,26 @@
     .site-state { grid-area: state; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); justify-content: end; }
     .status { order: -1; }
     .kind { grid-area: cats; align-self: center; }
-    .cats { grid-area: cats; margin-inline-start: 2.3rem; align-items: center; }
+    .cats { grid-area: cats; margin-inline-start: 3.25rem; align-items: center; }
     .features { grid-area: features; }
     .more > summary { grid-area: more; }
   }
-  @media (max-width: 40rem) {
+  @container page (max-width: 39rem) {
     li {
       grid-template-areas: 'name name more' 'cats state state';
       padding-inline: var(--space-2);
       gap: 0 var(--space-1);
     }
-    .name a { min-block-size: var(--target-min); min-inline-size: var(--target-min); align-content: center; }
     .features, .host { display: none; }
     .more { font-size: var(--t-sm); }
-    dd a { display: inline-flex; min-block-size: var(--target-min); align-items: center; }
+  }
+  @container page (max-width: 21rem) {
+    li { grid-template-columns: minmax(0, 1fr) var(--target-min); grid-template-areas: 'name more' 'state state' 'cats cats'; }
+    .site-state { justify-content: start; }
+    .kind { align-self: start; }
+    dl { grid-template-columns: minmax(0, 1fr); }
+    .cat, .login { white-space: normal; }
+    dd a { max-inline-size: 100%; }
   }
   @media (prefers-reduced-motion: no-preference) {
     li { transition: background-color 120ms; }

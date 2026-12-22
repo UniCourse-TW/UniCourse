@@ -41,7 +41,7 @@
   /** Surface the catalog default explicitly so it is easy to widen the search. */
   let termDefault = $derived(filters.term !== 'all' && !page.url.searchParams.get('term'));
   let courses = $derived(result?.courses ?? []);
-  let enrollmentMax = $derived(Math.max(1, ...courses.flatMap((course) =>
+  let enrollmentMax = $derived(Math.max(1, result?.seatScale ?? 0, ...courses.flatMap((course) =>
     [course.enrolled ?? 0, reportedCapacity(course) ?? 0])));
   let hasEnrollment = $derived(courses.some((course) => course.enrolled != null));
   let hasCapacity = $derived(courses.some((course) => reportedCapacity(course) != null));
@@ -102,6 +102,7 @@
       `依${sortOptions.find(({ value }) => value === filters.sort)?.label.replace(/^依/, '')}`, totalPages > 1 ? `第 ${search.page} 頁，共 ${totalPages} 頁` : ''].filter(Boolean).join('、')}`);
   // Even a short list can scroll the site navigation out of view on a phone.
   let pinned = $derived(courses.length > 1 || saved > 0);
+  let expanded = $state(false);
   let displayMenu = $state<HTMLDetailsElement>();
   let jumpNav = $state<HTMLElement>();
   let pagination = $state<HTMLElement>();
@@ -153,7 +154,7 @@
   // Leaving the results for a course, teacher or the shortlist: remember the search, the scroll position
   // and the opened result (or the reading position), so「回到搜尋結果」 elsewhere comes back here (search-return.ts).
   beforeNavigate(({ to }) => {
-    if (!to || !result || to.url.pathname === '/') return;
+    if (!to || !result || (to.url.pathname === '/' && to.url.search)) return;
     const opened = /^\/courses\/(\d+)$/.exec(to.url.pathname)?.[1];
     rememberSearch({
       href: page.url.pathname + page.url.search, query: filters.query, page: search.page,
@@ -234,7 +235,7 @@
 
 {#snippet toolbar()}
 <section class="toolbar" aria-label="搜尋與篩選">
-  <OverviewSearchForm {schools} {terms} {filters} {departments} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
+  <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded collapsible={Boolean(result?.total)} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
     keywordHint={invalid && !search.invalidExtra ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} applied={hasFilters ? activeFilters : undefined} />
 </section>
 {/snippet}
@@ -286,7 +287,7 @@
 
 {#snippet meterKey()}
   <p class="meter-key">
-    {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（限本頁）</span>{/if}
+    {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（全部結果）</span>{/if}
     {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
     {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘色段＝超額</span>{/if}
   </p>
@@ -346,7 +347,7 @@
     </div>
   {:else if !result.total}
     <div class="empty-recovery">
-      <OverviewSearchForm {schools} {terms} {filters} {departments} empty
+      <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded empty
         keywordHint={search.wider.withoutExtra
           ? `有 ${displayValue(search.wider.withoutExtra)} 班符合基本條件，但沒有一班符合「${extraLabels.map(({ label }) => label).join('、')}」。${filters.period ? '請確認學校使用的節次代號。' : ''}`
           : '可改用較短的課名、完整課號或教師姓名。'} />
@@ -639,7 +640,7 @@
   /* Large text: nothing is pinned, so the header and the key scroll with the list. */
   :global(html[data-large-text]) .list-head, :global(html[data-large-text]) .page-pin { position: static; box-shadow: none; }
   @media (max-width: 56rem) {
-    /* Above the cards the key stays on one line; "本頁" still says the scale is per page. */
+    /* Above the cards the key stays on one line; the scale covers all matching pages. */
     .result-top summary { white-space: nowrap; }
     .result-summary { gap: 0 var(--space-2); flex-basis: 100%; }
     .page-pin:not(.single) { display: flex; }
@@ -661,6 +662,7 @@
   }
   @media (max-width: 37rem) {
     h1 { font-size: var(--t-2xl); }
+    :global(html[data-large-text]) .has-results { flex-wrap: wrap; gap: 0; }
     .toolbar { margin-block-start: var(--space-2); }
     .applied-word { display: none; }
     .active-filters { column-gap: var(--space-1); }

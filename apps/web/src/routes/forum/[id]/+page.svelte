@@ -80,7 +80,7 @@
     return async ({ result, update, formElement }) => {
       if (result.type === 'error') {
         replying = false;
-        announcement = '連線中斷，回覆保留在下方。請確認是否已送出再重試。';
+        announcement = '連線中斷，已保留輸入內容。請先核對回覆，避免重複送出。';
         return;
       }
       await update();
@@ -387,6 +387,9 @@
             {#if !post.replies.length}{@render identity(replyAuthor)}{/if}
           </div>
           {#if form?.action === 'reply' && 'message' in form}<p class="cm-alert" role="alert">{form.message}</p>{/if}
+          {#if (announcement && announcement !== '已送出回覆。') || (form?.action === 'reply' && page.status >= 500)}
+            <a class="action" href={sortHref('newest')} target="_blank" rel="noopener">查看最新回覆（另開分頁）</a>
+          {/if}
           <div class="row submit-row">
             <p class="status" id="reply-status" role="status">
               {#if announcement && announcement !== '已送出回覆。'}<span class="retry">{announcement}</span>

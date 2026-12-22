@@ -52,18 +52,35 @@ test('credit targets follow included sections and the highest returned credits o
   expect(top).toBeGreaterThan(1);
   await expect(results.locator('.decide')).toContainText(`方案 ${top} 學分最高：5.5 學分 · 2 班`);
   await expect(results.locator('.decide')).toContainText(/比方案 1 多 .* 學分、多 1 班.*評分低 \d+ 分/);
-  await expect(results.locator('.decide')).toContainText('分數看上課天數，每天扣 2 分。學分不加分，同分才比學分。符合條件的組合已全部列出');
-  await expect(results).toContainText('排課不會送出選課申請');
+  await expect(results.locator('.decide')).toContainText('符合條件的組合已全部列出');
+  await expect(results.locator('#export')).toContainText('排課不會送出選課申請');
+  // Scoring and the search conditions stay available, folded below the week.
+  const method = results.locator('.method');
+  await expect(method.getByText('分數看上課天數')).toBeHidden();
+  await method.locator('summary').click();
+  await expect(method).toContainText('分數看上課天數，每天扣 2 分。學分不加分，同分才比學分。');
+  await expect(method).toContainText('0–21 學分 · 跨校緩衝 45 分鐘');
+  await expect(method).toContainText(`方案 1：${first.plans[0].explanations.join(' ')}`);
   // Every combination is listed, so there is nothing higher to search for.
   await expect(results.getByRole('button', { name: /並重排/ })).toHaveCount(0);
   let searches = 0;
   page.on('request', (request) => { if (request.url().endsWith('/plan/solve')) searches++; });
-  await results.getByRole('button', { name: `直接看方案 ${top}（5.5 學分）` }).click();
+  const choice = results.getByRole('button', { name: new RegExp(`^方案 ${top} 5.5 學分`) });
+  await choice.click();
   const heading = results.getByRole('heading', { name: new RegExp(`方案 ${top} · 5.5 學分 · 2 班`) });
-  await expect(heading).toBeFocused();
-  await expect(heading).toBeInViewport({ ratio: 1 });
+  await expect(heading).toBeVisible();
+  await expect(choice).toBeFocused();
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
   await expect(results.locator('.decide')).toContainText(`方案 ${top} 已是這 ${first.plans.length} 份中最高的 5.5 學分`);
-  await expect(results.getByRole('button', { name: /^直接看/ })).toHaveCount(0);
+  // The comparison names the trade-offs of every plan and can open one from there.
+  await results.getByRole('link', { name: /比較差異/ }).click();
+  const compare = results.locator('#plan-compare');
+  await expect(compare.locator('.plans li')).toHaveCount(first.plans.length);
+  await expect(compare.locator('.plans')).toBeInViewport();
+  await compare.getByRole('button', { name: '改看方案 1', exact: true }).click();
+  const back = results.getByRole('heading', { name: /^方案 1 ·/ });
+  await expect(back).toBeFocused();
+  await expect(back).toBeInViewport({ ratio: 1 });
   await expect(min).toHaveValue('0');
   expect(searches).toBe(0);
 });
@@ -119,7 +136,8 @@ test('a partial list offers a higher minimum without claiming the returned plans
   const decide = page.locator('.decide');
   await expect(decide).toContainText('方案 2 學分最高：3 學分 · 1 班 · 時間待確認');
   await expect(decide).toContainText('比方案 1 多 1 學分。');
-  await expect(decide).toContainText('有早八的日子再扣 10 分');
+  await expect(page.locator('.method')).toContainText('有早八的日子再扣 10 分');
+  await expect(page.getByRole('button', { name: /^方案 2/ })).toContainText('待確認');
   await expect(decide).toContainText('其他組合的學分可能更高');
   await expect(decide).not.toContainText('已全部列出');
   const sent = page.waitForRequest('**/shortlist/plan/solve');
@@ -162,7 +180,8 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   expect(result.plans.every((plan) => plan.offeringIds.includes(id))).toBe(true);
   expect(result.candidates).toHaveLength(3);
   const second = page.getByRole('button', { name: /^方案 2/ });
-  await expect(second.locator('.when')).toContainText('週');
+  await expect(second).toContainText(/\d 天/);
+  await expect(page.locator('.plans li').nth(1).locator('.when')).toContainText('週');
   await second.click();
   const refresh = page.waitForResponse('**/shortlist/plan/solve');
   await page.reload();
@@ -211,13 +230,21 @@ test('anonymous planning restores conditions and the selected schedule, and expo
 });
 
 test('another term with unknown times cannot claim a conflict-free or downloadable schedule', async ({ page }) => {
-  await shortlist(page);
+  const offerings = await shortlist(page);
   await page.getByLabel('排課學期').selectOption('114-2');
   const result = await solve(page);
   expect(result.candidates).toHaveLength(2);
   expect(result.plans.length).toBeGreaterThan(0);
   expect(result.plans.every((plan) => plan.uncertain)).toBe(true);
-  await expect(page.getByText(/待確認/).first()).toBeVisible();
+  await expect(page.locator('.options button').first()).toContainText('待確認');
+  await expect(page.locator('#plan-results .note').first()).toContainText('時間待確認，仍可能衝堂。保留時段和通勤緩衝也須自行核對');
+  // A class the week cannot show is named right above it.
+  const untimed = result.candidates.filter((c) => !c.slots.length && result.plans[0].offeringIds.includes(c.id));
+  for (const { id } of untimed) {
+    const { title } = offerings.find((o) => o.id === id)!;
+    await expect(page.locator('#plan-results .note').first()).toContainText(new RegExp(`課表未列出無已知時段的.*${title}`));
+  }
+  expect(untimed.length).toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: /下載 ICS/, disabled: false })).toHaveCount(0);
 });
 
@@ -258,14 +285,18 @@ test('same-day plan summaries name every class and only shared dates show a gap'
   await solve(page);
   const first = page.getByRole('button', { name: /^方案 1/ });
   const second = page.getByRole('button', { name: /^方案 2/ });
+  await expect(first).toHaveAccessibleName(`方案 1 ${a.credits! + b.credits!} 學分 2 天`);
+  const details = page.locator('.plans li');
+  await expect(details.first()).toBeHidden();
+  await page.getByText('比較這 2 份的差異與班次').click();
+  await expect(details.first()).toBeVisible();
   for (const o of [a, b]) {
-    await expect(first).toContainText(o.title);
-    await expect(first).toHaveAccessibleName(new RegExp(`班次 ${o.classCode}`));
+    await expect(details.nth(0)).toContainText(o.title);
+    await expect(details.nth(0)).toContainText(`班次 ${o.classCode}`);
   }
-  await expect(first).toHaveAccessibleName(new RegExp(b.title));
-  await expect(second).toContainText(a.title);
-  await expect(second).not.toContainText(b.title);
-  await expect(second).toContainText('比方案 1　減 1 班');
+  await expect(details.nth(1)).toContainText(a.title);
+  await expect(details.nth(1)).not.toContainText(b.title);
+  await expect(details.nth(1)).toContainText('比方案 1　減 1 班');
   const week = page.locator('.week');
   await expect(week.locator('.interval strong')).toHaveText('間隔 3 小時 30 分鐘');
   // A 13:00 class meeting only on the 23rd cannot hide the gap on the 9th.
@@ -281,7 +312,7 @@ test('same-day plan summaries name every class and only shared dates show a gap'
     await expect(week.getByText('間隔 3 小時 30 分鐘')).toBeVisible();
   }
   await second.click();
-  await expect(first).toContainText('比方案 2　增 1 班');
+  await expect(details.nth(0)).toContainText('比方案 2　增 1 班');
   await expect(week.locator('.interval')).toHaveCount(0);
 });
 
@@ -385,6 +416,12 @@ test('phones keep the generate action in reach without covering focused controls
   await response;
   await expect(page.locator('#plan-results')).toBeFocused();
   await expect(page.locator('#result-heading')).toBeInViewport({ ratio: 1 });
+  // At the normal text size the week and its first class times are on the first screen.
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; document.querySelector('#plan-results')!.scrollIntoView(); });
+  await expect(page.locator('.week article strong').first()).toBeInViewport({ ratio: 1 });
+  const top = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().top);
+  expect(await top('.week') - await top('#result-heading')).toBeLessThan(844 / 2);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
   // The bar stays behind with the form instead of floating over the results.
   const overlap = () => page.evaluate(() => document.querySelector('#generate')!.getBoundingClientRect().bottom
     - document.querySelector('#plan-results')!.getBoundingClientRect().top);
@@ -431,28 +468,38 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '先看哪種方案' });
 
   await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
+  await expect(setting).toBeInViewport();
   await expect(setting).toHaveAccessibleDescription(/最多五份.*不改變搜尋、分數、方案編號與匯出/);
   await setting.getByLabel('沿用原本評分').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(setting.getByLabel('盡量多修')).toBeChecked();
-  await expect(page.locator('#generate')).toContainText('盡量多修');
+  await expect(setting.getByLabel('高學分優先')).toBeChecked();
+  await expect(page.locator('#generate')).toContainText('高學分優先');
   await solve(page);
   expect(Object.keys(bodies[0]).sort()).toEqual(
     ['avoidEarly', 'maxCredits', 'minCredits', 'offeringIds', 'requiredIds', 'travelMinutes', 'unavailable']);
   expect(bodies[0]).toMatchObject({ minCredits: 0, maxCredits: 21 });
   expect(await names()).toEqual(byCredits);
   await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
+  await page.getByText('比較這 4 份的差異與班次').click();
   await expect(shown).toHaveAccessibleDescription(/只重排這 4 份，沒有重新搜尋，編號不變/);
 
   // Reordering keeps the chosen plan, and its number still names the exported file.
   const fourth = page.getByRole('button', { name: /^方案 4/ });
   await fourth.focus();
   await page.keyboard.press('Enter');
+  await expect(fourth).toHaveAttribute('aria-pressed', 'true');
+  await expect(fourth).toBeFocused();
+  // Tab and Space move between plans too, and both lists share one order.
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^方案 2/ })).toHaveAttribute('aria-pressed', 'true');
+  await fourth.click();
+  expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 2', '方案 4 · 目前顯示', '方案 3', '方案 1']);
   await shown.getByLabel('沿用原本評分').check();
   expect(await names()).toEqual(ranked);
   await expect(fourth).toHaveAttribute('aria-pressed', 'true');
   await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
-  await shown.getByLabel('盡量多修').check();
+  await shown.getByLabel('高學分優先').check();
   await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 94 分/ })).toBeVisible();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: /下載 ICS/ }).click();
@@ -461,7 +508,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
 
   await page.reload();
   await expect(fourth).toHaveAttribute('aria-pressed', 'true');
-  await expect(setting.getByLabel('盡量多修')).toBeChecked();
+  await expect(setting.getByLabel('高學分優先')).toBeChecked();
   expect(await names()).toEqual(byCredits);
   expect(bodies[1]).toEqual(bodies[0]);
 

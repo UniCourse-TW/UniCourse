@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
-  import { goto, invalidate, replaceState } from '$app/navigation';
-  import type { SubmitFunction } from '@sveltejs/kit';
+  import { goto, replaceState } from '$app/navigation';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import type { CompareItem } from '@unicourse/api-client';
@@ -11,12 +9,14 @@
   import SectionSummary from '$lib/section-summary.svelte';
   import { clashTags, offeringLabel, seatScale } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
-  import { messageOf, shortlistUi } from '$lib/shortlist-ui.svelte';
+  import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { recall, remember, type CachedList } from '$lib/offline-cache';
   import OfflineList from '$lib/offline-list.svelte';
   import { displayValue } from '$lib/ui/format';
   import { eligibleForPlanner } from './offerings';
+  import PendingLocal from './pending-local.svelte';
+  import SwapPick from './swap-pick.svelte';
   import type { PageProps } from './$types';
 
   const COMPARE_LIMIT = 4;
@@ -47,8 +47,8 @@
     for (const item of list) count.set(courseOf(item), (count.get(courseOf(item)) ?? 0) + 1);
     return [...list].sort((a, b) => count.get(courseOf(b))! - count.get(courseOf(a))!).slice(0, COMPARE_LIMIT).map((item) => item.offering.id);
   });
-  /** Set when a fifth box was tried, so the cap note is emphasised once. */
-  let capNudge = $state(false);
+  /** The section whose box was ticked at the cap: its row asks which ticked section it replaces. */
+  let swapping = $state<string | null>(null);
   let enhanced = $state(false);
   let picked = $state<string[] | null>(null);
   let selection = $derived(enhanced ? picked : data.compared ?? null);
@@ -66,38 +66,6 @@
   });
   let full = $derived(chosen.length >= COMPARE_LIMIT);
   let here = $derived(page.url.pathname + page.url.search);
-  type LocalAction = 'import' | 'discard';
-  let pendingLocal = $state<LocalAction | null>(null);
-
-  function manageLocal(action: LocalAction): SubmitFunction {
-    return ({ cancel }) => {
-      if (pendingLocal) return cancel();
-      pendingLocal = action;
-      return async ({ result, update }) => {
-        try {
-          if (result.type === 'error') {
-            shortlistUi.notify({ text: '無法確認處理結果，請重新整理清單後再試。', tone: 'error' });
-            return;
-          }
-          // A partial import also changes both lists. Keep both actions locked through the refresh.
-          if (result.type !== 'redirect') await invalidate('app:shortlist');
-          await update({ reset: false, invalidateAll: false });
-          if (result.type === 'failure') {
-            shortlistUi.notify({ text: messageOf(result), tone: 'error' });
-          } else if (result.type === 'success') {
-            const text = action === 'import'
-              ? `已把 ${result.data?.added ?? 0} 班存到帳號`
-              : '已清除這個瀏覽器的清單，帳號清單未變更';
-            shortlistUi.notify({ text, tone: 'done' });
-          }
-        } catch {
-          shortlistUi.notify({ text: '無法更新清單，請重新整理後確認。', tone: 'error' });
-        } finally {
-          pendingLocal = null;
-        }
-      };
-    };
-  }
 
   /** The 4-班 cap and the 2-班 minimum are only enforced once JavaScript runs: a plain form post can
    *  tick any boxes, and the compare page keeps the first four (and explains a short pick). */
@@ -135,7 +103,7 @@
 
   const PICKED_KEY = 'uc:compare-picked';
   function setPicked(ids: string[] | null) {
-    capNudge = false;
+    swapping = null;
     picked = ids;
     try {
       if (ids === null) sessionStorage.removeItem(PICKED_KEY);
@@ -146,6 +114,27 @@
   function toggle(id: string, checked: boolean) {
     const current = chosen.filter((value) => value !== id);
     setPicked(checked ? [...current, id].slice(0, COMPARE_LIMIT) : current);
+  }
+
+  const focusPick = (id: string) => document.querySelector<HTMLElement>(`#item-${id} .pick input`)?.focus();
+
+  function askSwap(id: string) {
+    swapping = swapping === id ? null : id;
+    // The last swap's confirmation would cover the choices on a small phone; errors and undo offers stay.
+    if (shortlistUi.notice?.tone === 'done' && !shortlistUi.notice.undo) shortlistUi.dismiss();
+  }
+
+  /** Puts `id` in the place of a ticked section; both stay saved. */
+  function swap(id: string, out: string) {
+    const name = nameOf(out);
+    setPicked([...chosen.filter((value) => value !== out), id]);
+    focusPick(id);
+    shortlistUi.notify({ text: `已換掉〈${name}〉，仍留在候選清單`, tone: 'done' });
+  }
+
+  function cancelSwap(id: string) {
+    swapping = null;
+    focusPick(id);
   }
 
   function compare(event: SubmitEvent) {
@@ -193,7 +182,8 @@
     <h1 tabindex="-1">候選清單</h1>
     <p class="dek">
       {#if shortlist.ids.length}<span class="ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</span>{/if}
-      {#if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}，換裝置登入也看得到</span>
+      {#if shortlist.source === 'account' && !shortlist.ids.length}<span>目前使用帳號清單</span>
+      {:else if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}，換裝置登入也看得到</span>
       {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
     </p>
     {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}
@@ -213,17 +203,7 @@
   {/if}
 
   {#if shortlist.source === 'account' && shortlist.pendingLocal.length && !shortlist.unavailable}
-    <section class="storage pending" aria-label="尚未存到帳號的候選">
-      <p><strong>這個瀏覽器還有 {shortlist.pendingLocal.length} 班</strong>是登入前加入的，還沒存到帳號。</p>
-      <div class="storage-actions">
-        <form method="POST" action="?/import" use:enhance={manageLocal('import')}>
-          <button class="button primary" disabled={pendingLocal !== null} aria-busy={pendingLocal === 'import'}>{pendingLocal === 'import' ? '存入中…' : `把 ${shortlist.pendingLocal.length} 班存到帳號`}</button>
-        </form>
-        <form method="POST" action="?/discard" use:enhance={manageLocal('discard')}>
-          <button class="button" disabled={pendingLocal !== null} aria-busy={pendingLocal === 'discard'}>{pendingLocal === 'discard' ? '清除中…' : '不用了，清除這個瀏覽器的清單'}</button>
-        </form>
-      </div>
-    </section>
+    <PendingLocal ids={shortlist.pendingLocal} sections={data.pending} {enhanced} compared={data.compared} ondone={() => focusAfterRemoval(null)} />
   {/if}
 
   {#if shortlist.unavailable || data.listError}
@@ -307,7 +287,7 @@
           {#if enhanced}
             <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}{#if crossTerm}（跨學期）{/if}</span>
             {#if full && items.length > COMPARE_LIMIT}
-              <span class="hint-rest" class:nudge={capNudge}>{capNudge ? '請先取消一班' : '已達上限'}</span>
+              <span class="hint-rest" class:nudge={swapping !== null}>{swapping !== null ? '請選要換掉的班次' : '勾其他班可替換'}</span>
             {:else if chosen.length < 2}
               <span class="hint-rest">{chosen.length ? '再選 1 班' : '至少選 2 班'}</span>
             {/if}
@@ -334,12 +314,10 @@
                 <SectionSummary {offering} {scaleMax} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
-                      <!-- At the cap an unticked box keeps its normal look (a greyed native box is hard to read);
-                           ticking it is refused and the bar above says why. -->
+                      <!-- At the cap, ticking another box first asks (in its own row) which ticked section it replaces. -->
                       <input type="checkbox" form="compare-form" name="id" value={offering.id} {checked}
-                        aria-disabled={enhanced && !checked && full ? 'true' : undefined}
                         aria-describedby={enhanced && !checked && full ? 'compare-hint' : undefined}
-                        onclick={(event) => { if (!checked && full) { event.preventDefault(); capNudge = true; } }}
+                        onclick={(event) => { if (!checked && full) { event.preventDefault(); askSwap(offering.id); } }}
                         onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
                       <span class="sr-only">比較 {offeringLabel(offering)}</span>
                     </label>
@@ -357,6 +335,10 @@
                     {#if latest}<p class="newer">這門課在 <span class="mono">{latest}</span> 也有開課：<a href={`/courses/${item.course.latestActiveOfferingId}`}>看最新學期的班次 →</a></p>{/if}
                   {/snippet}
                 </SectionSummary>
+                {#if swapping === offering.id && full && !checked}
+                  <SwapPick {offering} picked={ordered.flatMap((id) => items.find((other) => other.offering.id === id)?.offering ?? [])}
+                    onswap={(out) => swap(offering.id, out)} oncancel={() => cancelSwap(offering.id)} />
+                {/if}
               </li>
             {/each}
           </ul>
@@ -385,11 +367,8 @@
   .storage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); font-size: var(--t-base); }
   .storage p { margin: 0; flex: 1 1 18rem; color: var(--ink-2); }
   .storage strong { color: var(--ink); }
-  .storage.pending { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--warn-wash); }
   .plan-link { background: var(--brand-wash); border-color: color-mix(in srgb, var(--brand) 25%, var(--line)); }
   .plan-counts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-variant-numeric: tabular-nums; }
-  .storage-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .storage-actions form { margin: 0; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
   .button:hover { border-color: var(--brand-ring); }
   .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
@@ -416,8 +395,6 @@
   .item:has(.pick input:checked) { border-color: color-mix(in srgb, var(--brand) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--brand); }
   .pick { display: grid; place-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); cursor: pointer; }
   .pick input { inline-size: 1.25rem; block-size: 1.25rem; margin: 0; accent-color: var(--brand); cursor: pointer; }
-  /* At the cap the unticked boxes stay plainly visible (no fading); the bar above says why they are off. */
-  .pick:has(input[aria-disabled='true']), .pick input[aria-disabled='true'] { cursor: not-allowed; }
   .hint-rest.nudge { color: var(--ink); font-weight: 700; }
   .mono { font-family: var(--font-mono); }
   .clash { display: inline-flex; align-items: center; min-block-size: var(--target-min); gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }

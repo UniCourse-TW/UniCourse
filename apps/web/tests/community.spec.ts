@@ -128,6 +128,16 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   // A thread with no replies asks for the first one; afterwards the box is the plain 寫回覆.
   await page.getByLabel('寫第一則回覆').fill(`同問 ${username}`);
   await expect(send).toBeEnabled();
+  await page.route('**/forum/*?/reply', (route) => route.abort(), { times: 1 });
+  await send.click();
+  await expect(page.locator('#reply-status')).toContainText('已保留輸入內容');
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('link', { name: /查看最新回覆/ }).click();
+  const copy = await opened;
+  await expect(copy).toHaveURL(/sort=newest#replies-title$/);
+  await expect(copy.locator('#replies-title')).toHaveText('回覆（0）');
+  await copy.close();
+  await expect(page.getByLabel('寫第一則回覆')).toHaveValue(`同問 ${username}`);
   await send.click();
   await expect(page.getByRole('heading', { name: '回覆（1）' })).toBeVisible();
   await expect(page.getByRole('article', { name: '測試同學 的回覆' }).locator('.content')).toHaveText(`同問 ${username}`);
@@ -382,6 +392,12 @@ test('forum course prefill is rechecked after navigation and failed posts reveal
   await expect(drawer.locator('.course-check')).toContainText('查不到');
   await drawer.getByLabel('標題').fill('測試送出失敗');
   await drawer.getByLabel('內容', { exact: true }).fill('保留文字');
+  await page.route('**/forum?/create', (route) => route.abort(), { times: 1 });
+  await drawer.getByRole('button', { name: '發表', exact: true }).click();
+  const check = drawer.getByRole('link', { name: /查看我的文章/ });
+  await expect(check).toHaveAttribute('href', `/u/${username}#posts`);
+  await expect(check).toHaveAttribute('target', '_blank');
+  await expect(drawer.getByLabel('內容', { exact: true })).toHaveValue('保留文字');
   await drawer.locator('.drawer').evaluate((el) => el.scrollTop = 0);
   await drawer.getByRole('button', { name: '發表', exact: true }).click();
   await expect(drawer.getByLabel('相關課號')).toHaveAttribute('aria-invalid', 'true');

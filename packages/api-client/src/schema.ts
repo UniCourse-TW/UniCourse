@@ -1401,6 +1401,11 @@ export interface components {
             courses: components["schemas"]["Offering"][];
             /** Format: int64 */
             offset: number;
+            /**
+             * Format: int32
+             * @description Largest reported headcount or quota across all matching sections, before pagination.
+             */
+            seatScale: number | null;
             /** Format: int64 */
             total: number;
         };

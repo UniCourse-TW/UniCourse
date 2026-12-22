@@ -250,6 +250,7 @@ test('derives directory coverage from crawler status and imported offerings', as
   await chips.filter({ hasText: '待收錄' }).click();
   await expect(page).toHaveURL(/status=pending_import/);
   await expect(rows).toHaveCount(Math.min(20, pendingCount));
+  await expect(rows.filter({ hasText: /每日更新|每週更新/ })).toHaveCount(0);
   const ntu = rows.filter({ hasText: '國立臺灣大學' });
   await expect(page.getByText(/本頁皆待收錄/)).toBeVisible();
   const ntuDetails = ntu.getByLabel('國立臺灣大學的收錄明細');

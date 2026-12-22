@@ -29,13 +29,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { afterNavigate } from '$app/navigation';
-  import { navigating } from '$app/state';
+  import { navigating, page } from '$app/state';
   import type { School } from '@unicourse/api-client';
   import { courseDays, searchSorts, type OverviewSearchFilters } from './overview-paths';
   import { schoolShort } from './shortlist-format';
   import FilterSelect from './ui/FilterSelect.svelte';
 
-  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId, applied }: {
+  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, collapsible = false, expanded = $bindable(false), empty = false, compact = false, keywordHint, invalidId, applied }: {
     schools: School[];
     terms: string[];
     /** The API's default term (`/api/terms/current`); the newest term may still cover only a few schools. */
@@ -43,6 +43,8 @@
     filters?: OverviewSearchFilters;
     departments?: string[] | null;
     externalSort?: boolean;
+    collapsible?: boolean;
+    expanded?: boolean;
     empty?: boolean;
     compact?: boolean;
     keywordHint?: string;
@@ -74,8 +76,12 @@
 
   // A half-edited advanced filter should never silently narrow a school or term change.
   let pendingFilters = $state(false);
-  afterNavigate(({ from, to, type }) => {
-    if (type === 'form' || from?.url.search !== to?.url.search) pendingFilters = false;
+  // Facets and pagination navigate without submitting the text fields. Their drafts
+  // remain in the DOM, so leave the warning and the hold on auto-submit in place.
+  afterNavigate(({ type }) => {
+    if (type !== 'form') return;
+    if (pendingFilters) expanded = false;
+    pendingFilters = false;
   });
   let keyword = $state<HTMLInputElement>();
   let ready = $state(false);
@@ -90,6 +96,7 @@
 
   function changeFilter({ currentTarget: select }: Event & { currentTarget: HTMLSelectElement }) {
     if (!filters || !select.form) return;
+    if (empty && (select.name === 'school' || select.name === 'term')) expanded = true;
     if (select.name === 'school') {
       const unit = select.form.elements.namedItem('department');
       if (unit instanceof HTMLSelectElement || unit instanceof HTMLInputElement) unit.value = '';
@@ -122,7 +129,7 @@
   <button type="submit" class="submit" aria-busy={loading}>{loading ? '搜尋中…' : '搜尋'}</button>
 {/snippet}
 
-  <form data-pending-filters={pendingFilters || undefined} id="course-search" action="/" method="GET" role="search" aria-label="課程搜尋" class:result-filters={filters && !empty} class:has-department={filters && selectedSchool && !empty} class:empty class:compact>
+  <form data-pending-filters={pendingFilters || undefined} class:foldable={collapsible && ready} class:expanded id="course-search" action="/" method="GET" role="search" aria-label="課程搜尋" class:result-filters={filters && !empty} class:has-department={filters && selectedSchool && !empty} class:empty class:compact>
     <div class="keyword">
       <label for="course-keyword" class="keyword-label">關鍵字</label>
       <div class="keyword-controls">
@@ -135,6 +142,11 @@
         </div>
       </div>
     </div>
+    {#if collapsible && ready}
+      <button class="toggle-filters" type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+        篩選 <span aria-hidden="true">{expanded ? '▴' : '▾'}</span>
+      </button>
+    {/if}
     <div class="school-field"><FilterSelect name="school" label="學校" allLabel="所有學校" options={schoolOptions} value={selectedSchool} onchange={changeFilter} describedby={applyNote ? applyNoteId : undefined} /></div>
     <div class="term-field"><FilterSelect name="term" label="學期" allLabel={null} options={termOptions} value={selectedTerm} onchange={changeFilter} describedby={applyNote ? applyNoteId : undefined} /></div>
     <!-- Same shape in every state: keyword, school, term, then 搜尋 in the same place; one helper line under them. -->
@@ -178,7 +190,7 @@
           </div>
         </details>
         {#if pendingFilters}
-          <p class="draft-note" role="status">結果尚未更新。按「搜尋」套用所有修改。</p>
+          <p class="draft-note" role="status">結果尚未更新。按「搜尋」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
         {:else}
           {@render applied?.()}
         {/if}
@@ -204,6 +216,8 @@
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
   button:hover { text-decoration: underline; }
   .submit { white-space: nowrap; }
+  .toggle-filters { display: none; }
+  .draft-note a { display: inline-flex; min-block-size: var(--target-min); align-items: center; }
   /* Keep the department beside the other controls when there is room. */
   .form-foot, .department-field, .form-note { grid-column: 1 / -1; min-width: 0; }
   @container (min-width: 55rem) {
@@ -280,6 +294,21 @@
     form:not(.compact) > .submit { grid-area: 1 / 2; }
     form:not(.compact) > :is(.school-field, .term-field) { grid-column: 1 / -1; }
     form:not(.compact) :is(.school-field, .term-field) :global(select) { padding-inline: var(--space-2); font-size: var(--t-base); }
+  }
+  /* A query and its applied chips always stay in view. Keep every field usable
+     without scripting and during hydration, and do not collapse invalid input. */
+  @media (max-width: 37rem) {
+    form.foldable:not(.compact) { grid-template-columns: minmax(0, 1fr) auto auto; }
+    form.foldable:not(.compact) > .keyword { grid-column: 1; }
+    form.foldable:not(.compact) > .submit { grid-area: 1 / 3; padding-inline: var(--space-2); }
+    .toggle-filters { display: block; grid-area: 1 / 2; padding-inline: var(--space-2); background: var(--panel-raised); color: var(--brand-ink); border-color: var(--control-line); }
+    .foldable:not(.expanded) > :is(.school-field, .term-field, .department-field, .apply-note),
+    .foldable:not(.expanded) .advanced,
+    .foldable:not(.expanded) .form-foot:has(> .advanced:only-child) { display: none; }
+    @container (max-width: 16em) {
+      form.foldable:not(.compact) > .keyword { grid-column: 1 / 3; }
+      form.foldable:not(.compact) > .toggle-filters { grid-area: 2 / 1 / 3 / -1; }
+    }
   }
   /* Phones: the menus visibly update the list below, so the note is only spoken. Without JavaScript it stays. */
   @media (max-width: 37rem) and (scripting: enabled) {

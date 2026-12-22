@@ -176,7 +176,7 @@
             <h2 id="conditions">排課條件</h2>
             <button type="button" class="quiet" onclick={reset}>重設條件</button>
           </div>
-          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
+          <PlanOrder lead id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
           <div class="limits">
             <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
             <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
@@ -185,7 +185,7 @@
             <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
           {/if}
           {#if settings.minCredits === 0}
-            <p class="help" id="credit-help">最低 0 學分，單班也可能排第一。想多修幾門請提高最低學分。</p>
+            <p class="help" id="credit-help">最低 0 學分，{order === 'credits' ? '找到的方案仍可能都是單班' : '單班也可能排第一'}。想多修幾門請提高最低學分。</p>
           {/if}
           {#if !empty}
             <p class="help">每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
@@ -263,7 +263,7 @@
     <!-- On phones this bar follows the form, and stays behind with it once the results are in view. -->
     <div id="generate" class="submit" tabindex="-1">
       <div>
-        <strong aria-live="polite"><span class="wide">{term} 學期 · </span>納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 · {order === 'credits' ? '盡量多修' : '原本評分'}</strong>
+        <strong aria-live="polite"><span class="wide">{term} 學期 · </span>納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 · {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</strong>
         {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>
         {:else if settings.minCredits == null || settings.maxCredits == null}
           <a href="#min-credits">填寫學分範圍 ↑</a>

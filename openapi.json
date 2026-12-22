@@ -5338,6 +5338,7 @@
         "type": "object",
         "required": [
           "total",
+          "seatScale",
           "offset",
           "courses"
         ],
@@ -5351,6 +5352,14 @@
           "offset": {
             "type": "integer",
             "format": "int64"
+          },
+          "seatScale": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Largest reported headcount or quota across all matching sections, before pagination."
           },
           "total": {
             "type": "integer",

@@ -9,17 +9,25 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ fetch, parent, url }) => {
   const { shortlist } = await parent();
-  if (!shortlist.ids.length) return { items: [], clashes: [], listError: false };
-  const result = await catalog(fetch)
-    .GET('/api/compare', { params: { query: { ids: shortlist.ids.join(',') } } })
-    .catch(() => null);
-  if (!result?.data) return { items: [], clashes: [], listError: true };
+  const read = async (ids: string[]) => {
+    const result = await catalog(fetch).GET('/api/compare', { params: { query: { ids: ids.join(',') } } }).catch(() => null);
+    return result?.data ?? null;
+  };
+  // The browser list waiting to be merged is described from the public catalog alone. Not knowing its titles
+  // never hides the account's own list.
+  const waiting = shortlist.unavailable ? [] : shortlist.pendingLocal;
+  const [listed, unmerged] = await Promise.all([
+    shortlist.ids.length ? read(shortlist.ids) : null,
+    waiting.length ? read(waiting) : null
+  ]);
+  const pending = unmerged?.items.map(({ offering: { id, title, schoolName, term, classCode } }) => ({ id, title, schoolName, term, classCode })) ?? null;
+  if (!listed) return { items: [], clashes: [], pending, listError: shortlist.ids.length > 0 };
   // Time clashes are decided by the Rust comparison (same school and term only); the page just shows them.
-  const clashes = result.data.notes.filter((note) => note.kind === 'schedule_overlap');
+  const clashes = listed.notes.filter((note) => note.kind === 'schedule_overlap');
   // An explicit return from comparison may have no overlap with this browser's saved sections.
   const pick = url.searchParams.get('pick');
   const compared = pick === null ? null : parseIds(pick, COMPARE_LIMIT).filter((id) => shortlist.ids.includes(id));
-  return { items: result.data.items, clashes, compared, listError: false };
+  return { items: listed.items, clashes, compared, pending, listError: false };
 };
 
 type Action = 'add' | 'remove' | 'import' | 'discard';
@@ -108,10 +116,17 @@ export const actions = {
     return finish(event, form, { action: 'import', count: result.data.items.length, added: result.data.added });
   },
 
-  /** Forgets this browser's list without touching the account. */
+  /**
+   * Forgets the browser sections the reader confirmed (`ids`), without touching the account. Sections saved
+   * here since that page was shown stay, and once signed out this is the visitor's only list, so it is kept.
+   */
   discard: async (event) => {
     const form = await event.request.formData();
-    writeLocal(event, []);
-    return finish(event, form, { action: 'discard', count: 0 });
+    if (!event.locals.user) return failure(401, 'discard', '無法確認登入狀態，清單沒有清除。請重新登入後再試。');
+    const confirmed = parseIds(field(form, 'ids'));
+    if (!confirmed.length) return failure(400, 'discard', '清單沒有清除，請先確認要清除的班次。');
+    const left = (await loadShortlist(event)).pendingLocal.filter((id) => !confirmed.includes(id));
+    writeLocal(event, left);
+    return finish(event, form, { action: 'discard', count: left.length });
   }
 } satisfies Actions;

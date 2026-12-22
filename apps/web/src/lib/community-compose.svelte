@@ -1,5 +1,7 @@
 <script lang="ts">
   import { deserialize, enhance } from '$app/forms';
+  import { page } from '$app/state';
+  import { profileHref } from '$lib/community-paths';
   import { parseTags } from '$lib/community-format';
   import type { School } from '$lib/community-types';
   import { onMount, tick } from 'svelte';
@@ -236,7 +238,10 @@
         {/if}
       </div>
 
-      {#if disconnected}<p class="cm-alert" role="alert">連線中斷，草稿仍在這裡。請先確認文章是否已發表，再重試。</p>
+      {#if disconnected}
+        <p class="cm-alert" role="alert">連線中斷，草稿仍在這裡。請先核對文章，避免重複發表。
+          {#if page.data.user}<a href={profileHref(page.data.user.username) + '#posts'} target="_blank" rel="noopener">查看我的文章（另開分頁）</a>{/if}
+        </p>
       {:else if message && !courseError}<p class="cm-alert" role="alert">{message}</p>{/if}
       <div class="submit">
         <button class="cm-btn" aria-busy={submitting} disabled={submitting}>{submitting ? '發表中…' : '發表'}</button>
