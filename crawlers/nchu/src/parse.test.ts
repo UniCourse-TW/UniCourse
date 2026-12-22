@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Offering } from '@unicourse/crawler-kit';
+import { Offering, TermNotPublishedError } from '@unicourse/crawler-kit';
 import { parseDescription, parseList, parseSchedule, parseSyllabusOffering } from './parse.ts';
 import { tidyOffering } from './tidy.ts';
 
@@ -50,7 +50,10 @@ test('pairs multiple NCHU rooms without inventing schedule or grade for pending 
   assert.equal(pending?.schedule, undefined);
   assert.equal(pending?.grade, undefined);
   assert.equal(pending?.credits, 0);
-  assert.throws(() => parseList(list, '1142'), /requested term/);
+  // The menu only offers 1151, so 1142 is not published; an offered term that comes back unselected is an error.
+  assert.throws(() => parseList(list, '1142'), (error) => error instanceof TermNotPublishedError && /shows 1151/.test(error.message));
+  const offered = list.replace('</option></select>', '</option><option value="1142">1142</option></select>');
+  assert.throws(() => parseList(offered, '1142'), (error) => !(error instanceof TermNotPublishedError) && /requested term/.test(String(error)));
 });
 
 test('understands compact periods, ranges, and parenthesized weekdays', () => {
@@ -131,4 +134,23 @@ test('tidyOffering cleans NBSP context, doubled spaces and the 9999 no-limit val
   const normal = tidyOffering({ ...old, capacity: 60, enrolled: 59 });
   assert.equal(normal.capacity, 60);
   assert.equal(normal.enrolled, 59);
+});
+
+test('reads the crseqry_all2 layout (2026-12) like the old list page', () => {
+  // Same classes saved from both pages: crseqry_all2 reorders columns, wraps headings in <div>s, separates them with
+  // full-width spaces and repeats the selection number in the title cell.
+  const byId = (offerings: Offering[]) => new Map(offerings.map((offering) => [offering.sourceId, offering]));
+  const old = byId(parseList(list, '1151'));
+  const current = byId(parseList(sample('list-115-1-all2.html'), '1151'));
+  assert.deepEqual([...current.keys()].sort(), [...old.keys()].sort());
+  for (const [id, offering] of old) {
+    const { enrolled: _a, capacity: _b, extra: { 可加選餘額: _c, 外系人數: _d, ...oldExtra } = {}, ...oldRest } = offering;
+    const { enrolled: _e, capacity: _f, extra: { 可加選餘額: _g, 外系人數: _h, ...newExtra } = {}, ...newRest } = current.get(id)!;
+    // Seats changed between the two saves, and the school has since retyped 5717's 「：」 as 「: 」 on both pages.
+    const titleEn = oldRest.titleEn?.replace('：', ': ');
+    assert.deepEqual({ ...newRest, extra: newExtra }, { ...oldRest, titleEn, extra: oldExtra }, id);
+  }
+  assert.equal(current.get('5412')?.title, '循環經濟');
+  assert.equal(current.get('5412')?.grade, '6');
+  assert.equal(current.get('5412')?.extra?.選課系所, 'B02 循環經濟研究學院(研究所)');
 });

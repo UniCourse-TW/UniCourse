@@ -1,4 +1,4 @@
-import { defineCrawler, type Offering } from '@unicourse/crawler-kit';
+import { TermNotPublishedError, defineCrawler, type Offering } from '@unicourse/crawler-kit';
 import { parseDepartment, parseDepartments, parseSyllabus, sourceUrl } from './parse.ts';
 
 export const crawler = defineCrawler({
@@ -22,6 +22,8 @@ export const crawler = defineCrawler({
       }
       if (limit && offerings.size >= limit) break;
     }
+    // parseDepartment only returns nothing when the department's term menu lacks the term (or lists no class in it).
+    if (!offerings.size) throw new TermNotPublishedError(`CCU lists no class in ${year}-${semester}`);
     const selected = [...offerings.values()].slice(0, limit);
     for (const offering of selected) {
       if (!includeDetails) break;

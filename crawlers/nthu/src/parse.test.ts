@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Offering } from '@unicourse/crawler-kit';
+import { Offering, TermNotPublishedError } from '@unicourse/crawler-kit';
 import {
   addArchivedEnrollment, addArchivedRequirements, catalogArchives, normalizeArchiveRows, requirementArchives, selectTermRows
 } from './archive.ts';
@@ -53,7 +53,10 @@ test('preserves the raw timetable and handles multiple rooms and noon periods', 
 });
 
 test('does not accept a duplicate or allow the rolling feed to be relabeled', () => {
-  assert.throws(() => parseOfferings(sample, '114-2', departments), /source data is 115-1/);
+  // The feed has moved on to another term: not published, not a crawler failure.
+  assert.throws(() => parseOfferings(sample, '114-2', departments), (error) => error instanceof TermNotPublishedError && /source data is 115-1/.test(error.message));
+  const mixed = [sample[0], { ...sample[1], 科號: String(sample[1].科號).replace(/^1151/, '1142') }];
+  assert.throws(() => parseOfferings(mixed, '115-1', departments), (error) => !(error instanceof TermNotPublishedError) && /source data is 114-2/.test(String(error)));
   assert.throws(() => parseOfferings([sample[0], sample[0]], '115-1', departments), /duplicate sourceId/);
   assert.throws(() => parseOfferings([], '115-1', departments), /nonempty course list/);
   Offering.array().parse(offerings);

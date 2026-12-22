@@ -60,7 +60,7 @@
   ];
   let maximum = $derived(Math.max(0, ...rows.map((course) => metricValue(course) ?? 0)));
   let compactRanking = $derived(overview.diverse && !overview.expanded && rows.length > 5);
-  let defaultTerm = $derived(terms[0]);
+  let defaultTerm = $derived(overview.defaultTerm ?? terms[0]);
   let recentPeriod = $derived(coveragePeriod(overview.recentTerms));
   let hasPartialTrend = $derived(rows.some((course) => course.partial.size > 0));
   let rankedSchools = $derived(new Set(rows.filter((course) => course.rank !== null).map((course) => course.school)).size);
@@ -121,7 +121,7 @@
 
 <section class="search-panel" aria-labelledby="find-courses">
   <h2 id="find-courses" class="visually-hidden">搜尋課程</h2>
-  <OverviewSearchForm {schools} {terms} compact />
+  <OverviewSearchForm {schools} {terms} {defaultTerm} compact />
   <div class="search-shortcuts">
     {#if defaultTerm}<p class="metadata">預設查 {defaultTerm}</p>{/if}
     <button class="button text-action" form="course-search" name="all_terms" value="1">查全部學期</button>

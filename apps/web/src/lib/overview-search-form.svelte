@@ -4,9 +4,11 @@
   import { searchSorts, type OverviewSearchFilters } from './overview-paths';
   import FilterSelect from './ui/FilterSelect.svelte';
 
-  let { schools, terms, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId }: {
+  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, empty = false, compact = false, keywordHint, invalidId }: {
     schools: School[];
     terms: string[];
+    /** The API's default term (`/api/terms/current`); the newest term may still cover only a few schools. */
+    defaultTerm?: string | null;
     filters?: OverviewSearchFilters;
     departments?: string[] | null;
     externalSort?: boolean;
@@ -22,7 +24,7 @@
   const sortLabelId = `${departmentOptions}-sort`;
   const applyNoteId = `${departmentOptions}-apply`;
   let selectedSchool = $derived(filters?.school ?? '');
-  let selectedTerm = $derived(filters?.term ?? terms[0] ?? 'all');
+  let selectedTerm = $derived(filters?.term ?? defaultTerm ?? terms[0] ?? 'all');
   let schoolOptions = $derived([
     ...(selectedSchool && !schools.some(({ slug }) => slug === selectedSchool) ? [{ value: selectedSchool, label: selectedSchool }] : []),
     ...schools.map(({ slug, name }) => ({ value: slug, label: name }))

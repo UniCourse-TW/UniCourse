@@ -1,4 +1,4 @@
-import { compact, loadHtml, requirementFromText, type Meeting, type Offering } from '@unicourse/crawler-kit';
+import { TermNotPublishedError, compact, loadHtml, requirementFromText, type Meeting, type Offering } from '@unicourse/crawler-kit';
 import { tidyOffering } from './tidy.ts';
 
 export const sourceUrl = 'https://curricul.site.nthu.edu.tw/p/404-1208-111356.php?Lang=zh-tw#json';
@@ -82,7 +82,9 @@ export function parseOfferings(payload: unknown, term: string, departments: Read
     if (!sourceId || !code || !title) throw new Error(`NTHU: invalid identity or title in row ${index + 1}`);
     const [, year, semester, departmentCode, subject, classCode] = code;
     if (`${year}-${semester}` !== term) {
-      throw new Error(`NTHU: source data is ${year}-${semester}, not requested term ${term}`);
+      const message = `NTHU: source data is ${year}-${semester}, not requested term ${term}`;
+      // The open-data file only ever holds the term the school currently publishes; a mixed file is a real error.
+      throw index === 0 ? new TermNotPublishedError(message) : new Error(message);
     }
     if (seen.has(sourceId)) throw new Error(`NTHU: duplicate sourceId ${sourceId}`);
     seen.add(sourceId);

@@ -1,4 +1,4 @@
-import { defineCrawler, type CrawlContext, type Offering } from '@unicourse/crawler-kit';
+import { TermNotPublishedError, defineCrawler, type CrawlContext, type Offering } from '@unicourse/crawler-kit';
 import {
   NOL_BASE,
   detailUrl,
@@ -44,6 +44,7 @@ async function fetchAllRows(
   const total = parseTotal(first);
   if (pages === undefined) {
     if (total === undefined) throw new Error(`no result count on ${lang} page; did the page layout change?`);
+    if (total === 0) throw new TermNotPublishedError(`NTU: ${lang} search lists 0 classes in ${ctx.term}`);
     pages = Math.ceil(total / PAGE_SIZE);
     if (options.maxPages !== undefined) pages = Math.min(pages, options.maxPages);
     ctx.log(`${lang}: ${total} rows in ${pages} page(s)`);

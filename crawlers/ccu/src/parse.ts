@@ -36,7 +36,8 @@ export function parseDepartment(html: string, listUrl: URL, year: number, semest
   const departmentCode = $('input[name="cd"]').val();
   const table = $('#region-main .department table');
   const bodies = table.children('tbody');
-  if (departmentCode === listUrl.searchParams.get('cd') && $('select[name="yearterm"]').length &&
+  // A populated term menu without the term, over the site's empty-table marker: the term is not offered here.
+  if (departmentCode === listUrl.searchParams.get('cd') && options.length &&
       !options.toArray().some((option) => $(option).val() === term) && bodies.is('.empty') && !bodies.not('.empty').length) {
     return [];
   }
@@ -45,7 +46,7 @@ export function parseDepartment(html: string, listUrl: URL, year: number, semest
   }
 
   const headers = table.children('thead').find('th').map((_, header) => $(header).text().trim()).get();
-  if (!headers.includes('課程代碼') || !headers.includes('課程名稱及介紹') || !headers.includes('開課學年度')) {
+  if (!bodies.length || !headers.includes('課程代碼') || !headers.includes('課程名稱及介紹') || !headers.includes('開課學年度')) {
     throw new Error(`Unexpected CCU course table layout for ${departmentCode}`);
   }
   return bodies.not('.empty').children('tr').map((_, row) => {

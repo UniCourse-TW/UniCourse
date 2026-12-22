@@ -1,4 +1,4 @@
-import { compact, loadHtml, requirementFromText, type Meeting, type Offering } from '@unicourse/crawler-kit';
+import { TermNotPublishedError, compact, loadHtml, requirementFromText, type Meeting, type Offering } from '@unicourse/crawler-kit';
 import { tidyOffering } from './tidy.ts';
 
 export const sourceUrl = 'https://onepiece.nchu.edu.tw/cofsys/plsql/crseqry_all';
@@ -45,15 +45,26 @@ export function parseSchedule(time: string[], rooms: string[]): Meeting[] {
 
 export function parseList(html: string, yearTerm: string): Offering[] {
   const $ = loadHtml(html);
-  if ($('select[name="p_year"] option[selected]').val() !== yearTerm) {
+  const selected = $('select[name="p_year"] option[selected]').val();
+  if (selected !== yearTerm) {
+    // The term menu falls back to another term when the requested one is not offered.
+    const offered = $('select[name="p_year"] option').toArray().some((option) => $(option).val() === yearTerm);
+    if (selected && !offered) throw new TermNotPublishedError(`NCHU does not offer term ${yearTerm}; it shows ${selected}`);
     throw new Error(`NCHU did not return the requested term ${yearTerm}`);
   }
 
   const offerings = new Map<string, Offering>();
-  for (const table of $('table[name="mytable"]')) {
+  // Each table follows its 選課系所 heading: a sibling <strong> in the old page, wrapped in <div>s on crseqry_all2.
+  let group = '';
+  for (const element of $('strong, table[name="mytable"]')) {
+    if (element.tagName === 'strong') {
+      const heading = $(element).text().replace(/\s+/gu, ' ').trim();
+      if (heading.startsWith('選課系所')) group = heading;
+      continue;
+    }
+    const table = element;
     const headers = $(table).children('thead').find('th').map((_, header) =>
       $(header).clone().find('font').remove().end().text().replace(/\s+/g, '')).get();
-    const group = $(table).prevAll('strong').first().text().trim();
     const context = /^選課系所[:：](.*?)\s*年級[:：]\s*(\d+)\s*班別[:：]\s*(.*)$/u.exec(group);
     const rows = $(table).children('tbody').children('tr.trall');
     for (const row of rows) {
@@ -65,7 +76,9 @@ export function parseList(html: string, yearTerm: string): Offering[] {
         const index = headers.indexOf(name);
         return index < 0 ? $([]) : cells.eq(index);
       };
-      const cellLines = (name: string) => lines(cell(name).clone().find('br').replaceWith('\n').end().text());
+      // crseqry_all2 repeats the selection number inside the title cell for its mobile layout.
+      const cellLines = (name: string) =>
+        lines(cell(name).clone().find('.mobile-course-number').remove().end().find('br').replaceWith('\n').end().text());
       const text = (name: string) => cellLines(name).join('\n');
       const selectionNumber = text('選課號碼');
       const href = cell('選課號碼').find('a').attr('href');

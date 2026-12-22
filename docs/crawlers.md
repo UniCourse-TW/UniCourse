@@ -27,6 +27,12 @@ the dedicated crawler always wins.
 
 Production status per school lives in each package README; `scripts/crawl-all.sh` skips `ncu` (robots.txt),
 `ntua` (login-only campus list) and `ncku` (CAPTCHA) by default.
+`crawl-all.sh` (and so the nightly job) crawls the current and the next term (`--term` or `CRAWL_TERMS` override), since
+schools publish the next term in December/June and some then stop serving the current one. When a site shows that a
+term is not offered (missing from its term menu, an explicit zero count, a feed of another term), the crawler throws
+`TermNotPublishedError` from the kit and exits 3 without writing; an empty crawl is still an error. `crawl-all.sh`
+skips such a term, and fails a school only on any other error or when none of its terms is published. Throw
+`TermNotPublishedError` only on that positive evidence, never for layout or network problems.
 `crawl-all.sh` also skips `tvc`, which runs weekly as its own job. Import with
 `cargo run -p unicourse-ingest -- snapshots/*.json snapshots/tvc`.
 `crawlers/reviews-ptt` is not a school crawler: it writes `external-reviews` snapshots (PTT course boards) for

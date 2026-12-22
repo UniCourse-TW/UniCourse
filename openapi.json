@@ -2762,6 +2762,34 @@
         }
       }
     },
+    "/api/terms/current": {
+      "get": {
+        "tags": [],
+        "operationId": "current_term",
+        "responses": {
+          "200": {
+            "description": "Default term: the newest term most schools have imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentTerm"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users/{username}": {
       "get": {
         "tags": [
@@ -3413,6 +3441,22 @@
           "planned",
           "none"
         ]
+      },
+      "CurrentTerm": {
+        "type": "object",
+        "description": "The default term for browsing and search; see `catalog::current_term`.",
+        "required": [
+          "term"
+        ],
+        "properties": {
+          "term": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Newest term that at least half of the schools have imported (else the newest term); null when empty."
+          }
+        }
       },
       "DepartmentCount": {
         "type": "object",

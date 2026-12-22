@@ -1,4 +1,4 @@
-import { defineCrawler, type Offering } from '@unicourse/crawler-kit';
+import { defineCrawler, type Offering, TermNotPublishedError } from '@unicourse/crawler-kit';
 import { advancedUrl, parseFilters, parseIntroduction, parseSearch, toOffering } from './parse.ts';
 
 // Units whose courses the site publishes (DepName 071, 105-1…109-2) but that the department dropdown never lists.
@@ -12,7 +12,7 @@ export const crawler = defineCrawler({
     let requests = 1;
     const { terms, departments } = parseFilters(await ctx.http.text(advancedUrl));
     const sourceTerm = terms.get(ctx.term);
-    if (!sourceTerm) throw new Error(`TNUA: ${ctx.term} not published; available: ${[...terms.keys()].join(', ')}`);
+    if (!sourceTerm) throw new TermNotPublishedError(`TNUA: ${ctx.term} not published; available: ${[...terms.keys()].join(', ')}`);
     const year = sourceTerm.slice(0, 3);
     const semester = sourceTerm.slice(3);
 

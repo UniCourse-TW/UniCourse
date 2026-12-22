@@ -38,7 +38,9 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
 
   const base = Promise.all([
     client.GET('/api/schools').catch(() => null),
-    client.GET('/api/terms').catch(() => null)
+    client.GET('/api/terms').catch(() => null),
+    // Not terms[0]: a term a few schools publish early must not become everyone's default.
+    client.GET('/api/terms/current').catch(() => null)
   ]);
 
   if (!isSearch) {
@@ -47,7 +49,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     const expanded = params.get('rank_limit') === '50';
     const includeNonAcademic = params.get('include_non_academic') === 'true';
     const rankingQuery = { school: rankSchool || undefined, limit: diverse ? 100 : expanded ? 50 : 10, academic: !includeNonAcademic };
-    const [[schools, terms], rankings, directory] = await Promise.all([
+    const [[schools, terms, current], rankings, directory] = await Promise.all([
       base,
       client.GET('/api/rankings/courses', {
         params: { query: rankingQuery }
@@ -75,17 +77,17 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     return {
       schools: schools?.data ?? [], terms: terms?.data ?? [],
       content: {
-        kind: 'overview' as const, rankSchool, diverse, expanded, includeNonAcademic, rankings: rankedRows ?? null, recentTerms,
+        kind: 'overview' as const, defaultTerm: current?.data?.term ?? terms?.data?.[0] ?? null, rankSchool, diverse, expanded, includeNonAcademic, rankings: rankedRows ?? null, recentTerms,
         totals: institutions ? coverage(institutions) : null, latest: directory?.data?.updatedAt ?? null, institutions
       }
     };
   }
 
-  const [[schools, terms], departments] = await Promise.all([
+  const [[schools, terms, current], departments] = await Promise.all([
     base,
     school ? client.GET('/api/departments', { params: { query: { school } } }).catch(() => null) : null
   ]);
-  const term = requestedTerm || terms?.data?.[0] || 'all';
+  const term = requestedTerm || current?.data?.term || terms?.data?.[0] || 'all';
   const knownDepartments = departments?.data ?? [];
   const departmentMatches = requestedDepartment && requestedDepartment.length <= 100 && !knownDepartments.includes(requestedDepartment)
     ? knownDepartments.filter((name) => name.toLowerCase().includes(requestedDepartment.toLowerCase())) : [];

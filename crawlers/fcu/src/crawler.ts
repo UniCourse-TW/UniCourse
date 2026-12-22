@@ -1,4 +1,4 @@
-import { defineCrawler, type CrawlContext } from '@unicourse/crawler-kit';
+import { defineCrawler, type CrawlContext, TermNotPublishedError } from '@unicourse/crawler-kit';
 import {
   DEGREES,
   SITE,
@@ -112,7 +112,7 @@ export const crawler = defineCrawler({
         for (const item of items) rows.push({ degree, college: { id: college.id, name: college.name.trim() }, item });
       }
     }
-    if (!rows.length) throw new Error(`FCU returned no courses for ${ctx.term}; the term is probably not published yet`);
+    if (!rows.length) throw new TermNotPublishedError(`FCU returned no courses for ${ctx.term}; the term is probably not published yet`);
 
     // 2. Teaching language + English title: one English-language query per 授課語言 (they partition the term).
     const languages = new Map<string, string>();
