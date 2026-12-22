@@ -2,10 +2,9 @@
   import { page } from '$app/state';
   import { tick } from 'svelte';
   import { enhance } from '$app/forms';
-  import { invalidate } from '$app/navigation';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { Offering } from '@unicourse/api-client';
-  import { messageOf, shortlistUi } from '$lib/shortlist-ui.svelte';
+  import { messageOf, refreshShortlist, shortlistUi } from '$lib/shortlist-ui.svelte';
 
   /**
    * The list this browser kept before signing in. It can be someone else's on a shared computer, so the panel
@@ -56,7 +55,7 @@
             return;
           }
           // A partial import also changes both lists. Keep both actions locked through the refresh.
-          if (result.type !== 'redirect') await invalidate('app:shortlist');
+          if (result.type !== 'redirect') await refreshShortlist();
           await update({ reset: false, invalidateAll: false });
           if (result.type === 'failure') {
             shortlistUi.notify({ text: messageOf(result), tone: 'error' });
@@ -64,7 +63,7 @@
             done = true;
             const text = action === 'import'
               ? `已把 ${result.data?.added ?? 0} 班存到帳號`
-              : '已清除這個瀏覽器的清單，帳號清單未變更';
+              : '已清除確認的班次，帳號清單未變更';
             shortlistUi.notify({ text, tone: 'done' });
           }
         } catch {

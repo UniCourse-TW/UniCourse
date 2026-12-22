@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { clashTags } from '../src/lib/shortlist-format';
 import { sharedTerms, trendSlots } from '../src/routes/shortlist/compare/trend';
 import { API, WEB } from './servers';
@@ -331,7 +331,7 @@ test('clearing the browser list names its sections and needs a second step that 
   await opener.click();
   await confirm.click();
   await expect(panel).toHaveCount(0);
-  await expect(page.getByText('已清除這個瀏覽器的清單，帳號清單未變更')).toBeVisible();
+  await expect(page.getByText('已清除確認的班次，帳號清單未變更')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: '候選清單' })).toBeFocused();
   expect(posts).toHaveLength(1);
   expect(await localList(page)).toBeUndefined();
@@ -947,28 +947,22 @@ test.describe('without JavaScript', () => {
   });
 });
 
-test('saving while a course opens refreshes the destination without cancelling navigation', async ({ page }) => {
-  await page.goto(SEARCH, { waitUntil: 'networkidle' });
-  await page.evaluate(() => document.body.setAttribute('data-sveltekit-preload-data', 'off'));
-  const card = page.getByRole('article').first();
-  const link = card.locator('[data-offering]');
-  const path = await link.getAttribute('href');
-  // Hold the save until the detail request starts. Then deliver the save
-  // while the old list is still visible and the course data is in flight.
+async function navigateDuringAction(page: Page, action: string, submit: Locator, link: Locator, destination: string) {
+  // Deliver the action response while the destination's data is still in flight.
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
-  await page.route((url) => url.search === '?/add', async (route) => {
+  await page.route((url) => url.search === `?/${action}`, async (route) => {
     await started.promise;
     await route.continue();
   });
-  await page.route('**/courses/*/__data.json*', async (route) => {
+  await page.route(destination, async (route) => {
     started.resolve();
     await release.promise;
     await route.continue();
   });
   const posted = page.waitForResponse((response) => response.request().method() === 'POST');
-  await card.getByRole('button', { name: /^加入候選/ }).click();
-  await expect(card.getByRole('button', { name: /^加入中/ })).toHaveAttribute('aria-busy', 'true');
+  await submit.click();
+  await expect(submit).toHaveAttribute('aria-busy', 'true');
   try {
     await link.click();
     await (await posted).finished();
@@ -977,6 +971,43 @@ test('saving while a course opens refreshes the destination without cancelling n
     started.resolve();
     release.resolve();
   }
+}
+
+for (const action of ['discard', 'import'] as const) {
+  test(`${action} keeps browser copies omitted from the confirmation`, async ({ page }) => {
+    const [saved, pending] = await currentIds(page, 2);
+    await signedInWith(page, [saved, pending]);
+    expect((await page.request.put(`${API}/api/me/saved/${saved}`)).ok()).toBe(true);
+    await page.goto('/shortlist', { waitUntil: 'networkidle' });
+    const panel = page.getByRole('region', { name: '尚未存到帳號的候選' });
+    if (action === 'discard') await panel.getByText('不用了，清除這個瀏覽器的清單').click();
+    await panel.getByRole('button', { name: action === 'discard' ? '確定清除 1 班' : '把 1 班存到帳號' }).click();
+    await expect(panel).toHaveCount(0);
+    await page.context().clearCookies({ name: 'uc_session' });
+    expect(await localList(page)).toBe(saved);
+  });
+
+  test(`finishing ${action} while opening the schools directory keeps the destination`, async ({ page }) => {
+    await signedInWith(page, await currentIds(page, 1));
+    await page.goto('/shortlist', { waitUntil: 'networkidle' });
+    await page.evaluate(() => document.body.setAttribute('data-sveltekit-preload-data', 'off'));
+    const panel = page.getByRole('region', { name: '尚未存到帳號的候選' });
+    if (action === 'discard') await panel.getByText('不用了，清除這個瀏覽器的清單').click();
+    const submit = panel.locator(`form[action="?/${action}"] button:not([type="button"])`);
+    const link = page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: '學校', exact: true });
+    await navigateDuringAction(page, action, submit, link, '**/schools/__data.json*');
+    await expect(page).toHaveURL('/schools');
+    await expect(page.getByRole('link', { name: `候選清單 ${action === 'import' ? 1 : 0} 班`, exact: true })).toBeVisible();
+  });
+}
+
+test('saving while a course opens refreshes the destination without cancelling navigation', async ({ page }) => {
+  await page.goto(SEARCH, { waitUntil: 'networkidle' });
+  await page.evaluate(() => document.body.setAttribute('data-sveltekit-preload-data', 'off'));
+  const card = page.getByRole('article').first();
+  const link = card.locator('[data-offering]');
+  const path = await link.getAttribute('href');
+  await navigateDuringAction(page, 'add', card.locator('.shortlist-toggle button'), link, '**/courses/*/__data.json*');
   await expect(page).toHaveURL(path!);
   await expect(page.getByRole('button', { name: /^移出候選/ }).first()).toBeVisible();
 });

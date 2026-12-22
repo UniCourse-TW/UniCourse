@@ -114,7 +114,7 @@ export const actions = {
     if (result?.response.status === 401) return failure(401, 'import', '登入已過期，請重新登入後再試。');
     if (!result?.data) return failure(503, 'import', UNAVAILABLE);
     const saved = new Set(result.data.items.map((item) => item.offeringId));
-    writeLocal(event, local.filter((id) => !saved.has(id)));
+    writeLocal(event, local.filter((id) => !confirmed.includes(id) || !saved.has(id)));
     if (result.data.overLimit > 0) {
       return fail(409, {
         action: 'import' as const, id: undefined,
@@ -136,7 +136,7 @@ export const actions = {
     if (!event.locals.user) return failure(401, 'discard', '無法確認登入狀態，清單沒有清除。請重新登入後再試。');
     const confirmed = parseIds(field(form, 'ids'));
     if (!confirmed.length) return failure(400, 'discard', '清單沒有清除，請先確認要清除的班次。');
-    const left = (await loadShortlist(event)).pendingLocal.filter((id) => !confirmed.includes(id));
+    const left = readLocal(event.cookies).filter((id) => !confirmed.includes(id));
     writeLocal(event, left);
     return finish(event, form, { action: 'discard', count: left.length });
   }

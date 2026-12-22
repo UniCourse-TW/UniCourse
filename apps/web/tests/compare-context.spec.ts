@@ -156,6 +156,13 @@ test('the browser Back button and undoing a dropped section keep the differences
   await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
   await page.getByRole('button', { name: '顯示全部' }).click();
   await expect(page).toHaveURL(compareUrl(ids));
+  // Undo restores the section set, while the reader's latest view remains shareable.
+  await page.getByRole('link', { name: /^不比這班：C/ }).click();
+  await expect(page).toHaveURL(compareUrl(ids.slice(0, 2)));
+  await page.getByRole('button', { name: '只看差異' }).click();
+  await page.getByRole('button', { name: '復原', exact: true }).click();
+  await expect(page).toHaveURL(compareUrl(ids, true));
+  await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
 });
 
 test('the comparison, course and search ways back stay separate on a teacher page', async ({ page }) => {

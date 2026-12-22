@@ -67,6 +67,18 @@ export function postShortlist(action: 'add' | 'remove', id: string): Promise<Sho
   return run;
 }
 
+export async function refreshShortlist() {
+  // Invalidating the old route cancels a pending navigation in SvelteKit.
+  // Refresh the destination instead, including when another link supersedes it.
+  let navigation = navigating.complete;
+  while (navigation) {
+    await navigation.catch(() => undefined);
+    if (navigating.complete === navigation) break;
+    navigation = navigating.complete;
+  }
+  await invalidate('app:shortlist');
+}
+
 async function send(action: 'add' | 'remove', id: string): Promise<ShortlistResult> {
   const body = new FormData();
   body.set('id', id);
@@ -76,15 +88,7 @@ async function send(action: 'add' | 'remove', id: string): Promise<ShortlistResu
     });
     const result = deserialize(await response.text());
     if (result.type === 'success' || result.type === 'redirect') {
-      // Invalidating the old route cancels a pending navigation in SvelteKit.
-      // Refresh the destination instead, including when another link supersedes it.
-      let navigation = navigating.complete;
-      while (navigation) {
-        await navigation.catch(() => undefined);
-        if (navigating.complete === navigation) break;
-        navigation = navigating.complete;
-      }
-      await invalidate('app:shortlist');
+      await refreshShortlist();
       const count = result.type === 'success' && typeof result.data?.count === 'number' ? result.data.count : -1;
       return { ok: true, count };
     }

@@ -270,10 +270,10 @@
 
   /** 「不比這班」 changes only this view: say so, and offer the previous set back. */
   function dropped(index: number) {
-    const previous = location.pathname + location.search;
+    const previous = data.ids;
     // An undo notice: it stays until closed or the reader leaves the comparison (no 8-second timeout).
     const saved = data.shortlist.ids.includes(items[index].offering.id);
-    shortlistUi.notify({ text: `已從這次比較拿掉 ${letters[index]}${saved ? '，它仍在候選清單' : ''}`, tone: 'done', undo: { label: '復原', run: () => { shortlistUi.dismiss(); void goto(previous); } } });
+    shortlistUi.notify({ text: `已從這次比較拿掉 ${letters[index]}${saved ? '，它仍在候選清單' : ''}`, tone: 'done', undo: { label: '復原', run: () => { shortlistUi.dismiss(); void goto(compareHref(previous, differencesOnly)); } } });
   }
   let heading = $state<HTMLHeadingElement>();
   function teacherHref(item: CompareItem, name: string) {
