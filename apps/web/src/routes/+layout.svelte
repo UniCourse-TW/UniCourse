@@ -166,7 +166,7 @@
       </form>
       {#if data.user}
         <details class="account" {@attach detailsPopover} bind:open={accountOpen}>
-          <summary aria-label="帳號選單"><span class="initial" aria-hidden="true">{initial(data.user.displayName || data.user.username)}</span><span class="handle">@{data.user.username}</span><span class="caret" aria-hidden="true">▾</span></summary>
+          <summary aria-label={`帳號選單 @${data.user.username}`}><span class="initial" aria-hidden="true">{initial(data.user.displayName || data.user.username)}</span><span class="handle">@{data.user.username}</span><span class="caret" aria-hidden="true">▾</span></summary>
           <div class="account-links">
             <p class="menu-who">{#if data.user.displayName}<strong>{data.user.displayName}</strong>{/if}@{data.user.username}</p>
             <a href={profileHref(data.user.username)} aria-current={pathname === profileHref(data.user.username) ? 'page' : undefined}>個人頁面</a>

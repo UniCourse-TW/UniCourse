@@ -267,13 +267,13 @@
 {#snippet card(row: Offering)}
   <div class="card-body">
     <div class="card-title">
-      <a class="card-course" href={courseHref(row)} aria-label={row.title} aria-describedby={`${listId}-ids-${row.id}`}>
-        <span>{row.title}</span>
+      <div class="card-name">
+        <a class="card-course" href={courseHref(row)} aria-describedby={`${listId}-ids-${row.id}`}>{row.title}</a>
         <span class="card-ids" id={`${listId}-ids-${row.id}`}>
           {#if showTerm}<span class="card-semester offer-code">{row.term}</span>{/if}
           <span class="offer-code">{row.courseCode}</span>{@render classIds(row, true, false)}
         </span>
-      </a>
+      </div>
       {@render enrollment(row)}
     </div>
     <div class="people">
@@ -365,8 +365,8 @@
     .card-view li + li { border-block-start: 1px solid var(--line); }
     .card-body { position: relative; font-size: var(--t-base); color: var(--ink-2); line-height: var(--leading-table); }
     .card-title { display: grid; grid-template-columns: minmax(0, 1fr) min(10.5rem, 50%); align-items: center; gap: var(--space-2); }
-    .card-course { display: grid; align-content: center; justify-items: start; gap: var(--space-1); min-block-size: var(--target-min); text-decoration: none; }
-    .card-course > span:first-child { font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); text-decoration: underline; }
+    .card-name { display: grid; align-content: center; justify-items: start; gap: var(--space-1); min-block-size: var(--target-min); text-decoration: none; }
+    .card-course { font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); text-decoration: underline; }
     .card-course::after { content: ''; position: absolute; inset: 0; }
     .card-body:has(.card-course:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); z-index: 1; }
     .card-view li:has(.card-course:hover) { background: var(--hover-row); }

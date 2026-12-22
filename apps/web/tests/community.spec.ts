@@ -66,6 +66,7 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   const nav = page.getByRole('navigation', { name: '主要導覽' });
   const account = nav.getByLabel('帳號選單');
   await expect(account).toContainText(`@${username}`);
+  await expect(account).toHaveAccessibleName(`帳號選單 @${username}`);
 
   // Rate it; the stats count goes up by one and the review is listed.
   const before = await ratingCount(page);

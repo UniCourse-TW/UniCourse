@@ -66,7 +66,9 @@ test.describe('without JavaScript', () => {
       await link.click({ trial: true });
       if (width === 390) {
         const card = page.getByRole('list', { name: '115-1 學期開課班次' }).getByRole('listitem').first();
-        await expect(card.getByRole('link', { name: '線性代數', exact: true })).toHaveAccessibleDescription(/DEMO201.*01 班/);
+        const course = card.getByRole('link', { name: '線性代數', exact: true });
+        await expect(course).toHaveText('線性代數');
+        await expect(course).toHaveAccessibleDescription(/DEMO201.*01 班/);
         await expect(card).toContainText('匯入時餘 2 名');
         await expect(card.locator('.meeting .slot')).toHaveText(['週二 第 3、4 節', '週四 第 3 節']);
         await expect(card.getByText('示範館 101', { exact: true })).toHaveCount(1);
