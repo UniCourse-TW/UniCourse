@@ -72,6 +72,14 @@
   let full = $derived(chosen.length >= COMPARE_LIMIT);
   /** What is ticked, in list order. */
   let pickedOfferings = $derived(ordered.flatMap((id) => items.find(({ offering }) => offering.id === id)?.offering ?? []));
+  // A checkbox, course link and remove button need the same distinction as the picked list.
+  function savedLabel(offering: CompareItem['offering']) {
+    const label = offeringLabel(offering);
+    const twins = items.filter(({ offering: other }) => other.id !== offering.id && offeringLabel(other) === label);
+    if (!twins.length) return label;
+    const ambiguous = twins.some(({ offering: other }) => other.courseCode === offering.courseCode);
+    return `${label} ${offering.courseCode}${ambiguous ? ` ID ${offering.id}` : ''}`;
+  }
   let compareTop = $state<HTMLFormElement>();
   let here = $derived(page.url.pathname + page.url.search);
 
@@ -82,9 +90,14 @@
     // Consume the return link once, so a reload respects subsequent edits (including a restored default).
     if (data.compared) {
       setPicked(data.compared);
-      const url = new URL(page.url);
-      url.searchParams.delete('pick');
-      replaceState(url, page.state);
+      // A direct visit mounts the page before SvelteKit has finished starting its router.
+      const original = page.url.href;
+      void tick().then(() => {
+        if (page.url.href !== original) return;
+        const url = new URL(original);
+        url.searchParams.delete('pick');
+        replaceState(url, page.state);
+      });
       return;
     }
     try {
@@ -347,12 +360,13 @@
           <ul>
             {#each list as item (item.offering.id)}
               {@const offering = item.offering}
+              {@const label = savedLabel(offering)}
               {@const latest = newer(item)}
               {@const checked = chosen.includes(offering.id)}
               {@const next = neighbour(offering.id)}
               {@const clashes = clashTags(data.clashes, offering.id, nameOf, offering.school)}
               <li class="item" tabindex="-1" id={`item-${offering.id}`}>
-                <SectionSummary {offering} {scaleMax} {compact} linkLabel={offeringLabel(offering)} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
+                <SectionSummary {offering} {scaleMax} {compact} linkLabel={label} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
                       <!-- At the cap, ticking another box first asks (in its own row) which ticked section it replaces. -->
@@ -360,11 +374,11 @@
                         aria-describedby={enhanced && !checked && full ? 'compare-hint' : undefined}
                         onclick={(event) => { if (!checked && full) { event.preventDefault(); askSwap(offering.id); } }}
                         onchange={(event) => toggle(offering.id, event.currentTarget.checked)} />
-                      <span class="sr-only">比較 {offeringLabel(offering)}</span>
+                      <span class="sr-only">比較 {label}</span>
                     </label>
                   {/snippet}
                   {#snippet actions()}
-                    <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
+                    <ShortlistToggle id={offering.id} {label} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
                   {/snippet}
                   {#snippet tags()}
                     {#if !eligibleForPlanner(offering)}

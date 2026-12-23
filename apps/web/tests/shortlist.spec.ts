@@ -1149,6 +1149,25 @@ test('ticked sections that share a title and class number are told apart by cour
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('a direct comparison return hydrates, consumes pick once and keeps later edits', async ({ page }) => {
+  const ids = await currentIds(page, 5);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist?pick=' + ids.slice(1, 3).join('.') + '#item-' + ids[1], { waitUntil: 'networkidle' });
+  expect(errors).toEqual([]);
+  await expect(page).toHaveURL('/shortlist#item-' + ids[1]);
+  const picked = page.locator('.pick input:checked');
+  await expect(picked).toHaveCount(2);
+  await page.locator('.picked > summary').click();
+  await page.locator('.picked li button').first().click();
+  await expect(picked).toHaveCount(1);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(picked).toHaveCount(1);
+  await expect(picked).toHaveValue(ids[2]);
+  expect(errors).toEqual([]);
+});
+
 test('ticked sections open as a list that unticks them and keeps them saved', async ({ page }) => {
   const ids = await currentIds(page, 5);
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
