@@ -222,20 +222,27 @@
     </button>
   {/if}
 {/snippet}
+{#snippet storedIn()}
+  {#if shortlist.source === 'account' && !shortlist.ids.length}<span>目前使用帳號清單</span>
+  {:else if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}</span>
+  {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
+{/snippet}
 {#snippet pickedCount()}<span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}{#if crossTerm}（跨學期）{/if}</span>{/snippet}
 
 <div class="shortlist-page">
-  <SearchReturnLink fallback={shortlist.ids.length ? { href: '/#course-search', label: '去查課' } : undefined} />
-  <header class="head">
-    <h1 tabindex="-1">候選清單</h1>
-    {#if shortlist.ids.length}<p class="total ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</p>{/if}
-    <p class="dek">
-      {#if shortlist.source === 'account' && !shortlist.ids.length}<span>目前使用帳號清單</span>
-      {:else if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}</span>
-      {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
-      {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}<a href={loginHref('/shortlist')}>登入並存到帳號</a>{/if}
-    </p>
-  </header>
+  <div class="top">
+    <SearchReturnLink fallback={shortlist.ids.length ? { href: '/#course-search', label: '去查課' } : undefined} />
+    <header class="head">
+      <h1 tabindex="-1">候選清單</h1>
+      {#if shortlist.ids.length}<p class="total ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</p>{/if}
+      {#if !items.length}
+        <p class="dek">
+          {@render storedIn()}
+          {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}<a href={loginHref('/shortlist')}>登入並存到帳號</a>{/if}
+        </p>
+      {/if}
+    </header>
+  </div>
 
   {#if form?.message}
     <p class="notice error" role="alert">{form.message}</p>
@@ -296,24 +303,44 @@
 
   {#if items.length}
     <div class="compare-form" class:live={enhanced}>
-      <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
-      <form id="compare-form" class="compare-top" action="/shortlist/compare" method="GET" aria-label="班次比較" tabindex="-1" onsubmit={compare} bind:this={compareTop}>
-        <p class="hint" id="compare-hint" role="status" aria-atomic="true">
-          {#if enhanced}
-            {@render pickedCount()}
-            {#if full && items.length > COMPARE_LIMIT}
-              <span class="hint-rest" class:nudge={swapping !== null}>{swapping !== null ? '請選要換掉的班次' : '勾其他班可替換'}</span>
-            {:else if remaining.length && !quickCompare.length}
-              <span class="hint-rest">{remaining.length} 班未選</span>
-            {:else if chosen.length < 2}
-              <span class="hint-rest">{quickCompare.length ? '或再選 1 班' : chosen.length ? '再選 1 班' : '至少選 2 班'}</span>
-            {/if}
-          {:else}勾選 2–{COMPARE_LIMIT} 班{/if}
-        </p>
-        {@render compareAction('compare-hint')}
-        <span class="row-end"></span>
+      <!-- Both things to do with the list, side by side. The checkboxes below join this form through `form=`,
+           so each item can keep its own remove form. -->
+      <form id="compare-form" class="compare-top" action="/shortlist/compare" method="GET" aria-label="班次比較與排課" tabindex="-1" onsubmit={compare} bind:this={compareTop}>
+        <div class="act">
+          <p class="hint" id="compare-hint" role="status" aria-atomic="true">
+            {#if enhanced}
+              {@render pickedCount()}
+              {#if full && items.length > COMPARE_LIMIT}
+                <span class="hint-rest" class:nudge={swapping !== null}>{swapping !== null ? '請選要換掉的班次' : '勾別班可替換'}</span>
+              {:else if remaining.length && !quickCompare.length}
+                <span class="hint-rest">{remaining.length} 班未選</span>
+              {:else if chosen.length < 2}
+                <span class="hint-rest">{quickCompare.length ? '或再選 1 班' : chosen.length ? '再選 1 班' : '至少選 2 班'}</span>
+              {/if}
+            {:else}勾選 2–{COMPARE_LIMIT} 班{/if}
+          </p>
+          {@render compareAction('compare-hint')}
+        </div>
+        {#if planTerms.some(({ count }) => count)}
+          <div class="act plan">
+            <p class="hint" id="plan-scope"><strong>清交可排課</strong> <span class="hint-rest">與勾選無關</span></p>
+            <a class="button" href="/shortlist/plan" aria-describedby="plan-scope">清交智慧排課</a>
+          </div>
+        {/if}
+      </form>
+      <!-- In the page flow, never pinned: opening either disclosure pushes the list down instead of covering it. -->
+      <div class="tools">
         {#if pickedOfferings.length}
           <PickedList picked={pickedOfferings} saved={items.map(({ offering }) => offering)} preset={selection === null} {enhanced} onremove={untick} />
+        {/if}
+        {#if scaleMax}
+          <details class="scale-note">
+            <summary>人數說明</summary>
+            <p class="scale">修課人數{seatLegend}</p>
+          </details>
+        {/if}
+        {#if enhanced && (items.length > 3 || compact)}
+          <button type="button" class="button compact-toggle" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
         {/if}
         {#if items.length === 1}<a class="review" href="/#course-search">再找一班</a>{/if}
         {#if enhanced && remaining.length && !quickCompare.length}
@@ -329,34 +356,16 @@
           {#if enhanced}<button type="button" class="review" onclick={() => applyPicks(null)}>恢復預選</button>
           {:else}<a class="review" href="/shortlist">恢復預選</a>{/if}
         {/if}
-      </form>
-      <div class="context">
-        {#if planTerms.some(({ count }) => count)}
-          <section class="plan-link" aria-labelledby="plan-scope">
-            <p class="plan-scope" id="plan-scope"><strong>清交可排課</strong> <span>與勾選無關</span></p>
-            <p class="plan-counts">
-              {#each planTerms as { term, count } (term)}
-                {#if count}
-                  <a href={`/shortlist/plan?term=${encodeURIComponent(term)}`} aria-label={`試排 ${term} ${count} 班`}>{term} {count} 班</a>
-                {/if}
-              {/each}
-            </p>
-            <a class="button" href="/shortlist/plan">清交智慧排課 <span class="arrow" aria-hidden="true">→</span></a>
-          </section>
-        {/if}
-        <div class="display-options">
-          {#if scaleMax}
-            <p class="scale">修課人數{seatLegend}</p>
-          {/if}
-          {#if enhanced && (items.length > 3 || compact)}
-            <button class="button" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
-          {/if}
-        </div>
       </div>
       {#each groups as [term, list], index (term)}
         {@const plannable = planTerms[index].count}
         <section class="term-group" aria-labelledby={`term-${term}`}>
-          <h2 id={`term-${term}`}><span class="mono">{term}</span> 學期 <span class="group-count">{list.length} 班{#if plannable < list.length}・{plannable ? `${plannable} 班可排課` : '不納入排課'}{/if}</span></h2>
+          <div class="term-head">
+            <h2 id={`term-${term}`}><span class="mono">{term}</span> 學期 <span class="group-count">{list.length} 班{#if !plannable}・不納入排課{/if}</span></h2>
+            {#if plannable}
+              <a class="term-plan ui-tabular" href={`/shortlist/plan?term=${encodeURIComponent(term)}`}>試排 <span class="sr-only">{term}</span>{' '}{plannable} 班 <span aria-hidden="true">→</span></a>
+            {/if}
+          </div>
           <ul>
             {#each list as item (item.offering.id)}
               {@const offering = item.offering}
@@ -410,7 +419,12 @@
           {@render compareAction('compare-end-hint')}
         </div>
       {/if}
-      {#if shortlist.source === 'local'}<p class="keep-note">未登入的清單在清除瀏覽資料或換裝置後就看不到。</p>{/if}
+      <p class="stored">
+        {@render storedIn()}
+        {#if shortlist.source === 'local'}
+          <span>清除瀏覽資料或換裝置後就看不到。</span><a href={loginHref('/shortlist')}>登入並存到帳號</a>
+        {/if}
+      </p>
       <noscript><p class="hint">未啟用 JavaScript 時，可勾選後按「比較所選」；一次最多比較前 {COMPARE_LIMIT} 班。</p></noscript>
     </div>
   {/if}
@@ -421,23 +435,20 @@
   .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); }
   .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .total { margin: 0; font-size: var(--t-base); font-weight: 650; }
-  .dek { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); flex: 1 0 100%; margin: 0; color: var(--muted); font-size: var(--t-sm); }
-  .dek a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
+  .dek, .stored { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: 0; color: var(--muted); font-size: var(--t-sm); }
+  .dek { flex: 1 0 100%; }
+  .dek a, .stored a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
   .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
-  .display-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); font-size: var(--t-sm); }
-  .display-options .button { padding-inline: var(--space-2); }
-  .display-options .button[aria-pressed='true'] { background: var(--brand-wash); border-color: var(--brand); }
-  .display-options .button[aria-pressed='true']::before { content: '✓' / ''; }
-  .scale { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
+  .tools { display: flex; flex-wrap: wrap; align-items: start; gap: 0 var(--space-4); font-size: var(--t-sm); }
+  .tools .button { padding-inline: var(--space-2); }
+  .compact-toggle[aria-pressed='true'] { background: var(--brand-wash); border-color: var(--brand); }
+  .compact-toggle[aria-pressed='true']::before { content: '✓' / ''; }
+  .scale-note summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 650; cursor: pointer; }
+  .scale-note summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+  .scale { margin: 0 0 var(--space-2); color: var(--ink-2); }
   .notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); font-size: var(--t-base); }
   .notice.error { border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel-raised)); color: var(--ink); }
-  .context { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-  .plan-link { display: flex; flex: 1 1 26rem; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-inline-size: 0; padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--line)); border-radius: var(--radius-panel); background: var(--brand-wash); font-size: var(--t-sm); }
-  .plan-scope { margin: 0; color: var(--ink-2); line-height: 1.45; }
-  .plan-scope strong { color: var(--ink); }
-  .plan-counts a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
-  .plan-counts { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; font-variant-numeric: tabular-nums; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
   .button:hover { border-color: var(--brand-ring); }
   .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
@@ -448,20 +459,20 @@
   .empty p { max-inline-size: 32rem; margin: var(--space-2) auto var(--space-4); color: var(--ink-2); font-size: var(--t-base); text-wrap: pretty; }
   .compare-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0; }
   /* In the page flow by default (phones, large text, short screens), so it never covers a section. */
-  .compare-top, .compare-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .compare-top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+  .act, .compare-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .compare-top:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .compare-end { padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
-  /* Ends the first line after the action, so opening the ticked sections never moves their summary. */
-  .row-end { flex: 1 0 100%; }
   .hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .picked-count { color: var(--ink); font-weight: 700; }
   .hint-rest { display: inline-block; color: var(--ink-2); }
   .review { flex: none; padding: 0; border: 0; background: none; color: var(--brand-ink); font: inherit; font-size: var(--t-sm); font-weight: 650; text-decoration: underline; cursor: pointer; }
   .review:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
-  .keep-note { margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .item, .item :global(:focus) { scroll-margin-block: var(--space-2); }
   .item:target { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
-  .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
+  .term-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); }
+  .term-plan { display: inline-block; align-content: center; min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; }
+  .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
   /* Same row on every screen (SectionSummary): tick to compare · what it is · remove, then the four facts. */
@@ -486,39 +497,64 @@
   .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* Room to spare: the compare action stays in reach on one line, and needs no second copy after the list.
-     Pinned only with JavaScript (`live`): without it the ticked sections open inside this row and would make
-     it cover the list. picked-list.svelte floats its list under the same condition. */
+  /* Room to spare: both actions stay in reach on one line, and need no second copy after the list. */
   @media (min-width: 40.01rem) and (min-height: 30.01rem) {
     :global(html:not([data-large-text])) .compare-top { padding-block: var(--space-1); border-block-end: 1px solid var(--line); }
-    :global(html:not([data-large-text])) .row-end { display: none; }
     :global(html:not([data-large-text])) .live .compare-top { position: sticky; inset-block-start: var(--shell-height); z-index: 4; background: var(--bg); }
     :global(html:not([data-large-text])) .live .compare-end { display: none; }
-    /* Clear the pinned row, even when its shortcuts wrap onto a second line. */
-    :global(html:not([data-large-text])) .item, :global(html:not([data-large-text])) :is(.item, .context) :global(:focus) { scroll-margin-block-start: 6.5rem; }
+    /* Clear the pinned row, even when it wraps onto a second line. */
+    :global(html:not([data-large-text])) .item, :global(html:not([data-large-text])) :is(.item, .tools, .term-head) :global(:focus) { scroll-margin-block-start: 6.5rem; }
   }
   @container page (min-width: 44rem) {
     .shortlist-page { gap: var(--space-3); }
-    .dek { flex: 1 1 0; justify-content: space-between; min-inline-size: 16rem; }
-    .compare-form { gap: var(--space-3); }
+    .dek { flex: 1 1 0; }
+    .compare-form { gap: var(--space-2); }
   }
   @media (max-width: 40rem) {
     .shortlist-page { gap: var(--space-1); }
-    .compare-form { gap: var(--space-2); }
-    .context { gap: var(--space-1); }
-    .plan-link { flex-basis: 100%; padding: 0 var(--space-2); }
-    .plan-scope > * { display: block; }
-    .plan-link .button { padding-inline: var(--space-2); }
-    .arrow { display: none; }
-    .display-options { flex: 1 1 100%; }
-    .item :global(.title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }
+    .compare-form { gap: var(--space-1); }
+    .act { flex: 1 1 8rem; flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+    .act .button { padding-inline: var(--space-2); }
+    .hint { font-size: var(--t-sm); }
+    .tools { gap: 0 var(--space-2); }
+    .compare-end { column-gap: var(--space-2); }
+    .compare-end .hint { flex: 1 1 auto; }
     .item { padding-inline-end: var(--space-2); }
-    .compare-top, .compare-end { column-gap: var(--space-2); }
-    .hint { flex: 1 1 auto; }
-    .hint-rest { display: block; font-size: var(--t-sm); }
+    .item :global(.title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }
+  }
+  /* The way back shares the title's line while both fit; it stays first in the reading and focus order. */
+  @media (max-width: 40rem) {
+    @container page (min-width: 17.5rem) {
+      .top:has(.total):not(:has(.dek)) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 var(--space-3); }
+      .top:has(.total):not(:has(.dek)) .head { grid-area: 1 / 1; }
+      .top:has(.total):not(:has(.dek)) :global(.return) { grid-area: 1 / 2; justify-self: end; flex-wrap: wrap; align-content: center; justify-content: end; gap: 0 var(--space-1); line-height: 1.4; }
+      .top:has(.total):not(:has(.dek)) :global(.return .what) { -webkit-line-clamp: 1; line-clamp: 1; }
+    }
+  }
+  /* Phones: a section is a few full-width lines. A teacher, a weekday and a credit count name themselves, so their
+     labels are only spoken; 未公布 and raw codes keep theirs. Rooms follow their meeting on the same line. */
+  @media (max-width: 40rem) {
+    :global(html:not([data-large-text])) .item :global(.section-summary) { column-gap: var(--space-1); }
+    :global(html:not([data-large-text])) .item :global(.facts) { grid-column: 1 / -1; padding-inline-start: var(--space-2); gap: 0 var(--space-3); }
+    :global(html:not([data-large-text])) .item :global(:is(.teachers, .when, .credits).named) { grid-template-columns: minmax(0, 1fr); }
+    :global(html:not([data-large-text])) .item :global(:is(.teachers, .when, .credits).named dt) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    :global(html:not([data-large-text])) .item :global(.part.room) { display: inline-block; margin-inline-start: var(--space-2); }
+    /* One teacher's tap target reaches over the plain text around it instead of opening up the line; a name that
+    wraps still gets all its lines. */
+    :global(html:not([data-large-text])) .item :global(.teachers:not(.many) a.name) { --reach: calc((var(--target-min) - 1.45em) / 2); position: relative; z-index: 1; padding-block: var(--reach); margin-block: calc(-1 * var(--reach)); }
+    :global(html:not([data-large-text])) .item :global(.tags) { font-size: var(--t-sm); }
+  }
+  /* The remove button shares the title's line only, so the school line below it keeps the full width. */
+  @media (max-width: 40rem) {
+    @container (min-width: 17rem) {
+      :global(html:not([data-large-text])) .item :global(.section-summary .head) { grid-area: 1 / 2 / auto / -1; }
+      :global(html:not([data-large-text])) .item :global(.section-summary .title) { padding-inline-end: calc(var(--target-min) + var(--space-1)); }
+      :global(html:not([data-large-text])) .item :global(.section-summary .actions) { grid-area: 1 / 3; align-self: start; margin-block-start: calc(-1 * var(--space-2)); }
+      :global(html:not([data-large-text])) .item :global(.remove-only button.on) { border-color: transparent; text-decoration: underline; text-underline-offset: 0.2em; }
+    }
   }
   /* At high text zoom the remove button and checkbox can leave less than a word for the title. */
-  @container (max-width: 18rem) {
+  @container (max-width: 16.99rem) {
     .item :global(.section-summary .head) { grid-column: 2 / -1; }
     .item :global(.section-summary .actions) { grid-column: 2 / -1; justify-content: start; }
     .item :global(.section-summary .facts), .item :global(.section-summary .extra) { grid-column: 1 / -1; }

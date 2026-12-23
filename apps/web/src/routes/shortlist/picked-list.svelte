@@ -3,9 +3,9 @@
   import type { Offering } from '@unicourse/api-client';
 
   /**
-   * Which sections are ticked, one per row, behind a disclosure in the compare row: every row states school,
-   * term, course code and class, since saved sections often share a title. On phones, with large text and
-   * without JavaScript it opens in the page flow; under the pinned desktop row it floats over the list.
+   * Which sections are ticked, one per row, behind a disclosure: every row states school, term, course code
+   * and class, since saved sections often share a title. It always opens in the page flow, pushing the list
+   * down, so it never covers a term or a checkbox; it stays open until the reader closes it.
    */
   type Section = Pick<Offering, 'id' | 'title' | 'schoolName' | 'term' | 'courseCode' | 'classCode'>;
   interface Props {
@@ -39,7 +39,7 @@
     if (left?.length) left[Math.min(index, left.length - 1)].focus();
   }
 
-  // A focused control can move several screens when rotation turns the popover into an inline list.
+  // A focused control can move several screens when rotation or text size reflows the rows.
   // Focusing the same element again does not scroll it back into the viewport.
   $effect(() => {
     const list = panel;
@@ -54,11 +54,6 @@
     return () => observer.disconnect();
   });
 
-  // Only a floating list closes by itself: closing one in the page flow would move the list under the reader's finger.
-  const floating = () => Boolean(details?.open && panel && getComputedStyle(panel).position === 'absolute');
-  function leave(target: EventTarget | null) {
-    if (target instanceof Node && !details?.contains(target) && floating()) details!.open = false;
-  }
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !details?.open) return;
     event.preventDefault();
@@ -67,17 +62,15 @@
   }
 </script>
 
-<svelte:document onpointerdown={(event) => leave(event.target)} />
-
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape and leaving are shortcuts for the summary.) -->
-<details class="picked" bind:this={details} {onkeydown} onfocusout={(event) => leave(event.relatedTarget)}>
-  <summary>{enhanced ? '查看已選班次' : '查看開啟時勾選的班次'}{#if preset}<span class="preset">・預選最新學期</span>{/if}</summary>
-  <!-- Focusable, so pressing its plain text keeps focus inside instead of handing it to the form around it. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape is a shortcut for the summary.) -->
+<details class="picked" bind:this={details} {onkeydown}>
+  <summary>{enhanced ? '已選班次' : '開啟時勾選的班次'}{#if preset}<span class="preset">・預選最新學期</span>{/if}</summary>
+  <!-- Focusable, so Escape still closes the list after pressing its plain text. -->
   <div class="panel" tabindex="-1" bind:this={panel}>
     <ul role="list" aria-label={enhanced ? '已選班次' : '開啟時勾選的班次'}>
       {#each rows as { id, title, parts }, index (id)}
         <li>
-          <a href={`#item-${id}`} onclick={() => { if (floating()) details!.open = false; }}>
+          <a href={`#item-${id}`}>
             <span class="title">{title}</span>
             <span class="where">{#each parts as part, at (at)}<span class="part">{part}{at < parts.length - 1 ? ' ·' : ''}</span>{' '}{/each}</span>
           </a>
@@ -110,11 +103,6 @@
   button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }
   summary:focus-visible, a:focus-visible, button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   p { margin: var(--space-2) 0 0; color: var(--ink-2); }
-  /* The same condition that pins the compare row in +page.svelte: opening must not make the pinned row taller. */
-  @media (min-width: 40.01rem) and (min-height: 30.01rem) {
-    :global(html:not([data-large-text]) .compare-form.live) .picked[open] { flex: 0 1 auto; }
-    :global(html:not([data-large-text]) .compare-form.live) .panel { position: absolute; inset-inline: 0; inset-block-start: 100%; max-block-size: calc(100dvh - var(--shell-height) - 7rem); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--shadow-sm); }
-  }
   /* Large text on a phone: the button goes under its section, so the name keeps the full width. */
   @container (max-width: 16rem) {
     li { grid-template-columns: minmax(0, 1fr); padding-block-end: var(--space-2); }
