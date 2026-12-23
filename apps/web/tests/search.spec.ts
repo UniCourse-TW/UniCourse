@@ -354,7 +354,7 @@ test('the saved row leads to the shortlist, and coming back restores the place a
   const id = await row.locator('[data-offering]').getAttribute('data-offering');
   const opened = page.locator(`[data-offering="${id}"]`);
   await row.getByRole('button', { name: /^加入候選/ }).click();
-  const pinned = row.getByRole('link', { name: '候選 1 班，看候選清單' });
+  const pinned = row.getByRole('link', { name: '看候選清單（1 班）' });
   await pinned.scrollIntoViewIfNeeded();
   await expect(pinned).toBeInViewport();
   const scroll = await page.evaluate(() => Math.round(window.scrollY));
@@ -373,7 +373,7 @@ test('the saved row leads to the shortlist, and coming back restores the place a
 
   // Nothing used yet: the first section in view.
   await page.goto('/?term=all&sort=title', { waitUntil: 'networkidle' });
-  await results.getByRole('link', { name: '查看全部候選（1 班）' }).click();
+  await results.getByRole('link', { name: '候選 1 班，查看全部候選' }).click();
   await expect(page).toHaveURL('/shortlist');
   await page.goBack();
   await expect(results.getByRole('article').first().locator('[data-offering]')).toBeFocused();

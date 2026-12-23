@@ -259,7 +259,7 @@
           <span class="plan-counts">
             {#each planTerms as { term, count } (term)}
               {#if count}
-                <a href={`/shortlist/plan?term=${encodeURIComponent(term)}`} aria-label={`試排 ${term} 的 ${count} 班`}>{term} {count} 班</a>
+                <a href={`/shortlist/plan?term=${encodeURIComponent(term)}`} aria-label={`試排 ${term} ${count} 班`}>{term} {count} 班</a>
               {/if}
             {/each}
           </span>

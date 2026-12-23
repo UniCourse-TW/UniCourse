@@ -106,7 +106,8 @@
     value, label: value === 'relevance' ? filters.query ? '關聯性' : '學期新到舊' : label
   })));
   /** One status for every state of the page: it stays mounted, so each change of the list is read out. */
-  let announcement = $derived(pending ? '正在搜尋…' : !result ? '' : isEmpty ? '0 班次，沒有符合條件的課程'
+  let suggested = $derived(isEmpty && search.preview.length > 0 && !pendingFilters);
+  let announcement = $derived(pending ? '正在搜尋…' : !result ? '' : suggested ? `原關鍵字無完全相符的班次，建議查詢有 ${search.alternatives[0].total} 班` : isEmpty ? '0 班次，沒有符合條件的課程'
     : `找到 ${displayValue(result.total)} 個班次：${[schoolName || '所有學校', filters.term === 'all' ? '全部學期' : filters.term, filters.department, ...extraLabels.map(({ label }) => label),
       `依${sortOptions.find(({ value }) => value === filters.sort)?.label.replace(/^依/, '')}`, totalPages > 1 ? `第 ${search.page} 頁，共 ${totalPages} 頁` : ''].filter(Boolean).join('、')}`);
   // Even a short list can scroll the site navigation out of view on a phone.
@@ -268,16 +269,14 @@
   }
 </script>
 
-
-
 <header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
   <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
-    title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
+    title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : suggested ? `搜尋建議「${filters.query}」` : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
     : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
       {#if enhanced && (courses.length > 1 || compact)}
-        <button class="density" aria-pressed={compact} onclick={toggleCompact} aria-label="精簡顯示">{compact ? '精簡顯示 · 看完整' : '精簡顯示'}</button>
+        <button class="density" aria-pressed={compact} onclick={toggleCompact}>{compact ? '精簡顯示 · 看完整' : '精簡顯示'}</button>
       {/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
@@ -285,7 +284,7 @@
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
   <p class="dek">
-    {#if isEmpty}<strong class="ui-tabular">0 班次</strong>{/if}
+    {#if suggested}<strong>原關鍵字無完全相符的班次</strong>{:else if isEmpty}<strong class="ui-tabular">0 班次</strong>{/if}
     <span>{schoolName || '所有學校'}</span>
     <span>{filters.term === 'all' ? '全部學期' : `${filters.term} 學期`}</span>
     {#if filters.department}<span>{filters.department}</span>{/if}
@@ -423,8 +422,11 @@
       {#if alternative && !pendingFilters}
         <nav class="empty-examples" aria-label="搜尋建議">
           <strong>{alternative.label}</strong>
-          {#each search.alternatives as choice (overviewSearchHref({ ...filters, ...choice }))}
-            <a class="widen found" href={overviewSearchHref({ ...filters, ...choice })}>
+          {#each search.alternatives as choice, index (overviewSearchHref({ ...filters, ...choice }))}
+            {#if index > 0 && choice.label !== search.alternatives[index - 1].label}
+              <strong class="separate">{choice.label}</strong>
+            {/if}
+            <a class="widen" class:found={choice.label === alternative.label} href={overviewSearchHref({ ...filters, ...choice })}>
               <span>{[choice.query, choice.schoolName, choice.instructor && `教師 ${choice.instructor}`, choice.credits != null && choice.credits !== filters.credits && `${choice.credits} 學分`, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
               <span class="ui-tabular">{displayValue(choice.total)} 班</span>
             </a>
@@ -538,7 +540,7 @@
       <!-- Keep the shortcuts in normal flow. Saved rows repeat the path into comparison. -->
       <div class="page-pin" class:single={totalPages === 1}>
         <span class="pin-context ui-tabular" aria-hidden="true">{[schoolName && schoolShort(schoolName), filters.term !== 'all' && filters.term, range, filters.query && `「${filters.query}」`].filter(Boolean).join('・') || `共 ${displayValue(result.total)} 班`}</span>
-        <a class="pin-saved text-action" href="/shortlist" aria-label={`查看全部候選（${saved} 班）`}>
+        <a class="pin-saved text-action" href="/shortlist" aria-label={`候選 ${saved} 班，查看全部候選`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
           候選 <span class="ui-tabular">{saved}</span></a>
         {#if totalPages > 1}<a class="mobile-jump text-action" href="#search-pagination"
@@ -587,7 +589,7 @@
         </SectionSummary>
         {#if page.data.shortlist?.ids.includes(course.id)}
           <div class="saved-actions">
-            <a href="/shortlist" aria-label={`候選 ${saved} 班，看候選清單`}>看候選清單（{saved} 班）→</a>
+            <a href="/shortlist">看候選清單（{saved} 班）→</a>
             {#if totalPages > 1}<a href="#search-pagination">跳到分頁 ↓</a>{/if}
           </div>
         {/if}
@@ -695,6 +697,7 @@
   .widen.found { border-color: var(--brand); background: var(--brand-wash); }
   .widen.found .ui-tabular { color: var(--ink); font-weight: 700; }
   .widen:hover { border-color: var(--brand-ring); text-decoration: underline; }
+  .separate { flex-basis: 100%; font-size: var(--t-sm); color: var(--ink-2); }
   .preview { margin-block: var(--space-3); }
   .preview h2 { font-size: var(--t-md); margin-block: 0 var(--space-2); }
   .preview article { padding-block: var(--space-2); border-block-start: 1px solid var(--line); }

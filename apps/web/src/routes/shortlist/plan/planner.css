@@ -28,7 +28,7 @@
 .uc-plan button.quiet { background: transparent; border-color: transparent; padding-inline: var(--space-2); }
 .uc-plan button.quiet:hover { background: var(--brand-wash); }
 .uc-plan .tick { display: inline-flex; gap: var(--space-2); align-items: center; min-block-size: var(--target-min); font-weight: 600; cursor: pointer; }
-.uc-plan input[type='checkbox'] { inline-size: 1.25rem; block-size: 1.25rem; accent-color: var(--brand); margin: 0; cursor: pointer; }
+.uc-plan input[type='checkbox'] { inline-size: max(24px, 1.5rem); block-size: max(24px, 1.5rem); accent-color: var(--brand); margin: 0; cursor: pointer; }
 .uc-plan .bar, .uc-plan .submit { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .uc-plan .term { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .uc-plan .term select { inline-size: auto; flex: 1; min-inline-size: min(100%, 10rem); }

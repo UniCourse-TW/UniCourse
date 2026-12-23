@@ -86,14 +86,14 @@ for (const [query, facet, value, label] of [
 
 test('a verified expansion is optional and preserves filters, grouping and sort', async ({ page }) => {
   await page.goto('/?q=線代&school=nthu&term=115-1&credits=3&sort=title&group=term');
-  await expect(page.getByRole('heading', { name: '查無「線代」' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '搜尋建議「線代」' })).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveValue('線代');
   await expect(page.getByRole('link', { name: / 0 班$/ })).toHaveCount(0);
   const suggestion = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
   await expect(suggestion).toHaveAccessibleName('線性代數 1 班');
   expect(new URL(page.url()).searchParams.get('q')).toBe('線代');
   await suggestion.click();
-  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(page.locator('.results-list article')).toHaveCount(1);
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
     q: '線性代數', school: 'nthu', term: '115-1', credits: '3', sort: 'title', group: 'term'
   });
