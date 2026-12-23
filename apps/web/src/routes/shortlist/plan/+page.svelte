@@ -1,11 +1,22 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { overviewSearchHref } from '$lib/overview-paths';
+  import { lastSearch } from '$lib/search-return';
+  import SearchReturnLink from '$lib/search-return-link.svelte';
   import { sectionCode } from '$lib/shortlist-format';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import Planner from './planner.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+  let previous = $state<{ query: string; term?: string }>();
+  onMount(() => {
+    const last = lastSearch();
+    if (!last) return;
+    const params = new URLSearchParams(last.href.slice(2));
+    previous = { query: last.query, term: params.get('all_terms') === '1' ? 'all' : params.get('term') || undefined };
+  });
 
   function reasons({ offering }: (typeof data.skipped)[number]) {
     if (!offering) return '找不到班次資料，可到候選清單重新讀取或移出。';
@@ -71,8 +82,12 @@
       {@render skipped()}
     {/if}
     <p>在查課結果按「加入候選」，再回來安排課表。</p>
-    <a href="/?school=nthu">查清大課程 →</a>
-    <a href="/?school=nycu">查陽明交大課程 →</a>
+    {#if previous?.query || previous?.term}
+      <p class="scope">換校搜尋{previous.query ? `「${previous.query}」` : ''}（{previous.term === 'all' ? '全部學期' : previous.term || '預設學期'}）</p>
+    {/if}
+    <a href={overviewSearchHref({ ...previous, school: 'nthu' })}>查清大課程 →</a>
+    <a href={overviewSearchHref({ ...previous, school: 'nycu' })}>查陽明交大課程 →</a>
+    <div><SearchReturnLink /></div>
   </section>
 {:else}
   {#if data.skipped.length}
@@ -94,6 +109,7 @@
   h2 { font-size: var(--t-lg); }
   p { margin-block-start: var(--space-1); color: var(--ink-2); font-size: var(--t-base); }
   .latest { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+  .scope { overflow-wrap: anywhere; }
   .latest a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   header p + p { color: var(--muted); font-size: var(--t-sm); }
   @media (min-width: 60rem) {

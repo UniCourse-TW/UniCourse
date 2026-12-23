@@ -34,7 +34,7 @@
   import { schoolShort } from './shortlist-format';
   import FilterSelect from './ui/FilterSelect.svelte';
 
-  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, collapsible = false, expanded = $bindable(false), pendingFilters = $bindable(false), departmentHint, empty = false, compact = false, keywordHint, invalidId, applied }: {
+  let { schools, terms, defaultTerm, filters, departments = null, externalSort = false, collapsible = false, expanded = $bindable(false), pendingFilters = $bindable(false), departmentHint, empty = false, compact = false, keywordHint, invalidId, invalidDay, invalidCredits, applied }: {
     schools: School[];
     terms: string[];
     /** The API's default term (`/api/terms/current`); the newest term may still cover only a few schools. */
@@ -51,12 +51,18 @@
     keywordHint?: string;
     /** ID of an error message about the keyword; marks the field invalid and links the message. */
     invalidId?: string;
+    invalidDay?: string;
+    invalidCredits?: string;
     /** The applied-filter chips, on the same line as 「更多篩選」. */
     applied?: Snippet;
   } = $props();
 
   const departmentOptions = $props.id();
   const hintId = `${departmentOptions}-hint`;
+  const dayErrorId = `${departmentOptions}-day`;
+  const creditErrorId = `${departmentOptions}-credits`;
+  let dayError = $derived(Boolean(invalidDay));
+  let creditError = $derived(Boolean(invalidCredits));
   const sortLabelId = `${departmentOptions}-sort`;
   const applyNoteId = `${departmentOptions}-apply`;
   let selectedSchool = $derived(filters?.school ?? '');
@@ -152,23 +158,32 @@
     {#if filters}
       {#if inlineDepartment}{@render departmentField(filters.department)}{/if}
       <div class="form-foot">
-        <details class="advanced" open={collapsible && expanded} oninput={() => pendingFilters = true}>
+        <details class="advanced" open={Boolean(invalidDay || invalidCredits || (collapsible && expanded))} oninput={() => pendingFilters = true}>
           <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
             {#if !inlineDepartment}{@render departmentField(filters.department)}{/if}
-            {#key [filters.day, filters.period, filters.credits, filters.openSeats].join('|')}
-              <label>星期
-                <select name="day" value={filters.day ?? ''}>
-                  <option value="">不限</option>
-                  {#each courseDays as day, i}<option value={i + 1}>{day}</option>{/each}
-                </select>
-              </label>
+            {#key JSON.stringify([filters.day, filters.period, filters.credits, filters.openSeats, invalidDay, invalidCredits])}
+              <div class="numeric-field">
+                <label>星期
+                  <select name="day" value={invalidDay ?? filters.day ?? ''} onchange={(event) => dayError = event.currentTarget.value === invalidDay}
+                    aria-invalid={dayError || undefined} aria-describedby={dayError ? dayErrorId : undefined}>
+                    {#if invalidDay}<option value={invalidDay} selected>星期無效</option>{/if}
+                    <option value="">不限</option>
+                    {#each courseDays as day, i}<option value={i + 1} selected={filters.day === i + 1}>{day}</option>{/each}
+                  </select>
+                </label>
+                {#if dayError}<p id={dayErrorId}>請選週一到週日或不限。</p>{/if}
+              </div>
               <label>節次代號
                 <input name="period" defaultValue={filters.period ?? ''} placeholder="例如 3、A" maxlength="32" />
               </label>
-              <label>學分
-                <input type="text" name="credits" inputmode="decimal" defaultValue={filters.credits ?? ''} placeholder="不限" />
-              </label>
+              <div class="numeric-field">
+                <label>學分
+                  <input type="text" name="credits" inputmode="decimal" defaultValue={invalidCredits ?? filters.credits ?? ''} placeholder="不限"
+                    oninput={(event) => creditError = event.currentTarget.value.trim() === invalidCredits} aria-invalid={creditError || undefined} aria-describedby={creditError ? creditErrorId : undefined} />
+                </label>
+                {#if creditError}<p id={creditErrorId}>請輸入 0 以上的數字，例如 3。</p>{/if}
+              </div>
               <label class="available"><input type="checkbox" name="openSeats" value="true" checked={!!filters.openSeats} />匯入時尚有名額</label>
             {/key}
             <p class="guidance">時段只要有一堂符合就會列出，節次依各校定義。名額非即時。套用以上條件時，會略過該欄未公布的班次。</p>
@@ -225,7 +240,9 @@
   .department-field { display: grid; gap: 2px; }
   .apply-note { margin: 0; color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
   .form-note { overflow-wrap: anywhere; margin-block-start: calc(-1 * var(--space-1)); }
-  input[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
+  .numeric-field { min-width: 0; }
+  .numeric-field p { margin: var(--space-1) 0 0; color: var(--down); font-size: var(--t-sm); }
+  :is(input, select)[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
   summary { width: fit-content; min-height: var(--target-min); padding-inline: 0 var(--space-2); align-content: center; border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; cursor: pointer; }
   summary:hover { background: var(--brand-wash); }
   summary span { color: var(--muted); font-weight: 500; }

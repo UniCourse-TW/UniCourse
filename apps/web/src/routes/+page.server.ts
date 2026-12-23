@@ -102,11 +102,18 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const departmentMatches = requestedDepartment && requestedDepartment.length <= 100 && !knownDepartments.includes(requestedDepartment)
     ? knownDepartments.filter((name) => name.toLowerCase().includes(requestedDepartment.toLowerCase())) : [];
   const department = departmentMatches.length === 1 ? departmentMatches[0] : requestedDepartment;
-  const filters: OverviewSearchFilters = { query, school, department, term, sort, group, ...extra };
+  // Keep malformed input for correction, separate from the applied filters and their URLs.
+  const invalidDay = extra.day != null && (!Number.isInteger(extra.day) || extra.day < 1 || extra.day > 7) ? day : undefined;
+  const invalidCredits = extra.credits != null && (!Number.isFinite(extra.credits) || extra.credits < 0) ? credits : undefined;
+  const filters: OverviewSearchFilters = {
+    query, school, department, term, sort, group, ...extra,
+    day: invalidDay ? undefined : extra.day,
+    credits: invalidCredits ? undefined : extra.credits
+  };
   const options = terms?.data ?? [];
   const courseScope = { school: school || undefined, term: term === 'all' ? undefined : term, department: department || undefined };
   const scope = { ...courseScope, ...extra };
-  const result = await client.GET('/api/courses/search', {
+  const result = invalidDay || invalidCredits ? null : await client.GET('/api/courses/search', {
     params: { query: { ...scope, q: query || undefined, sort, offset: (page - 1) * searchPageSize } }
   }).catch(() => null);
   const totalPages = Math.max(1, Math.ceil((result?.data?.total ?? 0) / searchPageSize));
@@ -174,6 +181,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
   const [allTerms, allSchools, everywhere, withoutExtra] = await widerCounts;
+  const invalid = Boolean(invalidDay || invalidCredits || result?.response.status === 400);
 
   return {
     schools: schools?.data ?? [],
@@ -181,8 +189,8 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     content: {
       kind: 'search' as const, filters, page, totalPages, result: result?.data ? { ...result.data, courses: result.data.courses.slice(0, searchPageSize) } : null,
       alternatives, departmentProblem, suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
-      invalid: result?.response.status === 400,
-      invalidExtra: result?.response.status === 400 && hasExtra && !/[\r\n]/.test(query) && Array.from(query).length <= 100,
+      invalid, invalidDay, invalidCredits,
+      invalidExtra: invalid && hasExtra && !/[\r\n]/.test(query) && Array.from(query).length <= 100,
       departments: departments?.data ?? [...new Set((result?.data?.courses ?? []).flatMap((course) => course.department ? [course.department] : []))].sort()
     }
   };

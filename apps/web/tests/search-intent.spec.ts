@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { searchSuggestions } from '../src/lib/server/search-suggestion';
 
 test('a department draft survives school and term changes and is applied once', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -192,4 +193,95 @@ test('compact search results retain section links and restore details after a re
   await expect(first.locator('[data-offering]')).toBeFocused();
   await control.click();
   await expect(first.locator('.dept')).toBeVisible();
+});
+
+test('malformed numeric filters keep the original input and explain corrections with and without JS', async ({ browser }) => {
+  for (const javaScriptEnabled of [true, false]) {
+    const page = await browser.newPage({ javaScriptEnabled, viewport: { width: 320, height: 740 } });
+    try {
+      await page.goto('/?q=線性&credits=3學分&day=8', { waitUntil: 'networkidle' });
+      const form = page.getByRole('search');
+      const credits = form.getByLabel('學分', { exact: true });
+      const day = form.getByRole('combobox', { name: '星期' });
+      await expect(page.locator('main')).not.toContainText('NaN');
+      await expect(form.locator('.advanced summary')).not.toContainText('已套用');
+      await expect(credits).toBeVisible();
+      await expect(credits).toHaveValue('3學分');
+      await expect(credits).toHaveAttribute('aria-invalid', 'true');
+      await expect(credits).toHaveAccessibleDescription(/請輸入.*數字/);
+      await expect(day).toHaveAttribute('aria-invalid', 'true');
+      await expect(day).toHaveAccessibleDescription(/請選/);
+      await expect(day).toHaveValue('8');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      await day.selectOption('2');
+      await credits.fill('-1');
+      await form.getByRole('button', { name: '搜尋所有條件' }).click();
+      await page.waitForURL(/credits=-1/);
+      await expect(credits).toHaveValue('-1');
+      await expect(credits).toHaveAttribute('aria-invalid', 'true');
+      await expect(day).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(page.getByRole('group', { name: '已套用的篩選' })).not.toContainText('-1 學分');
+      await credits.fill('3');
+      await form.getByRole('button', { name: '搜尋所有條件' }).click();
+      await expect(page.getByRole('article').first()).toContainText('線性代數');
+      await expect(page.getByRole('link', { name: '移除篩選：3 學分' })).toBeVisible();
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+test('a suggested search can combine the school, weekday and alternate title spelling', async ({ page }) => {
+  for (const query of ['清大 週二 線代', '週二 線性代數 清大', '線性代數 清大 週二']) {
+    await page.goto('/?q=' + encodeURIComponent(query) + '&term=115-1&credits=3');
+    const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+    await expect(link).toHaveAccessibleName(/線性代數・國立清華大學・週二 1 班/);
+    await expect(page.getByRole('searchbox')).toHaveValue(query);
+    await link.click();
+    await expect(page.getByRole('article')).toContainText('線性代數');
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+      q: '線性代數', school: 'nthu', term: '115-1', day: '2', credits: '3'
+    });
+  }
+  for (const suffix of ['&day=3', '&school=ntnu', '+週三', '+師大', '&credits=5']) {
+    await page.goto('/?term=115-1&q=清大+線代+週二' + suffix);
+    await expect(page.getByRole('navigation', { name: '搜尋建議' }).locator('.found')).toHaveCount(0);
+  }
+});
+
+test('title variants only propose a different spelling of the same course number', () => {
+  for (const query of ['微積分(一)', '微積分一', '微積分 (一)']) {
+    const titles = searchSuggestions(query, '', []).map((choice) => choice.query);
+    expect(titles).toContain('微積分（一）');
+    expect(titles).not.toContain(query);
+    expect(titles).not.toContain('微積分');
+  }
+  expect(searchSuggestions('微積分（一）', '', []).map((choice) => choice.query)).toEqual(['微積分(一)', '微積分一']);
+});
+
+test('an unsupported shortlist can resume the search or try another school in this tab', async ({ page }) => {
+  await page.goto('/?q=資料結構&school=ntnu&term=all&sort=title', { waitUntil: 'networkidle' });
+  const original = page.url();
+  const row = page.getByRole('article');
+  await row.getByRole('button', { name: /^加入候選/ }).click();
+  await expect(row.getByRole('button', { name: /^移出候選/ })).toBeVisible();
+  await page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: /^候選清單/ }).click();
+  await page.waitForURL('**/shortlist');
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+  await expect(page.getByText('目前只支援清大與陽明交大。', { exact: false })).toBeVisible();
+  for (const [label, school] of [['清大', 'nthu'], ['陽明交大', 'nycu']]) {
+    const href = await page.getByRole('link', { name: '查' + label + '課程' }).getAttribute('href');
+    expect(Object.fromEntries(new URL(href!, page.url()).searchParams)).toEqual({ q: '資料結構', term: 'all', school });
+  }
+  const fresh = await page.context().newPage();
+  try {
+    await fresh.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+    await expect(fresh.getByRole('link', { name: /回到搜尋結果/ })).toHaveCount(0);
+    await expect(fresh.getByRole('link', { name: '查清大課程' })).toHaveAttribute('href', '/?school=nthu');
+  } finally {
+    await fresh.close();
+  }
+  await page.getByRole('link', { name: /回到搜尋結果/ }).click();
+  await expect(page).toHaveURL(original);
+  await expect(row.getByRole('button', { name: /^移出候選/ })).toBeVisible();
 });

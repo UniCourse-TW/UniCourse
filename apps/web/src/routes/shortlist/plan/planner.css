@@ -85,6 +85,7 @@
    results below. Large text and short (landscape) screens leave it in the page; the jump links remain. */
 @media (max-width: 40rem) and (min-height: 30rem) {
   .uc-plan .wide { display: none; }
+  .uc-plan .priority { display: inline-block; }
   html:not([data-large-text]) .uc-plan .to-generate { display: none; }
   html:not([data-large-text]) .uc-plan .submit {
     position: sticky;

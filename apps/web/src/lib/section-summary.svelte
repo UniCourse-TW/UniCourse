@@ -27,7 +27,8 @@
     /** Leave out what the page already states (a chosen school or term). */
     hideSchool?: boolean;
     hideTerm?: boolean;
-    /** User-selected shortlist view showing meeting times without rooms or departments. */
+    /** User-selected view showing meeting times without rooms or departments. Lists without a `lead` (search
+        results) also flow the facts onto shared lines on narrow screens. */
     compact?: boolean;
     /** Seat counts; defaults to the offering's own. `false` leaves the fact out (unknown in this context). */
     seats?: { enrolled: number | null | undefined; capacity: number | null | undefined } | false;
@@ -63,6 +64,7 @@
     compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
   }: Props = $props();
 
+  let dense = $derived(compact && !lead);
   let lines = $derived(givenLines ?? (compact ? scheduleSlots(offering).map(({ time }) => time) : readableScheduleLines(offering)));
   let shown = $derived(lines.slice(0, scheduleLimit).map((line, i) => {
     const [time, ...place] = parts(line);
@@ -83,18 +85,22 @@
   let kind = $derived(requirement(offering));
   /** On a teacher's own page their name is the page subject: co-teachers move to the meta line instead. */
   let coTeachers = $derived(selfName ? offering.instructors.filter((name) => name !== selfName) : []);
+  /** A time that opens with its weekday names itself; 「未定」 or a raw code still needs its label. */
+  let timed = $derived(/^週[一二三四五六日]/.test(shown[0] ?? ''));
   /** 「週三 第 3、4 節 · 綜合教學大樓 R312」 → parts that wrap as units, so a room never splits from its number. */
   const parts = (line: string) => line.split(' · ');
 </script>
 
+{#snippet titleContent()}{#if titleText}{@render titleText()}{:else}{offering.title}{/if}{/snippet}
+{#snippet teacherContent(name: string)}{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}{/snippet}
 {#snippet meeting(pieces: string[])}{#each pieces as part, at (at)}{#if at > 0}{' · '}{/if}<span class="part">{part}</span>{/each}{/snippet}
 
-<div class="section-summary" class:compact class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
+<div class="section-summary" class:compact class:dense class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
   {#if lead}<div class="lead">{@render lead()}</div>{/if}
   <div class="head">
     <svelte:element this={heading} class="title">
-      {#if href}<a href={href} aria-label={linkLabel} data-offering={markLink ? offering.id : undefined}>{#if titleText}{@render titleText()}{:else}{offering.title}{/if}</a>
-      {:else}<span>{#if titleText}{@render titleText()}{:else}{offering.title}{/if}</span>{/if}
+      {#if href}<a href={href} aria-label={linkLabel} data-offering={markLink ? offering.id : undefined}>{#if dense}<span class="link-text">{@render titleContent()}</span>{:else}{@render titleContent()}{/if}</a>
+      {:else}<span>{@render titleContent()}</span>{/if}
       {#if offering.isDemo}<Badge label="示範" tone="demo" />{/if}
       {#if offering.active === false}<Badge label="已下架" tone="inactive" />{/if}
     </svelte:element>
@@ -110,17 +116,17 @@
   </div>
   {#if actions}<div class="actions">{@render actions()}</div>{/if}
   <dl class="facts">
-    {#if !selfName}<div class="fact teachers" class:many={offering.instructors.length > 1}><dt>教師</dt><dd>
+    {#if !selfName}<div class="fact teachers" class:many={offering.instructors.length > 1} class:named={offering.instructors.length > 0} class:above-fold={folded.length > 0}><dt>教師</dt><dd>
       {#each offering.instructors as name, index (name)}
-        <span class="teacher-name">{#if linkTeachers && name !== selfName}<a class="name" href={instructorHref(offering.school, name)}>{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</a>{:else}<span class="name">{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}</span>{/if}{#if index < offering.instructors.length - 1}、{/if}</span>
+        <span class="teacher-name">{#if linkTeachers && name !== selfName}<a class="name" href={instructorHref(offering.school, name)}>{#if dense}<span class="link-text">{@render teacherContent(name)}</span>{:else}{@render teacherContent(name)}{/if}</a>{:else}<span class="name">{@render teacherContent(name)}</span>{/if}{#if index < offering.instructors.length - 1}、{/if}</span>
       {:else}<span class="missing">未公布</span>{/each}
     </dd></div>{/if}
-    <div class="fact when"><dt>{compact ? '上課時間' : '時間地點'}</dt><dd>
+    <div class="fact when" class:named={timed}><dt>{compact ? '上課時間' : '時間地點'}</dt><dd>
       {#each shown as line, index (index)}<span class="line">{@render meeting(parts(line))}</span>{:else}<span class="missing">未公布</span>{/each}
       {#each brief as pieces, index (index)}<span class="line">{@render meeting(pieces)}{#if index === brief.length - 1}<span class="more">（共 {lines.length} 時段）</span>{/if}</span>{/each}
       {#if folded.length}<details class="folded"><summary>其餘 {folded.length} 時段</summary>{#each folded as pieces, index (index)}<span class="line">{@render meeting(pieces)}</span>{/each}</details>{/if}
     </dd></div>
-    {#if showCredits}<div class="fact credits" class:implied={offering.credits != null}><dt>學分</dt><dd>
+    {#if showCredits}<div class="fact credits" class:implied={offering.credits != null} class:named={offering.credits != null}><dt>學分</dt><dd>
       {#if offering.credits != null}<span class="ui-tabular">{credits(offering.credits)}</span>{:else}<span class="missing">未公布</span>{/if}{#if kind}<span class="sep" aria-hidden="true">・</span><span>{kind}</span>{/if}
     </dd></div>{/if}
     {#if seatData}
@@ -187,6 +193,34 @@
     .teachers.many, .teachers.many ~ .credits { grid-area: auto / 1 / auto / -1; }
     .teachers.many ~ .credits, .teachers.many ~ .credits.implied { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); }
     .teachers:not(.many) ~ .credits.implied dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+  /* Narrow search results in the compact view: title and 學校・學期・班次 beside the 候選 button, then the same
+     facts in the same order, flowing onto shared lines. A value that names itself (`named`) keeps its label
+     for screen readers only; 未公布 always shows which fact is missing. Links keep their full target by
+     reaching down over the plain text below them, so it costs no height. */
+  @container (max-width: 45.99rem) {
+    .dense { --hit: 1.75rem; --reach: max(0px, var(--hit) - 1lh); }
+    .dense .title a, .dense .teachers a.name { position: relative; z-index: 1; align-items: start; padding-block-end: var(--reach); }
+    .dense .title a { margin-block-end: calc(-1 * var(--reach)); }
+    .dense .title { align-items: start; }
+    .dense .teachers a.name { min-inline-size: var(--hit); }
+    .dense .link-text { min-inline-size: 0; border-radius: 2px; }
+    .dense a:focus-visible { outline: none; }
+    .dense a:focus-visible .link-text { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+    /* A lone line of facts still contains the teacher's target, away from the next result's title. */
+    .dense .facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-block-size: calc(var(--hit) - var(--space-2)); }
+    .section-summary.dense .facts > .fact { display: flex; flex-wrap: wrap; align-self: auto; align-items: baseline; gap: 0 var(--space-1); max-inline-size: 100%; }
+    .dense .teachers dd { align-items: start; }
+    .dense .teachers .teacher-name { align-items: start; }
+    .dense .teachers.named:not(.above-fold) { margin-block-end: calc(-1 * var(--reach)); }
+    .dense dt { flex: none; line-height: inherit; }
+    .dense .facts .named dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    /* One track length for the whole list, so bars still compare between results. */
+    .dense .seats :global(.seat-figure) { grid-template-columns: minmax(0, 1fr); }
+    .dense .seats :global(.meter) { inline-size: 8rem; max-inline-size: 100%; }
+  }
+  @media (pointer: coarse) {
+    @container (max-width: 45.99rem) { .dense { --hit: var(--target-min); } }
   }
   /* Large text: each label sits above its value, so values keep the full width. */
   :global(html[data-large-text]) .facts > .fact, :global(html[data-large-text]) .facts .teachers.many ~ .credits.implied { grid-column: 1 / -1; grid-row: auto; grid-template-columns: 1fr; gap: 0; }

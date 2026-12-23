@@ -297,7 +297,7 @@
     <!-- This bar stays at the bottom of the screen while editing, and stays behind with the form once the results are in view. -->
     <div id="generate" class="submit" tabindex="-1">
       <div>
-        <strong aria-live="polite">{term} <span class="wide">學期 </span>· 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 · {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</strong>
+        <strong aria-live="polite">{term} <span class="wide">學期 </span>· 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 <span class="priority">· {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</span></strong>
         {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>
         {:else if settings.minCredits == null || settings.maxCredits == null}
           <a href="#min-credits">填寫學分範圍 ↑</a>

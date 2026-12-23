@@ -46,6 +46,7 @@
     [course.enrolled ?? 0, reportedCapacity(course) ?? 0])));
   let hasEnrollment = $derived(courses.some((course) => course.enrolled != null));
   let hasCapacity = $derived(courses.some((course) => reportedCapacity(course) != null));
+  let missingQuota = $derived(courses.some((course) => course.enrolled != null && reportedCapacity(course) == null));
   let hasOverCapacity = $derived(courses.some((course) => {
     const capacity = reportedCapacity(course);
     return course.enrolled != null && capacity != null && course.enrolled > capacity;
@@ -264,7 +265,14 @@
   <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
     title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
     : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class="heading-query">「{filters.query}」</span>{/if}</h1>
-  {#if result?.total}<a class="jump-results" href="#search-results">看結果 ↓</a>{/if}
+  {#if result?.total}
+    <div class="result-actions">
+      {#if enhanced && (courses.length > 1 || compact)}
+        <button class="density" aria-pressed={compact} onclick={toggleCompact}>精簡顯示</button>
+      {/if}
+      <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
+    </div>
+  {/if}
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
   <p class="dek">
@@ -280,7 +288,8 @@
 
 {#snippet toolbar()}
 <section class="toolbar" aria-label="搜尋與篩選">
-  <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters collapsible={Boolean(result?.total)} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
+  <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters collapsible={Boolean(result?.total)}
+    invalidDay={search.invalidDay} invalidCredits={search.invalidCredits} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
     keywordHint={invalid && !search.invalidExtra ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} applied={hasFilters ? activeFilters : undefined} />
 </section>
 {/snippet}
@@ -294,7 +303,12 @@
     <div class="active-filters" role="group" aria-label="已套用的篩選">
       {#if extraLabels.length || filters.school || filters.department || !termDefault}<span class="applied-word">已套用</span>{/if}
       {#if filters.school}<a class="active-chip" href={overviewSearchHref({ ...filters, school: '' })} aria-label={`移除篩選：${schoolName}`}>{schoolName} <span aria-hidden="true">×</span></a>{/if}
-      {#if filters.term !== 'all'}<a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? `預設查 ${filters.term} 學期：改查全部學期` : `移除篩選：${filters.term} 學期`}>{termDefault ? '預設查 ' : ''}{filters.term}<span class="term-word">{' 學期'}</span> <span aria-hidden="true">×</span></a>{/if}
+      {#if filters.term !== 'all'}
+        <a class="active-chip" class:default-chip={termDefault} href={allTerms} aria-label={termDefault ? undefined : `移除篩選：${filters.term} 學期`}>
+          <span>{filters.term}<span class="term-word">{' 學期'}</span>{#if termDefault}（預設）<span class="sr-only">改查全部學期</span>{/if}</span>
+          <span aria-hidden="true">×</span>
+        </a>
+      {/if}
       {#if filters.department}<FilterChip {url} name="department" label={filters.department} />{/if}
       {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
       {#if !isEmpty && (extraLabels.length || filters.school || filters.department || !termDefault)}<a class="clear" href={relaxed} aria-label="清除篩選">清除<span class="clear-word">篩選</span></a>{/if}
@@ -332,6 +346,7 @@
     {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（全部結果）</span>{/if}
     {#if hasEnrollment || hasCapacity}<span>匯入時資料，非即時名額</span>{/if}
     {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
+    {#if missingQuota}<span>斜紋＝名額未公布</span>{/if}
     {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘色段＝超額</span>{/if}
   </p>
 {/snippet}
@@ -461,7 +476,11 @@
   {:else}
     <div class="result-top">
       <div class="result-summary">
-        <p class="ui-tabular range" class:pending>{#if pending}<span class="spinner" aria-hidden="true"></span>正在搜尋…下方仍是上一批結果{:else}{#if range}<span class="range-part">{range}，</span>{/if}共 {displayValue(result.total)} 班次{/if}</p>
+        {#if pending}
+          <p class="range pending"><span class="spinner" aria-hidden="true"></span>正在搜尋…下方仍是上一批結果</p>
+        {:else if range}
+          <p class="ui-tabular range">{range}</p>
+        {/if}
         {#if totalPages > 1}
           <Pagination {url} page={search.page} {totalPages} label="班次分頁（結果前）" compact showPageWords />
         {/if}
@@ -490,9 +509,6 @@
             </div>
           </details>
         {/key}
-      {/if}
-      {#if enhanced && (courses.length > 1 || compact)}
-        <button class="density" aria-pressed={compact} onclick={toggleCompact}>精簡顯示</button>
       {/if}
       <div class="result-guide">{@render meterKey()}</div>
     </div>
@@ -567,11 +583,12 @@
 <style>
   .search-header { overflow-wrap: anywhere; container-type: inline-size; }
   /* The full query is already in the editable field directly below. */
-  @container (max-width: 17rem) {
+  @container (max-width: 20rem) {
     .heading-query { display: none; }
   }
-  .has-results { display: flex; gap: var(--space-2); justify-content: space-between; align-items: center; }
-  .jump-results { display: inline-flex; flex: none; align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
+  .has-results { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: center; }
+  .result-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: end; column-gap: var(--space-2); }
+  .jump-results { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
   @media (max-width: 56rem) {
     .results-list { scroll-margin-block-start: calc(var(--target-min) + var(--space-2)); }
   }
@@ -611,6 +628,7 @@
   .results { min-width: 0; margin-block-start: var(--space-2); }
   .result-top { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; margin-block-end: var(--space-1); }
   .result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-inline-end: auto; }
+  .result-summary:empty { display: none; }
   .result-summary :global(nav) { font-size: var(--t-sm); }
   .result-guide { flex: 1 0 100%; }
   @media (min-width: 70rem) {
@@ -752,12 +770,11 @@
     .term-word, .clear-word { display: none; }
     .toolbar { padding-inline: var(--space-2); }
     .results { margin-block-start: var(--space-1); }
-    /* The controls on one line, then the count and the scale key on one; the range and pages are in the bar below. */
+    /* The pinned bar carries the page range on phones. */
     .result-top { gap: 0 var(--space-2); }
     .result-summary { order: 1; flex-basis: auto; margin-inline-end: 0; }
     .result-guide { order: 1; flex: 0 1 auto; }
-    .result-summary :global(nav) { display: none; }
-    .range-part { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .result-summary:not(:has(.pending)) { display: none; }
     .result-top summary { padding-inline: 0; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
     .empty-browse .quick-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-content: center; gap: 0 var(--space-1); line-height: var(--leading-tight); }
