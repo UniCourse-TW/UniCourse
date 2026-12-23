@@ -1,6 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { UNAVAILABLE, apiMessage } from '$lib/community-messages';
-import { compareReturnHref, readCompareOrigin } from '$lib/compare-return';
+import { compareFields, compareReturnHref, readCompareOrigin } from '$lib/compare-return';
 import { historyRows } from '$lib/course-history';
 import { catalog } from '$lib/server/catalog';
 import { loadCourseExternalReviews } from '$lib/server/course-external-reviews';
@@ -58,6 +58,20 @@ async function loadPosts(fetch: typeof globalThis.fetch, school: string, courseC
   }
 }
 
+// Carry only verified comparison fields through login and plain rating forms, never action names or arbitrary queries.
+function courseComparison(url: URL, id: string | undefined) {
+  const origin = readCompareOrigin(url.searchParams);
+  if (!origin || origin.at !== id) return null;
+  const query = new URLSearchParams(compareFields(origin));
+  const wide = url.searchParams.get('wide') === '1';
+  if (wide) query.set('wide', '1');
+  return {
+    href: compareReturnHref(origin, wide ? 'wide-course' : 'course'),
+    query: query.toString(),
+    label: `${origin.ids.length} 班${origin.differences ? '・只看差異' : ''}`
+  };
+}
+
 export const load: PageServerLoad = async ({ fetch, params, locals, url }) => {
   const course = await loadCourse(fetch, params.id);
   const [ratings, history, posts, externalReviews] = await Promise.all([
@@ -66,12 +80,8 @@ export const load: PageServerLoad = async ({ fetch, params, locals, url }) => {
     loadPosts(fetch, course.school, course.courseCode),
     loadCourseExternalReviews(fetch, course.school, course.courseCode)
   ]);
-  const origin = readCompareOrigin(url.searchParams);
   return {
-    compare: origin?.at === course.id ? {
-      href: compareReturnHref(origin, 'course'),
-      label: `${origin.ids.length} 班${origin.differences ? '・只看差異' : ''}`
-    } : null,
+    compare: courseComparison(url, course.id),
     course,
     ratings,
     externalReviews,
@@ -88,7 +98,8 @@ export const load: PageServerLoad = async ({ fetch, params, locals, url }) => {
 };
 
 async function courseKey(event: RequestEvent) {
-  requireUser(event, `${event.url.pathname}#ratings`);
+  const comparison = courseComparison(event.url, event.params.id);
+  requireUser(event, `${event.url.pathname}${comparison ? '?' + comparison.query : ''}#ratings`);
   const course = await loadCourse(event.fetch, event.params.id);
   return { params: { path: { school: course.school, courseCode: course.courseCode } } };
 }

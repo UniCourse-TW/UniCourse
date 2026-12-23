@@ -34,15 +34,15 @@ export function readCompareOrigin(params: URLSearchParams): CompareOrigin | null
 }
 
 export const teacherAnchor = (id: string) => `teacher-${id}`;
-export const courseAnchor = (id: string) => `course-${id}`;
+export const courseAnchor = (id: string, wide = false) => `${wide ? 'wide-' : ''}course-${id}`;
 
-export function compareReturnHref({ ids, differences, at }: CompareOrigin, target: 'teacher' | 'course' = 'teacher') {
-  return `${compareHref(ids, differences)}#${target === 'course' ? courseAnchor(at) : teacherAnchor(at)}`;
+export function compareReturnHref({ ids, differences, at }: CompareOrigin, target: 'teacher' | 'course' | 'wide-course' = 'teacher') {
+  return `${compareHref(ids, differences)}#${target}-${at}`;
 }
 
 /** The offering named by a return link's fragment. */
 export function returnedTo(hash: string) {
-  const match = /^#(teacher|course)-(\d{1,18})$/.exec(hash);
+  const match = /^#(?:wide-)?(teacher|course)-(\d{1,18})$/.exec(hash);
   return match ? { target: match[1], id: match[2] } : null;
 }
 

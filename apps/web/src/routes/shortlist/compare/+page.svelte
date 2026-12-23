@@ -143,7 +143,7 @@
   }
 
   interface RowValues {
-    cell: Snippet<[CompareItem]>;
+    cell: Snippet<[item: CompareItem, wide?: boolean]>;
     /** Comparable text per item; equal everywhere means the row says 「相同」. */
     value?: (item: CompareItem) => string;
     /** Equal widths keep seat meters and history charts on their respective shared scales. */
@@ -281,6 +281,13 @@
     return new URLSearchParams(compareFields({ ids: data.ids, differences: differencesOnly, at }));
   }
 
+  function courseLink(id: string, wide = false) {
+    // Without enhancement the browser needs the fragment of the visible layout.
+    const query = compareQuery(id);
+    if (wide && !enhanced) query.set('wide', '1');
+    return `/courses/${id}?${query}`;
+  }
+
   /** Back from a course or teacher: the link that was followed takes focus, at the same height on the screen. */
   function resumeAt({ target, id }: NonNullable<ReturnType<typeof returnedTo>>, name: string | undefined) {
     const links = [...document.querySelectorAll<HTMLElement>(`[data-${target}="${id}"]`)].filter((link) => link.getClientRects().length);
@@ -333,9 +340,9 @@
   let keyHeight = $state(0);
 </script>
 
-{#snippet foldedLine(rows: Row[], anchors = false)}
+{#snippet foldedLine(rows: Row[], phone = false)}
   <ul class="folded">
-    {#each rows as row (row.key)}<li id={anchors && row.key === 'teacher' ? teacherAnchor(items[0].offering.id) : undefined}><span class="folded-label">{row.label}</span> {@render row.cell(items[0])}</li>{/each}
+    {#each rows as row (row.key)}<li id={phone && row.key === 'teacher' ? teacherAnchor(items[0].offering.id) : undefined}><span class="folded-label">{row.label}</span> {@render row.cell(items[0], !phone)}</li>{/each}
   </ul>
 {/snippet}
 
@@ -435,27 +442,27 @@
   {:else}<span class="mono">{course.latestActiveTerm}</span>・該學期共 {course.latestActiveSections} 班{#if !item.offering.active}<span class="sub">本班已下架</span>{/if}{/if}
 {/snippet}
 
-{#snippet ratingsCell(item: CompareItem)}
+{#snippet ratingsCell(item: CompareItem, wide = false)}
   {#if item.ratings.count > 0}
     <span class="num">★ {averageScore(item.ratings.average)}</span><span class="sub">{item.ratings.count} 則評價（整門課）</span>
-    <a class="sub-link" href={`/courses/${item.offering.id}#ratings`}>看評價 →</a>
+    <a class="sub-link" href={`${courseLink(item.offering.id, wide)}#ratings`}>看評價 →</a>
   {:else}{@render missingText('還沒有站內評價')}{/if}
 {/snippet}
 
-{#snippet externalCell(item: CompareItem)}
+{#snippet externalCell(item: CompareItem, wide = false)}
   {@const total = articleCount(item)}
   {#if total > 0}
     {#each item.external.sources as source (source.source)}<span class="num">{source.count}</span> 篇 {source.sourceLabel.replace(/\s*批踢踢$/u, '')}{/each}
     {#if item.offering.instructors.length}<span class="sub">其中 {item.external.teacherPosts} 篇提到本班教師</span>{/if}
-    <a class="sub-link" href={`/courses/${item.offering.id}#external-reviews`}>看文章 →</a>
+    <a class="sub-link" href={`${courseLink(item.offering.id, wide)}#external-reviews`}>看文章 →</a>
   {:else if item.external.indexed}{@render missingText('已收錄該校看板，沒有找到這門課的文章')}
   {:else}{@render missingText('沒有收錄這所學校的評價看板')}{/if}
 {/snippet}
 
-{#snippet linksCell(item: CompareItem)}
+{#snippet linksCell(item: CompareItem, wide = false)}
   <span class="links">
     {#if differencesOnly && oneCourse && item.ratings.count > 0}
-      <a href={`/courses/${item.offering.id}#ratings`}>看評價 →</a>
+      <a href={`${courseLink(item.offering.id, wide)}#ratings`}>看評價 →</a>
     {/if}
     {#if !isHttpUrl(item.offering.sourceUrl) && !(item.offering.syllabusUrl && isHttpUrl(item.offering.syllabusUrl))}
       {@render missingText('未提供校方連結')}
@@ -521,7 +528,7 @@
   <div class="cand-box" class:two-actions={canAdd(id) && items.length > 2}>
   <span class="letter" aria-hidden="true">{letters[index]}</span>
   <span class="cand-text">
-    <a class="cand-title" id={phone ? courseAnchor(id) : undefined} data-course={id} href={`/courses/${id}?${compareQuery(id)}`}
+    <a class="cand-title" id={courseAnchor(id, !phone)} data-course={id} href={courseLink(id, !phone)}
       onclick={(event) => rememberPosition(courseAnchor(id), event.currentTarget.getBoundingClientRect().top)}><span class="sr-only">{letters[index]}：</span>{item.offering.title}</a>
     <span class="cand-school">
       <a href={schoolHref(item.offering.school)}>
@@ -664,7 +671,7 @@
                 <tr class:same={allSame}>
                   <th scope="row">{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</th>
                   {#each desktopCells(row, group) as { item, span } (item.offering.id)}
-                    <td colspan={span} class:shared={span > 1} style:--span={span}>{@render row.cell(item)}</td>
+                    <td colspan={span} class:shared={span > 1} style:--span={span}>{@render row.cell(item, true)}</td>
                   {/each}
                 </tr>
               {/each}

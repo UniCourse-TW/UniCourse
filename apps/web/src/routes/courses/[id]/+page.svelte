@@ -366,7 +366,7 @@
   <div class="community" class:combined={communityEmpty}>
     <!-- Ratings belong to the course: its other terms keep the form, another course starts a new one. -->
     {#key courseKey(course.school, course.courseCode)}
-      <CommunityRatings ratings={data.ratings} user={data.user} {form} courseCode={course.courseCode}
+      <CommunityRatings compareQuery={data.compare?.query} ratings={data.ratings} user={data.user} {form} courseCode={course.courseCode}
         courseOfferings={history.rows.flatMap((row) => row.offerings.map((offering) => offering.id))}
         firstDiscussionHref={communityEmpty ? discussionHref : undefined} />
     {/key}

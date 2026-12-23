@@ -877,7 +877,7 @@ test.describe('without JavaScript', () => {
     await expect(reviews.locator('.digest dd').first()).toContainText('外站 1 篇・1 篇提到本班教師');
     await expect(reviews.getByRole('link', { name: /看文章/ })).toHaveCount(0);
     await reviews.getByText('查看評價與校方資料').click();
-    await expect(reviews.getByRole('link', { name: /看文章/ }).first()).toHaveAttribute('href', `/courses/${ids[0]}#external-reviews`);
+    await expect(reviews.getByRole('link', { name: /看文章/ }).first()).toHaveAttribute('href', `/courses/${ids[0]}?compare=${ids.join('.')}&at=${ids[0]}#external-reviews`);
     await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(3);
   });
 

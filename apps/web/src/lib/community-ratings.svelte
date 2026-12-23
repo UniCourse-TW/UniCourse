@@ -22,6 +22,7 @@
     form,
     courseCode,
     courseOfferings,
+    compareQuery,
     firstDiscussionHref
   }: {
     ratings: { stats: RatingStats; list: Rating[]; mine: MyRating | null } | undefined;
@@ -30,6 +31,7 @@
     courseCode: string;
     /** Offerings known to be this same course: their pages keep this form and what is typed in it. */
     courseOfferings: string[];
+    compareQuery?: string;
     firstDiscussionHref?: string;
   } = $props();
 
@@ -38,6 +40,8 @@
   /** Fewer ratings than this are called out as too few to lean on. */
   const sparseBelow = 3;
 
+  let rateLogin = $derived(loginHref(`${page.url.pathname}${compareQuery ? '?' + compareQuery : ''}#ratings`));
+  let actionQuery = $derived(compareQuery ? `&${compareQuery}` : '');
   let count = $derived(ratings?.stats.count ?? 0);
   let largest = $derived(Math.max(1, ...(ratings?.stats.histogram ?? [])));
   let review = $derived(form?.action === 'rate' && form.review != null ? form.review : (ratings?.mine?.review ?? ''));
@@ -87,7 +91,7 @@
       <div class="first-actions">
         <p id="forum-title">還沒有同學在 UniCourse 評價或討論這門課<span class="counts">（0 則評價・0 篇討論）</span></p>
         <div class="first-buttons">
-          {#if !user}<a class="cta-button" href={loginHref(`${page.url.pathname}#ratings`)}>登入後評分</a>{:else if !ratings.mine}<a class="cta-button" href="#rate-form">給這門課評分 ↓</a>{/if}
+          {#if !user}<a class="cta-button" href={rateLogin}>登入後評分</a>{:else if !ratings.mine}<a class="cta-button" href="#rate-form">給這門課評分 ↓</a>{/if}
           <a class="cta-link" href={firstDiscussionHref}>發表第一篇文章</a>
         </div>
       </div>
@@ -119,13 +123,13 @@
           <div class="first">
             <p class="lead">尚無評價</p>
             <p>還沒有人評價這門課。修過的話，給個 1–5 分、寫兩句上課方式或作業量，就能幫到下一位同學。</p>
-            {#if !user}<p><a class="cta" href={loginHref(`${page.url.pathname}#ratings`)}>登入後成為第一個評分 →</a></p>{/if}
+            {#if !user}<p><a class="cta" href={rateLogin}>登入後成為第一個評分 →</a></p>{/if}
           </div>
         {/if}
       </div>
     {/if}
     {#if count > 0 && count < sparseBelow}
-      <p class="sparse-note">評價還很少，平均分容易被單一意見左右，僅供參考。{#if user && !ratings.mine}修過這門課？<a href="#rate-form">加上你的評分 ↓</a>{:else if !user}修過這門課？<a href={loginHref(`${page.url.pathname}#ratings`)}>登入後加上你的評分</a>{/if}</p>
+      <p class="sparse-note">評價還很少，平均分容易被單一意見左右，僅供參考。{#if user && !ratings.mine}修過這門課？<a href="#rate-form">加上你的評分 ↓</a>{:else if !user}修過這門課？<a href={rateLogin}>登入後加上你的評分</a>{/if}</p>
     {/if}
 
     {#if ratings.list.length}
@@ -157,7 +161,7 @@
             <span>我要評分</span><span class="edit"><span class="caret" aria-hidden="true"></span></span>
           {/if}
         </summary>
-        <form method="POST" action="?/rate" class="rate" bind:this={rateForm} use:enhance={submit}>
+        <form method="POST" action="?/rate{actionQuery}" class="rate" bind:this={rateForm} use:enhance={submit}>
           <fieldset>
             <legend>{ratings.mine ? '更新我的評分' : '我的評分'}</legend>
             <div class="scores">
@@ -187,14 +191,14 @@
           <div class="actions">
             <button class="primary">{ratings.mine ? '更新評價' : '送出評價'}</button>
             {#if ratings.mine}
-              <button class="danger" formaction="?/unrate" formnovalidate>刪除我的評價</button>
+              <button class="danger" formaction="?/unrate{actionQuery}" formnovalidate>刪除我的評價</button>
             {/if}
           </div>
         </form>
       </details>
     {:else if count >= sparseBelow}
       <!-- With no or few ratings the summary above already carries the one sign-in link. -->
-      <p class="login"><a href={loginHref(`${page.url.pathname}#ratings`)}>登入</a>後即可評分與撰寫評論。</p>
+      <p class="login"><a href={rateLogin}>登入</a>後即可評分與撰寫評論。</p>
     {/if}
   {/if}
 </section>

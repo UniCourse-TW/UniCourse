@@ -301,6 +301,60 @@ test('wide teacher lists name their columns once and keep each value under its c
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
+  test('signing in, rating and deleting keep the validated comparison without scripts', async ({ page }) => {
+    const ids = await fourIds(page);
+    const origin = `compare=${ids.join('.')}&at=${ids[1]}&diff=1`;
+    const course = `/courses/${ids[1]}?${origin}#ratings`;
+    const back = page.locator('.back-compare').first();
+    const href = `${compareUrl(ids, true)}#course-${ids[1]}`;
+    await page.goto(`/courses/${ids[1]}?${origin}&extra=ignored#ratings`);
+    await page.locator('#ratings').getByRole('link', { name: /^登入/ }).click();
+    expect(new URL(page.url()).searchParams.get('next')).toBe(course);
+    await page.getByRole('link', { name: '建立帳號', exact: true }).click();
+    await page.getByLabel('帳號').fill(`rating_${Date.now().toString(36)}`);
+    await page.getByLabel('密碼').fill('example passphrase');
+    await page.getByRole('button', { name: '建立帳號' }).click();
+    await expect(page).toHaveURL(course);
+    await expect(back).toHaveAttribute('href', href);
+    const form = page.locator('#rate-form');
+    try {
+      await form.locator('.score').nth(3).click();
+      await form.getByRole('button', { name: '送出評價' }).click();
+      await expect(form.getByText('已儲存你的評價。')).toBeVisible();
+      await expect(back).toHaveAttribute('href', href);
+      await page.goto(compareUrl(ids, true));
+      await page.getByText('查看評價與校方資料').click();
+      const review = page.locator(`.phone a[href^="/courses/${ids[1]}"]`).filter({ hasText: '看評價' });
+      await expect(review).toHaveAttribute('href', course);
+      await review.click();
+      await expect(back).toHaveAttribute('href', href);
+      await form.locator('summary').click();
+      await form.getByRole('button', { name: '刪除我的評價' }).click();
+      await expect(form.getByText('已刪除你的評價。')).toBeVisible();
+      await expect(back).toHaveAttribute('href', href);
+    } finally {
+      await page.request.delete(`${API}/api/courses/nthu/DEMO202/ratings/me`);
+    }
+  });
+
+  test('the desktop course return fragment targets the visible column without scripts', async ({ page }) => {
+    const ids = await requiredIds(page);
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await page.goto(compareUrl(ids, true));
+    const title = page.locator(`.desktop [data-course="${ids[1]}"]`);
+    await title.click();
+    await page.locator('.back-compare').first().click();
+    await expect(page.locator(':target')).toBeVisible();
+    await expect(title).toBeInViewport({ ratio: 1 });
+
+    await page.goto(compareUrl(ids));
+    await page.locator('.desktop').getByRole('link', { name: /看文章/ }).first().click();
+    await expect(page).toHaveURL(/#external-reviews$/);
+    await page.locator('.back-compare').first().click();
+    await expect(page.locator(':target')).toBeVisible();
+    await expect(page).toHaveURL(`${compareUrl(ids)}#wide-course-${ids[0]}`);
+  });
+
   test('a course link returns directly to its section without scripts', async ({ page }) => {
     const ids = await requiredIds(page);
     await page.setViewportSize({ width: 390, height: 844 });
