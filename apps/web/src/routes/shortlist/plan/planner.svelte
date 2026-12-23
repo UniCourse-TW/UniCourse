@@ -139,7 +139,7 @@
 
   async function solve(automaticSelection?: string[]) {
     if (pending || problem) return;
-    const restore = automaticSelection ?? retrySelection;
+    const restore = automaticSelection ?? retrySelection ?? result?.plans[index]?.offeringIds;
     pending = true;
     changed = false;
     completed = undefined;

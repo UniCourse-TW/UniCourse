@@ -168,3 +168,15 @@ test('community read failures name the affected view and retry the original addr
     await expect(page.getByRole('link', { name: '重試' })).toHaveAttribute('href', path);
   }
 });
+
+test('a suggested section has an offline copy even before applying the suggestion', async ({ page }) => {
+  await page.goto('/?q=線代&term=all', { waitUntil: 'networkidle' });
+  const id = await page.locator('.preview [data-offering]').first().getAttribute('data-offering');
+  // Transfer just the public search cache to the separate origin used to simulate an outage.
+  const copies = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key === 'uc:offline:search-index' || key.startsWith('uc:offline:search:?')));
+  await page.addInitScript((entries) => {
+    for (const [key, value] of entries) localStorage.setItem(key, value);
+  }, copies);
+  await page.goto(DOWN + '/courses/' + id);
+  await expect(page.locator('section.offline li')).toContainText('線性代數');
+});

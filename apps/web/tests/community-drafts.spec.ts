@@ -569,3 +569,23 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('heading', { name: '回覆（1）' })).toBeVisible();
   });
 });
+
+test('the first post link for a filtered course protects an unrelated draft', async ({ page }) => {
+  const username = await signUp(page);
+  await page.goto('/forum?school=nthu&courseCode=DEMO202&compose=1');
+  const compose = page.locator('.compose');
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  const title = compose.getByLabel('標題', { exact: true });
+  await title.fill(username);
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: '清除篩選' }).click();
+  await expect(page).toHaveURL(/\/forum$/);
+  await page.locator('.toolbar [name=q]').fill(username);
+  await filterCourse(page, 'nycu', 'DEMO101');
+  await page.getByRole('link', { name: '發表這門課的第一篇' }).click();
+  const choice = compose.getByRole('group', { name: '你有一篇未發表的草稿' });
+  await expect(choice).toContainText('DEMO101');
+  await choice.getByRole('button', { name: '續寫原稿' }).click();
+  await expect(title).toHaveValue(username);
+  await expect(compose.getByLabel('相關課號')).toHaveValue('DEMO202');
+});

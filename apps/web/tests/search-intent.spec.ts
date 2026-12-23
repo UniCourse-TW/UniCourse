@@ -401,3 +401,21 @@ test('a native disclosure opened while scripts are loading stays open after hydr
   await expect(page.getByRole('button', { name: '清除關鍵字' })).toBeVisible();
   await expect(panel.getByLabel('開課單位', { exact: true })).toBeVisible();
 });
+
+test('a suggested section regains focus after visiting a course or the shortlist across widths', async ({ page }) => {
+  await page.goto('/?q=線代&term=all', { waitUntil: 'networkidle' });
+  const row = page.locator('.preview article').last();
+  const title = row.locator('[data-offering]');
+  await title.click();
+  await page.getByRole('link', { name: /回到搜尋結果/ }).first().click();
+  await expect(title).toBeFocused();
+  await row.getByRole('button', { name: /^加入候選/ }).click();
+  await expect(row.getByText('已加入', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: /^候選清單/ }).click();
+  await expect(page).toHaveURL('/shortlist');
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.getByRole('link', { name: /回到搜尋結果/ }).click();
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
+});

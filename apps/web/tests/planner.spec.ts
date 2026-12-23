@@ -852,3 +852,14 @@ test('sections left out of planning are listed with their course and reason', as
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toBeVisible();
 });
+
+test('a failed manual recalculation keeps the selected schedule on retry', async ({ page }) => {
+  await shortlist(page);
+  await solve(page);
+  const second = page.getByRole('button', { name: /^方案 2/ });
+  await second.click();
+  await page.route('**/shortlist/plan/solve', (route) => route.abort(), { times: 1 });
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await page.getByRole('button', { name: '再試一次' }).click();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+});

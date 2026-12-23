@@ -88,6 +88,10 @@
       remember(key, filters.query, courses);
       remember('search:last', filters.query, courses);
       offline = null;
+    } else if (search.preview.length && search.alternatives[0]) {
+      // Keep the preview under the original URL without replacing the last full search.
+      remember(key, `建議班次：${search.alternatives[0].query}`, search.preview);
+      offline = null;
     } else if (down) {
       offline = recall(key) ?? recall('search:last');
     }
@@ -170,7 +174,7 @@
 
   /** Where the student is in the list: the section they last used if it is on screen, otherwise the first one that is. */
   function readingAnchor(goingToShortlist: boolean) {
-    const titles = [...document.querySelectorAll<HTMLElement>('.results-list [data-offering]')];
+    const titles = [...document.querySelectorAll<HTMLElement>('.results-list [data-offering], .preview [data-offering]')];
     const top = Math.max(0, document.querySelector('.list-head')?.getBoundingClientRect().bottom ?? 0);
     const onScreen = (title: HTMLElement) => {
       const row = (title.closest('article') ?? title).getBoundingClientRect();
@@ -212,7 +216,7 @@
         ...extraLabels.map(({ label }) => label), !result.total && '0 班次'].filter(Boolean).join('・'),
       scrollY: Math.round(window.scrollY),
       instructorPath: to?.url.pathname.startsWith('/instructors/') ? to.url.pathname : undefined,
-      anchor: opened && courses.some((course) => course.id === opened) ? opened : readingAnchor(to?.url.pathname === '/shortlist')
+      anchor: opened && (courses.length ? courses : search.preview).some((course) => course.id === opened) ? opened : readingAnchor(to?.url.pathname === '/shortlist')
     });
   });
 
@@ -433,7 +437,7 @@
           {/each}
         </nav>
         {#if search.preview.length}
-          <section class="preview" aria-label="建議班次">
+          <section class="preview" aria-label="建議班次" {@attach trackOperated}>
             <h2>{alternative.query}{alternative.instructor ? ` · ${alternative.instructor}` : ''} · {alternative.term === 'all' ? '全部學期' : alternative.term}</h2>
             {#each search.preview as course (course.id)}
               <article>
@@ -738,7 +742,7 @@
   }
   .result + .result, .course-group + .result, .course-group + .course-group, .result + .course-group, .list-head + .course-group { border-block-start: 1px solid var(--line); }
   .list-head + .result { border-block-start: 0; }
-  .result:global(.returned) { background: var(--brand-wash); box-shadow: inset 3px 0 0 var(--brand); }
+  .result:global(.returned), .preview article:global(.returned) { background: var(--brand-wash); box-shadow: inset 3px 0 0 var(--brand); }
   .result :global(.section-summary) { --summary-cols: var(--search-facts); }
   .result :global(.section-summary .title a:not(:hover, :focus-visible)) { text-decoration: none; }
   .course-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

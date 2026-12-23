@@ -73,7 +73,7 @@
     if (!from || !to || from.url.pathname !== to.url.pathname) return;
     const changed = ['type', 'school', 'courseCode'].some((name) => from.url.searchParams.get(name) !== to.url.searchParams.get(name));
     if (to.url.searchParams.get('compose') !== '1') choice = undefined;
-    else if (changed || from.url.href === to.url.href) {
+    else if (from.url.searchParams.get('compose') !== '1' || changed || from.url.href === to.url.href) {
       const same = school === draft.school && courseCode.trim().toLowerCase() === draft.courseCode.toLowerCase();
       choice = draft.courseCode && !same ? { title: titleInput?.value.trim() ?? '', next: draft } : undefined;
       open = true;
