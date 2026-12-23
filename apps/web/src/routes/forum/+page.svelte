@@ -93,12 +93,15 @@
     </div>
   </header>
 
-  <!-- Search covers title and body; the course scope (school + code) is a separate, visible control. -->
+  <!-- A typed field ignores subsequent defaultValue changes. Restore each changed filter on
+       history navigation without remounting the scope disclosure or the independent post draft. -->
   <form method="GET" action="/forum" class="toolbar" aria-label="篩選文章">
     <label class="search">
       <span class="cm-sr">關鍵字</span>
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg>
-      <input name="q" type="search" maxlength="100" defaultValue={filters.q} placeholder="搜尋標題與內文" />
+      {#key filters.q}
+        <input name="q" type="search" maxlength="100" defaultValue={filters.q} placeholder="搜尋標題與內文" />
+      {/key}
     </label>
     <!-- The same submit button applies the keyword, course scope and sort selection. -->
     <button class="cm-btn submit">搜尋</button>
@@ -113,12 +116,16 @@
         <FilterSelect name="school" label="學校" options={schoolOptions} value={filters.school} allLabel="全部學校" />
         <label class="code-field">
           <span>課號</span>
-          <input name="courseCode" maxlength="100" defaultValue={filters.courseCode} aria-describedby="code-scope" placeholder="例如 CS2001"
-            autocapitalize="characters" spellcheck="false" />
+          {#key filters.courseCode}
+            <input name="courseCode" maxlength="100" defaultValue={filters.courseCode} aria-describedby="code-scope" placeholder="例如 CS2001"
+              autocapitalize="characters" spellcheck="false" />
+          {/key}
         </label>
         <label class="code-field">
           <span>標籤</span>
-          <input name="tag" maxlength="100" defaultValue={filters.tag} placeholder="例如 作業" spellcheck="false" />
+          {#key filters.tag}
+            <input name="tag" maxlength="100" defaultValue={filters.tag} placeholder="例如 作業" spellcheck="false" />
+          {/key}
         </label>
         {#if data.sortable}
           <div class="sort-field">
