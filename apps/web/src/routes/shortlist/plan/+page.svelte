@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { sectionCode } from '$lib/shortlist-format';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import Planner from './planner.svelte';
@@ -55,10 +56,12 @@
 
 {#if data.unavailable}
   {@const terms = data.latest ? '' : '兩校最新匯入學期也暫時查不到。'}
+  {@const requested = page.url.searchParams.getAll('term')}
+  {@const retryHref = requested.length === 1 ? `/shortlist/plan?term=${encodeURIComponent(requested[0])}` : '/shortlist/plan'}
   {#if data.unavailable === 'shortlist'}
-    <ErrorState level={2} title="暫時無法讀取帳號的候選清單" description={`目前無法確認存了哪些班次，所以不能排課。${terms}請稍後再試一次。`} retryHref="/shortlist/plan" />
+    <ErrorState level={2} title="暫時無法讀取帳號的候選清單" description={`目前無法確認存了哪些班次，所以不能排課。${terms}請稍後再試一次。`} {retryHref} />
   {:else}
-    <ErrorState level={2} title="暫時無法讀取候選班次資料" description={`已讀到清單中的 ${data.saved} 個班次編號，但讀不到課名、學分與上課時間，所以不能排課。${terms}請稍後再試一次。`} retryHref="/shortlist/plan" />
+    <ErrorState level={2} title="暫時無法讀取候選班次資料" description={`已讀到清單中的 ${data.saved} 個班次編號，但讀不到課名、學分與上課時間，所以不能排課。${terms}請稍後再試一次。`} {retryHref} />
   {/if}
 {:else if !data.offerings.length}
   <section>

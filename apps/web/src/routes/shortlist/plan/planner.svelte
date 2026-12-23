@@ -62,9 +62,11 @@
 
   // Never present results (or a download) for a different set of constraints.
   let signature = $derived(JSON.stringify(request));
-  let completed = $state.raw<{ signature: string; result?: PlanResponse; error?: string }>();
+  let completed = $state.raw<{ signature: string; result?: PlanResponse; error?: string; restore?: string[] }>();
   let result = $derived(completed?.signature === signature ? completed.result : undefined);
   let error = $derived(completed?.signature === signature ? completed.error : undefined);
+  // A failed refresh has no plans yet. Keep the selection only for that exact request.
+  let retrySelection = $derived(completed?.signature === signature ? completed.restore : undefined);
   let index = $state(0);
   let pending = $state(false);
   let controller: AbortController | undefined;
@@ -103,7 +105,7 @@
 
   $effect(() => {
     if (ready && !pending) {
-      const selected = result ? result.plans[index]?.offeringIds ?? [] : null;
+      const selected = result ? result.plans[index]?.offeringIds ?? [] : retrySelection ?? null;
       const saved = saveTerm(drafts, $state.snapshot({ owner, term, ids, request, selected, order }));
       if (saved !== undefined) canSave = saved;
     }
@@ -135,8 +137,9 @@
     return on ? [...rest, id] : rest;
   }
 
-  async function solve(restore?: string[]) {
+  async function solve(automaticSelection?: string[]) {
     if (pending || problem) return;
+    const restore = automaticSelection ?? retrySelection;
     pending = true;
     changed = false;
     completed = undefined;
@@ -149,7 +152,7 @@
       });
       if (!response.ok) {
         const { message } = await response.json();
-        completed = { signature: sent, error: message || '排課服務暫時無法使用，請稍後再試。' };
+        completed = { signature: sent, restore, error: message || '排課服務暫時無法使用，請稍後再試。' };
       } else {
         const result: PlanResponse = await response.json();
         const previous = restore ? result.plans.findIndex(({ offeringIds }) =>
@@ -159,11 +162,11 @@
       }
     } catch {
       if (controller.signal.aborted) return;
-      completed = { signature: sent, error: '無法連線到排課服務，請稍後再試。' };
+      completed = { signature: sent, restore, error: '無法連線到排課服務，請稍後再試。' };
     } finally {
       pending = false;
     }
-    if (!restore) {
+    if (!automaticSelection) {
       await tick();
       const heading = document.querySelector<HTMLElement>('#plan-results');
       heading?.focus({ preventScroll: true });

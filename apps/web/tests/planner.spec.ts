@@ -303,6 +303,36 @@ test('an outage names the data that cannot be read and offers a retry', async ({
   await expect(page.getByRole('button', { name: '產生課表' })).toHaveCount(0);
 });
 
+test('a planner outage keeps the comparison term on retry', async ({ page }) => {
+  await shortlist(page);
+  await page.getByLabel('排課學期').selectOption('114-2');
+  await page.goto(`${DOWN}/shortlist/plan?term=115-1`);
+  const retry = page.getByRole('link', { name: '再試一次' });
+  await expect(retry).toHaveAttribute('href', '/shortlist/plan?term=115-1');
+  await page.goto((await retry.getAttribute('href'))!, { waitUntil: 'networkidle' });
+  await expect(page.getByLabel('排課學期')).toHaveValue('115-1');
+});
+
+test('retry after a failed automatic recalculation recovers the selected schedule', async ({ page }) => {
+  await shortlist(page);
+  await solve(page);
+  const second = page.getByRole('button', { name: /^方案 2/ });
+  await second.click();
+  await page.route('**/shortlist/plan/solve', (route) => route.abort(), { times: 2 });
+  await page.reload();
+  const retry = page.getByRole('button', { name: '再試一次' });
+  await retry.click();
+  await expect(page.getByRole('alert')).toContainText('無法連線');
+  await page.reload();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await page.route('**/shortlist/plan/solve', (route) =>
+    route.fulfill({ status: 429, json: { message: '忙碌中' } }), { times: 1 });
+  await page.reload();
+  await retry.click();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#plan-results')).toBeFocused();
+});
+
 test('anonymous planning restores conditions and the selected schedule, and exports Taipei dates', async ({ page }) => {
   const offerings = await shortlist(page);
   await expect(page.locator('header').filter({ hasText: '本站最新匯入學期' })).toContainText('尚未匯入的學期暫時無法排課');
