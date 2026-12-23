@@ -156,6 +156,7 @@
       params.delete('directory_order');
       params.set('sort', sort);
       params.set('order', direction);
+      if (!filtered) params.set('view', data.view);
     });
   }
 
@@ -219,7 +220,7 @@
       {#if filters.system}<input type="hidden" name="system" value={filters.system} />{/if}
       {#if filters.depth}<input type="hidden" name="depth" value={filters.depth} />{/if}
       {#if filters.source}<input type="hidden" name="source" value={filters.source} />{/if}
-      {#if !filtered && data.view === 'all'}<input type="hidden" name="view" value="all" />{/if}
+      {#if !filtered}<input type="hidden" name="view" value={data.view} />{/if}
       <label class="browse-field">搜尋學校{#key filters.q}<input name="q" type="search" maxlength="100" defaultValue={filters.q} placeholder="輸入校名或代碼" />{/key}</label>
       <button class="browse-button browse-primary" type="submit">搜尋</button>
       <details class="advanced-filters" open={Boolean(filters.ownership || filters.status)}>
@@ -420,7 +421,7 @@
   .table-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
   .legend, .legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; font-size: var(--t-sm); }
   .legend { --heatstrip-empty-line: var(--muted); margin-block: .18rem .35rem; --heatstrip-cell-size: 10px; }
-  .facet-name { margin: var(--space-2) 0 var(--space-1); font-weight: 650; font-size: var(--t-sm); }
+  .facet-name { margin: var(--space-2) 0 var(--space-1); font-weight: 500; font-size: var(--t-sm); }
   .system-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
   .system-filters a { display: inline-flex; align-items: center; padding-inline: var(--space-2); min-block-size: var(--target-min); border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); font-size: var(--t-sm); text-decoration: none; }
   .system-filters a:hover { text-decoration: underline; }

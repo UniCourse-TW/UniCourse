@@ -70,7 +70,6 @@
   // hydration has finished, except when a validation error requires it to be open.
   let advancedOpen = $derived(Boolean(invalidDay || invalidCredits || invalidPeriod || (collapsible && expanded)));
   const sortLabelId = `${departmentOptions}-sort`;
-  const applyNoteId = `${departmentOptions}-apply`;
   let selectedSchool = $derived(filters?.school ?? '');
   let selectedTerm = $derived(filters?.term ?? defaultTerm ?? terms[0] ?? 'all');
   let schoolOptions = $derived([
@@ -84,9 +83,6 @@
   // Same rule as the results' busy state (overview-search.svelte), so the button and the list agree.
   let loading = $derived(navigating.to?.url.pathname === '/' && navigating.from?.url.search !== navigating.to.url.search
     && (navigating.to.url.searchParams.has('q') || navigating.to.url.searchParams.has('term')));
-
-  /** One helper line: a keyword hint (empty or invalid search) replaces the note on how the menus apply. */
-  let applyNote = $derived(Boolean(filters && !keywordHint && !departmentHint && !pendingFilters));
 
   // A pending school choice has no catalog list yet. Don't offer the old
   // school's units or replace the input until the search is submitted.
@@ -111,9 +107,9 @@
     if (!filters || !select.form) return;
     if (empty && (select.name === 'school' || select.name === 'term')) expanded = true;
     if (select.name === 'school') draftSchool = select.value;
-    // With the panel open every field works the same way: change what you need, then 「套用篩選」 once.
-    if (advancedOpen && select.name !== 'sort') pendingFilters = true;
-    else applyMenu(select);
+    // One rule for the whole form: change what you need, then its button. Only sorting, outside it, is immediate.
+    if (select.name === 'sort') applyMenu(select);
+    else pendingFilters = true;
   }
 </script>
 
@@ -123,7 +119,7 @@
       <span>開課單位</span>
       {#key `${selectedSchool}|${value}`}
         <input name="department" oninput={() => pendingFilters = true} list={units?.length ? departmentOptions : undefined} defaultValue={value}
-          placeholder={units?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" aria-describedby={departmentHint && !pendingFilters ? hintId : applyNote ? applyNoteId : undefined}
+          placeholder={units?.length ? '輸入簡稱或選擇單位' : '輸入開課單位名稱'} maxlength="100" aria-describedby={departmentHint && !pendingFilters ? hintId : undefined}
           aria-invalid={departmentHint && !pendingFilters ? 'true' : undefined} />
       {/key}
     </label>
@@ -164,15 +160,15 @@
         篩選 <span aria-hidden="true">{expanded ? '▴' : '▾'}</span>
       </button>
     {/if}
-    <div class="school-field"><FilterSelect name="school" label="學校" allLabel="所有學校" options={schoolOptions} value={selectedSchool} onchange={changeFilter} describedby={applyNote ? applyNoteId : undefined} /></div>
-    <div class="term-field"><FilterSelect name="term" label="學期" allLabel={null} options={termOptions} value={selectedTerm} onchange={changeFilter} describedby={applyNote ? applyNoteId : undefined} /></div>
+    <div class="school-field"><FilterSelect name="school" label="學校" allLabel="所有學校" options={schoolOptions} value={selectedSchool} onchange={changeFilter} /></div>
+    <div class="term-field"><FilterSelect name="term" label="學期" allLabel={null} options={termOptions} value={selectedTerm} onchange={changeFilter} /></div>
     <!-- Same shape in every state: keyword, school, term, then 搜尋 in the same place; one helper line under them. -->
     {@render searchButton()}
     {#if pendingFilters}
       <p class="draft-note form-note" role="status">結果尚未更新。按「{advancedOpen ? '套用篩選' : '搜尋'}」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
     {:else if departmentHint || keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId || departmentHint)} id={hintId}>{departmentHint || keywordHint}{#if empty && ready && filters?.query && !departmentHint}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>{!ready ? '調整條件後按「搜尋」' : advancedOpen ? '改好後按「套用篩選」' : '換學校或學期會立即更新'}</p>{/if}
+    {/if}
     {#if filters?.instructor}<input type="hidden" name="instructor" value={filters.instructor} />{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
@@ -243,7 +239,7 @@
   .keyword-controls { display: flex; gap: var(--space-1); }
   .search-input { position: relative; display: flex; flex: 1; min-width: 0; }
   .school-field, .term-field { display: grid; min-width: 0; }
-  .clear-keyword { display: inline-flex; align-items: center; width: auto; min-height: var(--target-min); margin-inline-start: var(--space-2); padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; text-decoration: underline; white-space: nowrap; }
+  .clear-keyword { display: inline-flex; align-items: center; width: auto; min-height: var(--target-min); margin-inline-start: var(--space-2); padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; text-decoration: underline; white-space: nowrap; }
   .search-icon { inline-size: 1.25rem; block-size: 1.25rem; position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .search-input input { padding-inline: 2.35rem var(--space-2); font-size: 1rem; }
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
@@ -263,12 +259,10 @@
     .result-filters.has-department .department-field input { min-width: 0; }
     .result-filters.has-department > .submit { grid-column: 5; }
     .result-filters .form-note { grid-column: 1 / -1; }
-    .result-filters .apply-note { margin-block: 0; }
   }
   .form-foot { display: flex; flex-wrap: wrap; align-items: start; gap: var(--space-1) var(--space-3); }
   .advanced[open] { flex: 1 0 100%; min-width: 0; }
   .department-field { display: grid; gap: 2px; }
-  .apply-note { margin: 0; color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
   .form-note { overflow-wrap: anywhere; margin-block-start: calc(-1 * var(--space-1)); }
   .numeric-field { min-width: 0; }
   .numeric-field p { margin: var(--space-1) 0 0; color: var(--down); font-size: var(--t-sm); }
@@ -342,15 +336,15 @@
     form.foldable:not(.compact) > .keyword { grid-column: 1; }
     form.foldable:not(.compact) > .submit { grid-area: 1 / 3; padding-inline: var(--space-2); }
     .toggle-filters { display: block; grid-area: 1 / 2; padding-inline: var(--space-2); background: var(--panel-raised); color: var(--brand-ink); border-color: var(--control-line); }
-    .foldable:not(.expanded) > :is(.school-field, .term-field, .department-field, .apply-note),
+    .foldable:not(.expanded) > :is(.school-field, .term-field, .department-field),
     .foldable:not(.expanded) .advanced,
     .foldable:not(.expanded) .form-foot.without-chips { display: none; }
+    /* Folded after a rotation: the panel is out of sight, so its button cannot be the only one. */
+    form.foldable:not(.expanded, .compact) > .submit { display: block; }
     form.foldable.expanded:not(.compact) > .toggle-filters { grid-area: 1 / 2 / auto / 4; }
     @container (max-width: 16em) {
       form.foldable:not(.compact) > .keyword { grid-column: 1 / 3; }
       form.foldable:not(.compact) > .toggle-filters { grid-area: 2 / 1 / 3 / -1; }
     }
   }
-  /* On a narrow screen the note appears with the menus it describes. */
-  :global(html[data-large-text]) form:not(.expanded) .apply-note { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

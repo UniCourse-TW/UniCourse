@@ -51,7 +51,7 @@
   /* Fills its cell, so every bar in a list has the same track however long the numbers or status above it are. */
   .seat-figure { display: grid; gap: 3px; min-inline-size: 0; max-inline-size: 100%; }
   .text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-  .label { color: var(--muted); font-size: var(--t-xs); font-weight: 600; }
+  .label { color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
   .nums { color: var(--ink); white-space: nowrap; }
   .nums strong { font-weight: 700; }
   .pct, .missing { color: var(--muted); font-size: var(--t-sm); }

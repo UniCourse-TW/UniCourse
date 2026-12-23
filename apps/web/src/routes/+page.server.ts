@@ -190,7 +190,10 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .filter(({ distance }) => distance <= (chars.length < 7 ? 1 : 2))
     .sort((left, right) => left.distance - right.distance).slice(0, 5).map(({ text }) => text);
 
-  if (!codePrefix && suggestions.length) {
+  const [allTerms, allSchools, everywhere, withoutExtra] = await widerCounts;
+  // Found in another term or school: the words are right, and only the scope needs to change.
+  const spelledRight = [allTerms, allSchools, everywhere, withoutExtra].some((count) => count != null && count > 0);
+  if (!codePrefix && suggestions.length && !spelledRight) {
     // A likely misspelling gets the same counted links and preview as any other suggestion.
     const corrected = await Promise.all(suggestions.slice(0, 3).map((text) => verifySuggestion({
       query: text, label: '你是不是要找', school, schoolName: '', day: extra.day, credits: extra.credits, instructor: extra.instructor, classCode: ''
@@ -218,7 +221,6 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .sort((left, right) => right.terms.length - left.terms.length || right.offerings - left.offerings)
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
-  const [allTerms, allSchools, everywhere, withoutExtra] = await widerCounts;
   const invalid = Boolean(invalidDay || invalidCredits || invalidPeriod || result?.response.status === 400);
 
   return {

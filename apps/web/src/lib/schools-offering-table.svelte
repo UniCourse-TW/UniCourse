@@ -298,7 +298,7 @@
   .teacher-link > span:first-child { overflow-wrap: anywhere; white-space: normal; text-decoration: underline; text-underline-offset: .2em; }
   .teacher-separator { color: var(--ink-2); }
   .department-table :global(.scroll:focus-visible) { outline-offset: var(--focus-offset); }
-  .rating-sample { display: inline-flex; align-items: center; font-size: var(--t-sm); font-weight: 650; }
+  .rating-sample { display: inline-flex; align-items: center; font-size: var(--t-sm); font-weight: 500; }
   .offering-ids:empty { display: none; }
   .teachers { color: var(--ink-2); font-size: var(--t-sm); }
   details > summary { width: fit-content; min-height: var(--target-min); align-content: center; cursor: pointer; color: var(--brand-ink); }

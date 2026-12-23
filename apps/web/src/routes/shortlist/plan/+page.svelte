@@ -134,7 +134,7 @@
   }
   @media (max-width: 40rem) { header { margin-block-end: var(--space-2); } }
   noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }
-  summary { display: list-item; padding-block: var(--space-3); min-block-size: var(--target-min); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
+  summary { display: list-item; padding-block: var(--space-3); min-block-size: var(--target-min); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; cursor: pointer; }
   .skipped-list { margin: 0 0 var(--space-3); padding: 0; list-style: none; overflow-wrap: anywhere; }
   .skipped-list li { padding-block: var(--space-1) var(--space-2); border-block-start: 1px solid var(--line); }
   .skipped-list a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }

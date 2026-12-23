@@ -285,7 +285,7 @@
   .table-frame { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
   table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--t-base); line-height: var(--leading-table); }
   /* Same frame, header and 16 px outer padding as the post list below, so both tables share one width and edge. */
-  thead th { padding: var(--space-2) 0.625rem; color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 600; text-align: start; border-block-end: 1px solid var(--line); }
+  thead th { padding: var(--space-2) 0.625rem; color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 500; text-align: start; border-block-end: 1px solid var(--line); }
   tbody :is(th, td) { padding: 0.5rem 0.625rem; border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; font-weight: 400; }
   tbody tr:last-child :is(th, td) { border-block-end: 0; }
   :is(thead, tbody) tr > :first-child { padding-inline-start: var(--space-4); }

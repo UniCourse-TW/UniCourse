@@ -7,7 +7,7 @@ test('a department draft survives school and term changes and is applied once', 
   const original = page.url();
   const form = page.getByRole('search');
   await form.getByRole('button', { name: '篩選', exact: true }).click();
-  await expect(form.getByText('改好後按「套用篩選」')).toBeInViewport();
+  await expect(form.getByRole('button', { name: '套用篩選' })).toBeVisible();
   const department = form.getByLabel('開課單位');
   await department.fill('示範數學系');
   await form.getByLabel('學校', { exact: true }).selectOption('nthu');
@@ -72,7 +72,7 @@ for (const [query, facet, value, label] of [
     await form.getByLabel('學分', { exact: true }).fill('3');
     const display = page.locator('details[name=result-display]');
     await display.locator('summary').click();
-    await expect(display).toContainText('按「搜尋」套用所有修改');
+    await expect(display).toContainText('和其他修改一起套用');
     await display.locator(`a[href*="${facet}=${value}"]`).click();
     await expect(form.getByLabel(label, { exact: true })).toHaveValue(value);
     await expect(form.getByLabel(label, { exact: true })).toBeFocused();
@@ -574,4 +574,34 @@ test('a misspelled course name offers the catalog name with its count and a prev
   // Nothing close: no invented correction.
   await page.goto('/?q=量子烹飪學&term=all');
   await expect(page.getByText('你是不是要找')).toHaveCount(0);
+});
+
+test('a correctly spelled course taught in another term is never called a typo', async ({ page }) => {
+  // 線性代數 has no section at NYCU, but the catalog has it: the scope is what needs to change.
+  await page.goto('/?q=線性代數&term=115-1&school=nycu');
+  await expect(page.getByText('你是不是要找')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('查無');
+  await expect(page.getByRole('link', { name: /改搜所有學校 \d+ 班/ })).toBeVisible();
+});
+
+test('the form keeps one visible submit button after a rotation, and Back drops an unapplied draft', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  const buttons = form.locator('button[type=submit]').filter({ visible: true });
+  await form.locator('.advanced summary').click();
+  await expect(buttons).toHaveText(['套用篩選']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(buttons).toHaveCount(1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?q=線性&school=nthu&term=all', { waitUntil: 'networkidle' });
+  await page.getByRole('link', { name: '移除篩選：國立清華大學' }).click();
+  await expect(page).not.toHaveURL(/school=/);
+  const school = form.getByLabel('學校', { exact: true });
+  await school.selectOption('ntnu');
+  await expect(form.getByRole('status')).toContainText('結果尚未更新');
+  await page.goBack();
+  await expect(page).toHaveURL(/school=nthu/);
+  await expect(school).toHaveValue('nthu');
+  await expect(form.getByRole('status')).toHaveCount(0);
 });

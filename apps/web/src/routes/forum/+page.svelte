@@ -386,7 +386,7 @@
   .sparse-dek .scale { white-space: nowrap; }
   .suggest-frame { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
   .suggest { inline-size: 100%; border-collapse: collapse; font-size: var(--t-base); }
-  .suggest thead th { padding: var(--space-2) var(--space-4); border-block-end: 1px solid var(--line); color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 600; text-align: start; }
+  .suggest thead th { padding: var(--space-2) var(--space-4); border-block-end: 1px solid var(--line); color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 500; text-align: start; }
   .suggest tbody :is(th, td) { padding: var(--space-2) var(--space-4); text-align: start; vertical-align: middle; font-weight: 400; }
   .suggest tbody tr + tr :is(th, td) { border-block-start: 1px solid var(--line); }
   .suggest tr { position: relative; }
@@ -405,7 +405,7 @@
   .suggest-count small { margin-inline-start: 0.25em; color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .suggest-count .range { grid-column: 1 / -1; color: var(--muted); font-size: var(--t-sm); text-align: end; }
   .suggest-act { inline-size: 1%; text-align: end !important; }
-  .write { position: relative; z-index: 1; display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+  .write { position: relative; z-index: 1; display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .sparse-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); }
   .sparse-title a { display: inline-flex; min-block-size: var(--target-min); align-items: center; font-size: 0.8125rem; }
   .forum .mono, .forum :is(.cm-chip, .rules, .young-note, .sparse-dek, .suggest th, .suggest small, .suggest .range, .write, .code-field, .sort-field) {
@@ -429,7 +429,7 @@
   .list-head { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); justify-content: space-between; align-items: center; margin-block-end: var(--space-1); }
   .list-head h2 { display: flex; gap: var(--space-2); align-items: baseline; margin: 0; font-size: var(--t-lg); }
   .list-head .count { color: var(--ink-2); font-size: var(--t-base); font-weight: 600; letter-spacing: 0; white-space: nowrap; }
-  .young-note { display: inline-block; align-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; }
+  .young-note { display: inline-block; align-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; }
   .sort-field {
     display: inline-flex;
     align-items: center;
@@ -441,7 +441,7 @@
     background: var(--panel-raised);
     color: var(--muted);
     font-size: var(--t-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .sort-field select { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; color-scheme: var(--ui-color-scheme); }
   .submit { flex: none; order: 1; }
@@ -449,7 +449,7 @@
   .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
   .facts > span { white-space: nowrap; }
   /* A real target next to the main button, not a stray small link. */
-  .rules { display: inline-flex; gap: 0.35em; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--t-sm); font-weight: 600; text-decoration: none; }
+  .rules { display: inline-flex; gap: 0.35em; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
   .rules:hover { border-color: var(--control-line); background: var(--hover-row); color: var(--ink); }
 
   @media (max-width: 40rem) {

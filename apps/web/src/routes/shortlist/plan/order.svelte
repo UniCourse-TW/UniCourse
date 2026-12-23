@@ -15,14 +15,16 @@
     }
     let repeated = 0;
     for (const same of byTitle.values()) {
-      if (new Set(same.map(({ school }) => school)).size < 2) continue;
-      const credits = same.map((offering) => offering.credits ?? 0);
-      repeated += credits.reduce((sum, n) => sum + n, 0) - Math.max(...credits);
+      // Different courses may share a name at one school (專題研究): those all count, and only the other school's repeat them.
+      const bySchool = new Map<string, number>();
+      for (const { school, credits } of same) bySchool.set(school, (bySchool.get(school) ?? 0) + (credits ?? 0));
+      const totals = [...bySchool.values()];
+      if (totals.length > 1) repeated += totals.reduce((sum, n) => sum + n, 0) - Math.max(...totals);
     }
     return Math.round(repeated * 100) / 100;
   }
 
-  /** Solver indices in display order. Plan numbers and exports keep using these indices. */
+  /** Solver indices, best first for this preference. The first one opens; cards and exports stay in number order. */
   export function arrange(plans: PlanResponse['plans'], order: Order, offerings: Offering[]) {
     const ranked = plans.map((_, index) => index);
     if (order !== 'credits') return ranked;
@@ -34,16 +36,16 @@
 </script>
 
 <script lang="ts">
-  let { id, value = $bindable(), avoidEarly, help }: { id: string; value: Order; avoidEarly: boolean; help: string } = $props();
+  let { id, value = $bindable(), avoidEarly, help, onchange }: { id: string; value: Order; avoidEarly: boolean; help: string; onchange?: () => void } = $props();
 </script>
 
 <div class="order" role="radiogroup" aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`}>
   <span class="title" id={`${id}-label`}>先看哪種方案</span>
   <p class="help" id={`${id}-help`}>{help}</p>
   <div class="options">
-    <label class="tick"><input type="radio" name={id} value="credits" bind:group={value} />
+    <label class="tick"><input type="radio" name={id} value="credits" bind:group={value} {onchange} />
       <span>高學分優先 <small>依學分由高到低</small></span></label>
-    <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} />
+    <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} {onchange} />
       <span>{avoidEarly ? '少早八、少天數' : '上課天數少'} <small>依時間評分</small></span></label>
   </div>
 </div>

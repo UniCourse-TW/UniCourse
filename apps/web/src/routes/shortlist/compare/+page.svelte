@@ -7,7 +7,7 @@
   import type { CompareItem, CompareNote } from '@unicourse/api-client';
   import { averageScore } from '$lib/community-format';
   import { compareFields, compareHref, courseAnchor, rememberPosition, returnedTo, savedPosition, teacherAnchor } from '$lib/compare-return';
-  import { compareTerms } from '$lib/course-history';
+  import { compareTerms, fillRatio, nearlyFull } from '$lib/course-history';
   import { isHttpUrl, requirement, weekday } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
   import { recallSections } from '$lib/offline-cache';
@@ -160,6 +160,25 @@
     return [crossSchool ? `${schoolShort(offering.schoolName)} ${offering.classCode ?? ''}`.trim() : '', terms.length > 1 ? offering.term : '']
       .filter(Boolean).join(' ');
   }
+
+  /** The facts most choices turn on, one short value each. Full times, rooms and counts follow below. */
+  let glance = $derived.by(() => {
+    const clashing = new Set(week.days.flatMap(({ overlaps }) => overlaps.flatMap(({ pair }) => pair)));
+    for (const note of notes) if (note.kind === 'schedule_overlap') for (const id of note.offeringIds) clashing.add(items.findIndex(({ offering }) => offering.id === id));
+    const known = (text: string | null | undefined) => ({ text: text || '未公布', missing: !text, warn: false });
+    const rows = [
+      { label: '教師', cells: items.map(({ offering: { instructors } }) => known(instructors.length > 1 ? `${instructors[0]}等 ${instructors.length} 位` : instructors[0])) },
+      { label: '上課日', cells: items.map((_, index) => known(week.days.filter(({ meetings }) => meetings.some((meeting) => meeting.index === index)).map(({ day }) => weekday(day).replace('週', '')).join('、'))) },
+      { label: '滿額率', cells: items.map(({ seats }) => {
+        const ratio = fillRatio(seats.enrolled, seats.capacity);
+        return { ...known(ratio == null ? null : `${Math.round(ratio * 100)}%`), warn: ratio != null && ratio >= nearlyFull };
+      }) },
+      { label: '學分', cells: items.map(({ offering }) => known(offering.credits == null ? null : displayValue(offering.credits))) },
+      { label: '必選修', cells: items.map(({ offering }) => known(requirement(offering))) }
+    ];
+    if (clashing.size) rows.unshift({ label: '時段', cells: items.map((_, index) => ({ text: clashing.has(index) ? '有重疊' : '—', missing: !clashing.has(index), warn: clashing.has(index) })) });
+    return differencesOnly ? rows.filter(({ cells }) => new Set(cells.map(({ text }) => text)).size > 1) : rows;
+  });
 
   function comparisonSlots({ offering }: CompareItem) {
     return scheduleSlots(offering, crossSchool ? offering.term : undefined);
@@ -919,6 +938,16 @@
           </li>
         {/each}
       </ul>
+      <!-- The deciding facts side by side, so four sections compare without remembering letters down the page. -->
+      <table class="glance ui-tabular">
+        <caption>重點對照</caption>
+        <thead><tr><td></td>{#each items as item, index (item.offering.id)}<th scope="col"><span class="letter tiny" aria-hidden="true">{letters[index]}</span><span class="cell-name" aria-hidden="true">{tags[index]}</span><span class="sr-only">{letters[index]} {offeringLabel(item.offering)}</span></th>{/each}</tr></thead>
+        <tbody>
+          {#each glance as row (row.label)}
+            <tr><th scope="row">{row.label}</th>{#each row.cells as cell, index (index)}<td class:warn={cell.warn} class:missing={cell.missing}>{cell.text}</td>{/each}</tr>
+          {/each}
+        </tbody>
+      </table>
       {#each groups as group (group.key)}
         {@const parts = split(group.rows)}
         <section class="p-group" aria-labelledby={`p-${group.key}`}>
@@ -1046,12 +1075,12 @@
   .cand-code { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .badges { display: flex; flex-wrap: wrap; gap: var(--space-1); }
   .cand-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
-  .drop { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 600; }
+  .drop { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .mono { font-family: var(--font-mono); }
   .num { font-weight: 700; font-variant-numeric: tabular-nums; }
   .missing { color: var(--muted); font-size: var(--t-sm); }
   .sub { display: block; color: var(--muted); font-size: var(--t-sm); }
-  .sub-link { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
+  .sub-link { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 500; }
   .sub + .sub-link { display: flex; }
   .lines { margin: 0; padding: 0; list-style: none; }
   .clock { white-space: nowrap; }
@@ -1070,7 +1099,7 @@
   .day-note { display: block; margin: var(--space-1) 0 0; padding-inline-start: var(--space-2); border-inline-start: 2px solid var(--warn); color: var(--ink-2); font-size: var(--t-xs); font-weight: 450; }
   .folded { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--ink); font-size: var(--t-base); }
   .folded li { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); }
-  .folded-label { color: var(--muted); font-size: var(--t-sm); font-weight: 650; }
+  .folded-label { color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .grid tr.same-line th, .grid tr.same-line td { background: var(--panel); }
   .series-data { margin-block-start: var(--space-1); font-size: var(--t-sm); }
   .series-data summary { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; cursor: pointer; }
@@ -1089,13 +1118,13 @@
   .bar-axis { display: flex; justify-content: space-between; gap: var(--space-1); color: var(--muted); font-size: var(--t-xs); white-space: nowrap; }
   .stored { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
-  .links a { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 600; }
+  .links a { display: inline-flex; align-items: center; min-block-size: 2rem; font-size: var(--t-sm); font-weight: 500; }
   .token { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
-  .match-tag { display: inline-block; max-inline-size: 100%; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-xs); font-weight: 650; }
+  .match-tag { display: inline-block; max-inline-size: 100%; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-xs); font-weight: 500; }
   .grid th .match-tag, .grid th .same-tag { margin: 2px 0 0; }
   .group .match-tag, .p-group h2 .match-tag { background: var(--panel-raised); }
   .row-hint { display: block; margin-block-start: 2px; color: var(--muted); font-size: var(--t-xs); font-weight: 450; }
-  .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
+  .same-tag { display: inline-block; margin-inline-start: var(--space-1); padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--muted); font-size: var(--t-xs); font-weight: 500; white-space: nowrap; }
   .group-note { display: block; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -1119,7 +1148,7 @@
     .grid .bar-top, .grid .series-data li, .grid :global(.seat-figure .nums) { white-space: normal; }
   }
   .grid thead .cand { font-weight: 450; }
-  .grid tbody th[scope='row'] { overflow-wrap: normal; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+  .grid tbody th[scope='row'] { overflow-wrap: normal; position: sticky; inset-inline-start: 0; z-index: 1; background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .grid tr.group th { padding-block: var(--space-2) var(--space-1); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); font-weight: 750; }
   .grid tr.group .group-note { display: inline; margin-inline-start: var(--space-2); }
   .grid tr.same td { color: var(--ink-2); }
@@ -1135,7 +1164,7 @@
   .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
   .save-hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .desktop .save-hint { margin-block-end: var(--space-3); }
-  .phone, .p-jump, .shared-title, .key-bar, .back > .on-phone, .notes .on-phone { display: none; }
+  .phone, .p-jump, .shared-title, .key-bar, .glance, .back > .on-phone, .notes .on-phone { display: none; }
   @media (pointer: coarse) {
     .grid :is(.teacher, .links a, .sub-link, .cand-title, .cand-school a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   }
@@ -1157,7 +1186,7 @@
     /* One compact row per candidate: full name, school, section and its actions. */
     .cands { display: grid; gap: 0; margin: 0; padding: 0; border-block-start: 1px solid var(--line); list-style: none; }
     .cands[hidden] { display: none; }
-    .show-candidates { min-block-size: var(--target-min); border: 0; background: none; color: var(--brand-ink); font: inherit; font-size: var(--t-sm); font-weight: 650; cursor: pointer; text-decoration: underline; }
+    .show-candidates { min-block-size: var(--target-min); border: 0; background: none; color: var(--brand-ink); font: inherit; font-size: var(--t-sm); font-weight: 500; cursor: pointer; text-decoration: underline; }
     .phone .teacher, .cands .cand-title, .cands .cand-school a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .cands .cand { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
     .cands .cand + .cand { border-block-start: 1px solid var(--line); }
@@ -1166,7 +1195,7 @@
     .p-row { padding: var(--space-2) var(--space-3); border-block-start: 1px solid var(--line); }
     .digest .p-cell { font-size: var(--t-sm); }
     #p-history .sub { display: inline-block; margin-inline-start: var(--space-2); }
-    .more > summary { padding-inline: var(--space-3); border-block-start: 1px solid var(--line); min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
+    .more > summary { padding-inline: var(--space-3); border-block-start: 1px solid var(--line); min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; cursor: pointer; }
     .more > summary:focus-visible { outline-offset: -3px; }
     .p-row h3 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
     /* One letter column for the whole row, so charts and meters below each other start at the same x. */
@@ -1189,7 +1218,7 @@
     .trend { inline-size: min(100%, calc(var(--n) * 2.5rem)); }
     .bars { block-size: 3rem; }
     .p-jump { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-    .p-jump a, .jump-back { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 650; }
+    .p-jump a, .jump-back { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 500; }
     .p-jump > a { flex: 1 0 max(44px, 2.2em); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); text-decoration: none; }
     .p-group > .jump-back { border-block-start: 1px solid var(--line); }
     .p-row .jump-back { display: none; }
@@ -1200,21 +1229,29 @@
     .p-group h2, .p-cell, .folded li, .p-row, .phone :is(summary, a, button) { scroll-margin-block-start: calc(var(--key-height, 5rem) - var(--space-2)); }
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); min-inline-size: var(--target-min); }
-    .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 600; line-height: 1.4; list-style: none; }
+    .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 500; line-height: 1.4; list-style: none; }
     /* `auto`: a grid item keeps its z-index even when static, and would cover the bar while the two pass each other. */
+    .glance { display: table; inline-size: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--t-base); }
+    .glance caption { padding-block-end: var(--space-1); color: var(--ink); font-size: var(--t-base); font-weight: 700; text-align: start; }
+    .glance :is(th, td) { padding: var(--space-1) 2px; border-block-end: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; }
+    .glance :is(thead td, tbody th) { inline-size: 3.75rem; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; text-align: start; }
+    .glance th .cell-name { display: none; }
+    :is(:global(html[data-large-text]) .glance, .inline-labels .glance) th .cell-name { display: block; font-weight: 500; }
+    .glance .warn { background: var(--warn-wash); font-weight: 700; }
+    .glance .missing { color: var(--muted); }
     .enhanced .key { position: static; z-index: auto; margin-block-start: calc(-1 * var(--space-3)); box-shadow: none; }
     /* No height of its own, so nothing below moves when it appears or opens. */
     .key-bar { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: block; block-size: 0; visibility: hidden; }
     .key-bar.shown { visibility: visible; }
     .key-panel { border: 1px solid var(--line); border-block-start: 0; border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); }
-    .key-panel button { display: flex; align-items: center; gap: var(--space-1); inline-size: 100%; min-block-size: var(--target-min); padding: 0 var(--space-1); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+    .key-panel button { display: flex; align-items: center; gap: var(--space-1); inline-size: 100%; min-block-size: var(--target-min); padding: 0 var(--space-1); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 500; cursor: pointer; }
     .key-panel button:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
     .bar-item { display: flex; flex: 1 1 0; align-items: center; gap: var(--space-1); min-inline-size: 0; }
     /* Two short lines instead of a cut name: 「臺灣師範」 over 「01」. */
     .bar-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-inline-size: 0; overflow: hidden; font-size: var(--t-xs); line-height: 1.25; text-align: start; word-break: keep-all; overflow-wrap: anywhere; }
     .bar-more { flex: none; color: var(--brand-ink); }
     .key-panel ul { margin: 0; padding: 0 var(--space-2) var(--space-1); border-block-start: 1px solid var(--line); list-style: none; }
-    .key-panel a { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
+    .key-panel a { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 500; }
     .key li { min-width: 0; }
     .key a { display: flex; min-block-size: var(--target-min); color: var(--brand-ink); text-underline-offset: .18em; align-items: center; gap: var(--space-1); min-width: 0; }
     .legend-name, .cell-name, .section-tag, .lines { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
@@ -1254,6 +1291,7 @@
   @container comparison (max-width: 18rem) {
     /* Pinned names would cover too much of the screen at large text: every value is named in place. */
     .key, .key-bar { display: none; }
+    .glance th .cell-name { display: block; font-weight: 500; }
     .p-row { padding: var(--space-2); }
     .p-row dl { gap: var(--space-1); }
     .p-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
@@ -1263,7 +1301,7 @@
     .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
     .day, .meet { display: block; }
     .meet .identity { align-items: center; }
-    :is(.p-cell, .meet) .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+    :is(.p-cell, .meet) .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   }
   :global(html[data-large-text]) :is(.key, .key-bar), .inline-labels :is(.key, .key-bar) { display: none; }
   /* Without the key, keep each short name beside its column letter. */
@@ -1280,5 +1318,5 @@
   /* With names beside the letters, a chart takes its own full line so all of them keep one width. */
   :global(html[data-large-text]) .p-cell.chart:not(.only) dd, .inline-labels .p-cell.chart:not(.only) dd { flex: 1 1 100%; }
   :global(html[data-large-text]) .p-cell dt, .inline-labels .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
-  :global(html[data-large-text]) .cell-name, .inline-labels .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+  :global(html[data-large-text]) .cell-name, .inline-labels .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
 </style>

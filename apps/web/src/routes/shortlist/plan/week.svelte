@@ -94,9 +94,9 @@
     })).slice(0, Math.max(5, ...entries.map(({ time }) => time.day)));
   });
 
-  /** Whole hours around the known times; a day reserved from 00:00 to 24:00 does not stretch it. */
+  /** Whole hours around every known time, reserved ones too; only a day reserved from 00:00 to 24:00 does not stretch it. */
   let range = $derived.by(() => {
-    const known = days.flatMap(({ items }) => items.filter(({ section }) => section));
+    const known = days.flatMap(({ items }) => items.filter(({ section, from, to }) => section || from > 0 || to < 1440));
     const shown = known.length ? known : days.flatMap(({ items }) => items);
     if (!shown.length) return null;
     const start = Math.floor(Math.min(...shown.map(({ from }) => from)) / 60) * 60;
@@ -127,7 +127,7 @@
       <div class="slots">
       {#each day.items as entry}
         {#if entry.gaps.length}
-          <div class="gaps" class:tight={entry.free < 75 * entry.gaps.length} style:--at={at(entry.before)} style:--for={at(entry.from) - at(entry.before)}>
+          <div class="gaps" class:several={entry.gaps.length > 1} class:tight={entry.free < 75 * entry.gaps.length} style:--at={at(entry.before)} style:--for={at(entry.from) - at(entry.before)}>
             {#each entry.gaps as gap}
               <div class="interval" style:--minutes={gap.minutes ?? 0} title={gap.note}>
                 {#if gap.duration}<strong class="ui-tabular">間隔 {gap.duration}</strong>{/if}
@@ -209,8 +209,9 @@
     .clocked .gaps { position: absolute; inset-inline: var(--space-2); inset-block-start: calc(var(--at) * var(--minute)); block-size: calc(var(--for) * var(--minute)); display: grid; align-content: center; }
     .clocked .interval { margin: 0; padding: 0; border: 0; text-align: center; }
     .clocked .interval > * { display: block; inline-size: fit-content; margin-inline: auto; padding-inline: var(--space-1); background: var(--panel); }
-    /* The clock shows from when to when. The exact dates stay in the tooltip, for screen readers and on phones. */
-    .clocked .interval strong + span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    /* The clock shows from when to when. The exact dates stay in the tooltip, for screen readers and on phones.
+       Several gaps in one place differ by date, so those keep their times and dates on screen. */
+    .clocked .gaps:not(.several) .interval strong + span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     .clocked .tight { z-index: 1; align-content: center; block-size: 0; inset-block-start: calc((var(--at) + var(--for) / 2) * var(--minute)); }
     .clocked .tight .interval { justify-self: end; font-size: var(--t-xs); line-height: 1.2; }
     .clocked .tight .interval > * { display: inline; padding-inline: 4px; border-radius: var(--radius-pill); }

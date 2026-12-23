@@ -508,7 +508,7 @@
   /* No content-visibility here: its paint containment would clip the dropdown to a zero-size box. */
   .more:not([open])::details-content { display: none; }
   .manage { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; z-index: 5; display: grid; gap: 0; min-inline-size: 14rem; max-inline-size: min(20rem, 88vw); padding: var(--space-1); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); box-shadow: 0 8px 20px color-mix(in srgb, var(--ink) 18%, transparent); }
-  .manage-note { padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+  .manage-note { padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .manage .action { min-block-size: var(--target-min); padding-inline: var(--space-3); color: var(--ink) !important; }
   .more:has(.panel[open]) .manage { max-inline-size: none; position: static; inline-size: 100%; border: 0; padding: 0; background: transparent; box-shadow: none; }
   .more:has(.panel[open]) > .more-btn { display: none; }
@@ -599,7 +599,7 @@
     background: var(--panel);
     font-size: var(--t-base);
   }
-  .eyebrow { color: var(--ink-2) !important; font-size: max(0.8125rem, var(--t-sm)) !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+  .eyebrow { color: var(--ink-2) !important; font-size: max(0.8125rem, var(--t-sm)) !important; font-weight: 500 !important; letter-spacing: 0 !important; }
   .course-details > summary {
     display: flex;
     align-items: center;

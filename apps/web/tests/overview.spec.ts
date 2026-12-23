@@ -77,7 +77,7 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   await coverage.locator('.recent-coverage summary').click();
   await expect(coverage.getByRole('link', { name: '國立清華大學' })).toHaveAttribute('href', '/schools/nthu');
   await coverage.getByRole('link', { name: /查看全部 \d+ 所學校/ }).click();
-  await expect(page).toHaveURL('/schools');
+  await expect(page).toHaveURL('/schools?view=all#directory');
 
   const school = page.getByRole('table').getByRole('row').filter({ hasText: '國立清華大學' });
   const details = school.getByLabel('國立清華大學的收錄明細');
@@ -177,6 +177,16 @@ test('derives directory coverage from crawler status and imported offerings', as
   await expect(page.getByRole('table', { name: /大專校院收錄狀態/ }).locator('tbody tr')).toHaveCount(liveCount);
   await scope.getByRole('link', { name: `全部學校 ${institutions.length} 所` }).click();
   await expect(page).toHaveURL('/schools?view=all#directory');
+  // Addresses from before this view, and re-sorting the whole directory, keep listing every school.
+  for (const old of ['?sort=name&order=asc', '?size=50', '?directory_order=name:asc', '?page=1']) {
+    await page.goto('/schools' + old);
+    await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
+  }
+  await page.getByRole('columnheader').getByRole('link', { name: '學校' }).click();
+  await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
+  await page.goto('/');
+  await page.getByRole('link', { name: /查看全部 \d+ 所學校/ }).click();
+  await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
   await expect(page.getByRole('heading', { level: 1, name: '各校收錄狀態' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: '學校' })).toHaveAttribute(
     'aria-current',

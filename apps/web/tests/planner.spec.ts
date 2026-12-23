@@ -816,7 +816,6 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   const cards = page.locator('.options button');
   const names = () => cards.evaluateAll((list) => list.map((card) => card.textContent?.match(/^方案 \d+/)?.[0]));
   const ranked = ['方案 1', '方案 2', '方案 3', '方案 4'];
-  const byCredits = ['方案 2', '方案 4', '方案 3', '方案 1'];
   const setting = page.locator('#plan-settings').getByRole('radiogroup', { name: '先看哪種方案' });
   const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '先看哪種方案' });
 
@@ -826,7 +825,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(page.locator('#generate')).toContainText('高學分優先');
   await expect(setting).toBeVisible();
   await expect(setting.getByLabel('高學分優先')).toBeChecked();
-  await expect(setting).toHaveAccessibleDescription(/最多五份.*不影響搜尋、分數、編號與匯出/);
+  await expect(setting).toHaveAccessibleDescription(/決定先打開哪一份.*方案編號、分數與匯出都不變/);
   await setting.getByLabel('高學分優先').focus();
   await page.keyboard.press('ArrowRight');
   await expect(setting.getByLabel('依時間評分')).toBeChecked();
@@ -839,14 +838,15 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   expect(Object.keys(bodies[0]).sort()).toEqual(
     ['avoidEarly', 'maxCredits', 'minCredits', 'offeringIds', 'requiredIds', 'travelMinutes', 'unavailable']);
   expect(bodies[0]).toMatchObject({ minCredits: 0, maxCredits: 21 });
-  expect(await names()).toEqual(byCredits);
-  await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect(cards.nth(0)).toContainText('週一、二');
-  await expect(cards.nth(1)).toContainText('週二、三');
+  // Cards stay in number order. The preference opens the fullest one instead of moving it.
+  expect(await names()).toEqual(ranked);
+  await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards.nth(1)).toContainText('週一、二');
+  await expect(cards.nth(3)).toContainText('週二、三');
   await page.getByText('比較這 4 份的差異與班次').click();
-  await expect(shown).toHaveAccessibleDescription(/只重排這 4 份，沒有重新搜尋，編號不變/);
+  await expect(shown).toHaveAccessibleDescription(/沒有重新搜尋/);
 
-  // Reordering keeps the chosen plan, and its number still names the exported file.
+  // Any plan can be opened, and its number names the exported file.
   const fourth = page.getByRole('button', { name: /^方案 4/ });
   await fourth.focus();
   await page.keyboard.press('Enter');
@@ -855,14 +855,16 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   // Tab and Space move between plans too, and both lists share one order.
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: /^方案 2/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^方案 3/ })).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
-  expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 2', '方案 4 · 目前顯示', '方案 3', '方案 1']);
+  expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 1', '方案 2', '方案 3', '方案 4 · 目前顯示']);
   await shown.getByLabel('依時間評分').check();
   expect(await names()).toEqual(ranked);
-  await expect(fourth).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
   await expect(setting.getByLabel('依時間評分')).toBeChecked();
   await shown.getByLabel('高學分優先').check();
+  await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await fourth.click();
   await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 時間評分 94 分/ })).toBeVisible();
   await expect(page.locator('.plans li.current')).toContainText('時間評分 94 分');
   const downloading = page.waitForEvent('download');
@@ -873,7 +875,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await page.reload();
   await expect(fourth).toHaveAttribute('aria-pressed', 'true');
   await expect(setting.getByLabel('高學分優先')).toBeChecked();
-  expect(await names()).toEqual(byCredits);
+  expect(await names()).toEqual(ranked);
   expect(bodies[1]).toEqual(bodies[0]);
 
   // No plans: the preference has nothing to arrange.
@@ -1149,4 +1151,43 @@ test('a phone starts from a one-line list and links into it open it', async ({ p
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('.sections')).toHaveAttribute('open');
   await expect(include).not.toBeChecked();
+});
+
+test('courses sharing a name at one school all count, and only the other school repeats them', async ({ page }) => {
+  await page.goto('/');
+  const order = await page.evaluate(async (path) => {
+    const { arrange } = await import(path);
+    const course = (id: string, school: string, credits: number) => ({ id, school, title: '專題研究', credits });
+    const offerings = [course('1', 'nthu', 3), course('2', 'nthu', 3), course('3', 'nycu', 1), course('4', 'nycu', 3)];
+    const plan = (credits: number, ...offeringIds: string[]) => ({ offeringIds, credits, score: 90, uncertain: false, explanations: [] });
+    return [
+      // 7 credits hold 6 distinct ones, as many as the 6-credit plan, which repeats nothing.
+      arrange([plan(7, '1', '2', '3'), plan(6, '1', '2'), plan(3, '1')], 'credits', offerings),
+      arrange([plan(3, '1'), plan(6, '1', '4'), plan(6, '1', '2')], 'credits', offerings)
+    ];
+  }, '/src/routes/shortlist/plan/order.svelte');
+  expect(order).toEqual([[1, 0, 2], [2, 0, 1]]);
+});
+
+test('a reserved time outside class hours stays on the wide timetable', async ({ page }) => {
+  const [a] = (await shortlist(page)).filter((o) => o.term === '115-1');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openMore(page);
+  const slot = { day: 1, start: 610, end: 660, campus: null, location: null, weeks: [], dates: ['2026-09-07'] };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: {
+    complete: true, examined: 1, reasons: [],
+    candidates: [{ id: a.id, school: a.school, courseCode: a.courseCode, uncertain: false, partialDates: false, warnings: [], slots: [slot] }],
+    plans: [{ offeringIds: [a.id], credits: 3, score: 98, uncertain: false, explanations: [] }]
+  } satisfies PlanResponse }));
+  await page.getByText('自訂時段').click();
+  const form = page.locator('#blocks');
+  await form.getByLabel('開始').fill('19:00');
+  await form.getByLabel('結束').fill('21:00');
+  await form.getByRole('button', { name: '加入時段' }).click();
+  await solve(page);
+  const block = page.locator('.week .blocked');
+  await expect(block).toContainText('19:00–21:00');
+  const [reserved, lesson] = [(await block.boundingBox())!, (await page.locator('.week article').boundingBox())!];
+  expect(reserved.height / lesson.height).toBeCloseTo(120 / 50, 1);
+  await expect(page.locator('.week .hours span').last()).toHaveText('21:00');
 });

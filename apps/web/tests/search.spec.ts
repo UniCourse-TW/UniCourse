@@ -304,10 +304,10 @@ test('preserves search terms typed before hydration', async ({ page }) => {
 });
 
 test('school, term and sort menus keep the keyboard focus and the new result is announced', async ({ page }) => {
-  // With the panel closed, on a wide screen, the menus above the results apply at once.
+  // Sorting applies at once. School and term belong to the form and wait for its button.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
-  const status = page.getByRole('status');
+  const status = page.locator('p.sr-only[role=status]');
   await expect(status).toContainText('全部學期');
   const sort = page.getByRole('combobox', { name: '排序' });
   await sort.focus();
@@ -319,19 +319,24 @@ test('school, term and sort menus keep the keyboard focus and the new result is 
   const term = page.getByRole('combobox', { name: /^學期/ });
   await term.focus();
   await term.selectOption('114-2');
-  await expect(status).toContainText('114-2');
   await expect(term).toBeFocused();
+  await expect(page).not.toHaveURL(/term=114-2/);
+  await page.getByRole('button', { name: '搜尋', exact: true }).click();
+  await expect(page).toHaveURL(/term=114-2/);
+  await expect(status).toContainText('114-2');
 
-  // Without results the form moves into the empty state, and back again: the focus follows the menu.
+  // Without results the form moves into the empty state, and back again.
   const school = page.getByRole('combobox', { name: /^學校/ });
   await page.goto('/?q=線性&term=114-2&school=nthu', { waitUntil: 'networkidle' });
   await school.focus();
   await school.selectOption('nycu');
+  await expect(school).toBeFocused();
+  await page.getByRole('button', { name: '搜尋', exact: true }).click();
   await expect(status).toContainText('0 班次');
-  await expect(school).toBeFocused();
   await school.selectOption('nthu');
+  await page.getByRole('button', { name: '搜尋', exact: true }).click();
+  await expect(page).toHaveURL(/school=nthu/);
   await expect(status).toContainText('國立清華大學');
-  await expect(school).toBeFocused();
 });
 
 test('enrolment bars share one track, so their lengths compare across rows', async ({ page }) => {

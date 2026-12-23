@@ -151,8 +151,11 @@ test('every jump on a phone keeps the four letters named above the row it opens'
     for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
     await page.evaluate(() => scrollTo(0, 0));
     await expect(key).toBeHidden();
-    // The first teacher is on the first screen, under the key.
-    await expect(page.locator('#p-teacher .p-cell').first()).toBeInViewport({ ratio: 1 });
+    // Teachers and the other deciding facts are side by side on the first screen, under the key.
+    const glance = page.getByRole('table', { name: '重點對照' });
+    await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
+    await expect(glance.getByRole('rowheader')).toHaveText(['教師', '上課日', '滿額率', '學分', '必選修']);
+    await expect(glance.getByRole('row', { name: /^教師/ }).getByRole('cell')).toHaveCount(4);
     const menu = page.getByRole('navigation', { name: '跳到比較項目' });
     for (const [label, target] of [['教師', '#p-teacher'], ['修課人數／名額', '#p-seats'], ['歷年', '#p-course'], ['評價', '#p-reviews'], ['班次資訊與操作', '#compare-sections']]) {
       await menu.getByRole('link', { name: label, exact: true }).click();
@@ -172,7 +175,10 @@ test('large text names each value once and reaches the teachers on the first scr
     await page.setViewportSize({ width, height: 844 });
     await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
     await enlarge(page, percent);
-    if (percent < 200) await expect(page.locator('#p-teacher .cell-name').first()).toBeInViewport();
+    // The deciding facts start on the first screen, and each letter there carries its name too.
+    const glance = page.getByRole('table', { name: '重點對照' });
+    if (percent < 200) await expect(glance).toBeInViewport();
+    await expect(glance.locator('th .cell-name').first()).toBeVisible();
     for (const row of ['#p-teacher', '#p-schedule', '#p-seats']) {
       // A cell may stand for several sections; each letter keeps one visible name.
       const identities = page.locator(`${row} .identity`);

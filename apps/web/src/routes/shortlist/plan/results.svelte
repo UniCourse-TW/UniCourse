@@ -4,10 +4,10 @@
   import { schoolShort, sectionCode } from '$lib/shortlist-format';
   import { calendar, clock, download, weekdays, type Section } from './calendar';
   import CreditNotice from './credit-notice.svelte';
-  import PlanOrder, { arrange, repeatedCredits, type Order } from './order.svelte';
+  import PlanOrder, { repeatedCredits, type Order } from './order.svelte';
   import Week from './week.svelte';
 
-  let { result, request, current, term, creditGuide, exportable, showMore, showSections, retryWithMinimum, stale, pending, restorePrevious, hasError, index = $bindable(), order = $bindable() }: {
+  let { result, request, current, term, creditGuide, exportable, showMore, showSections, openPreferred, retryWithMinimum, stale, pending, restorePrevious, hasError, index = $bindable(), order = $bindable() }: {
     result: PlanResponse;
     stale: boolean;
     pending: boolean;
@@ -22,15 +22,14 @@
     /** Open the folded conditions before following a link into them. */
     showMore: () => void;
     showSections: () => void;
+    openPreferred: () => void;
     retryWithMinimum: (min: number) => void;
     index: number;
     order: Order;
   } = $props();
 
   let plan = $derived(result.plans[index]);
-  let shown = $derived(arrange(result.plans, order, current));
   let repeats = $derived(result.plans.map((option) => repeatedCredits(option, current) > 0));
-  let orderHelp = $derived(`只重排這 ${result.plans.length} 份，沒有重新搜尋，編號不變。${order === 'credits' && shown.every((i, position) => i === position) ? '目前與原排序相同。' : ''}`);
   const round = (n: number) => Math.round(n * 100) / 100;
   // Fewer than five plans from a complete search are every possible combination.
   let exhaustive = $derived(result.complete && result.plans.length < 5);
@@ -118,7 +117,7 @@
   // Distinguish otherwise identical choices before the reader switches schedules.
   function optionHint(i: number) {
     const option = result.plans[i];
-    const ties = shown.filter((j) => j !== i && result.plans[j].credits === option.credits && previews[j].days === previews[i].days);
+    const ties = result.plans.map((_, j) => j).filter((j) => j !== i && result.plans[j].credits === option.credits && previews[j].days === previews[i].days);
     if (!ties.length) return '';
     const sameDays = ties.filter((j) => previews[j].when === previews[i].when);
     if (!sameDays.length) return previews[i].when.replaceAll('、週', '、');
@@ -248,8 +247,7 @@
   {:else}
     {#if result.plans.length > 1}
       <div class="options" role="group" aria-label="切換方案">
-        {#each shown as i (i)}
-          {@const option = result.plans[i]}
+        {#each result.plans as option, i (i)}
           {@const hint = optionHint(i)}
           <button type="button" aria-pressed={i === index} onclick={() => index = i}>
             <!-- What a plan offers leads; its number only names the exported file and stays the same in any order. -->
@@ -257,8 +255,9 @@
             <span class="facts ui-tabular"><strong>{option.credits} 學分</strong>
               {#if previews[i].days}<span>{previews[i].days} 天</span>{/if}
               {#if option.uncertain}<span>待確認</span>{/if}</span>
-            {#if result.plans[0].credits < result.plans[highest].credits && (i === 0 || option.credits === result.plans[highest].credits)}
-              <span class="option-priority">{i === 0 ? '評分優先' : repeats[i] ? '含跨校同名課' : '最高學分'}</span>
+            {#if repeats[i]}<span class="option-priority">含跨校同名課</span>
+            {:else if result.plans[0].credits < result.plans[highest].credits && (i === 0 || option.credits === result.plans[highest].credits)}
+              <span class="option-priority">{i === 0 ? '評分優先' : '最高學分'}</span>
             {/if}
             {#if hint}<span class="option-hint" title={hint}>{hint}</span>{/if}
           </button>
@@ -293,7 +292,7 @@
         {#if !stale}<a href="#export">{file.events.length ? `前往匯出（${file.events.length} 筆）` : '僅供試排 · 查看無法匯出的原因'} ↓</a>{/if}
       </div>
     </div>
-    <CreditNotice offerings={chosen.map(({ offering }) => offering)} inPlan />
+    <CreditNotice offerings={chosen.map(({ offering }) => offering)} inPlan {showSections} />
     {#if plan.uncertain}
       <p class="note"><strong>時間待確認，仍可能衝堂。</strong>保留時段和通勤緩衝也須自行核對。{#if untimed.length}課表未列出無已知時段的{untimed.map(({ offering }) => courseName(offering)).join('、')}。{/if}</p>
     {/if}
@@ -344,11 +343,10 @@
     {#if result.plans.length > 1}
       <a class="skip" href={hasError ? '#previous-results' : '#plan-results'}>回到方案選擇 ↑</a>
       <details id="plan-compare" class="compare" tabindex="-1" bind:open={comparing}>
-        <summary>比較這 {result.plans.length} 份的差異與班次，可改排列方式</summary>
-        <PlanOrder id="order-results" bind:value={order} avoidEarly={request.avoidEarly} help={orderHelp} />
+        <summary>比較這 {result.plans.length} 份的差異與班次</summary>
+        <PlanOrder id="order-results" bind:value={order} avoidEarly={request.avoidEarly} help="打開這幾份中最符合的一份，沒有重新搜尋。" onchange={openPreferred} />
         <ul class="plans">
-          {#each shown as i (i)}
-            {@const option = result.plans[i]}
+          {#each result.plans as option, i (i)}
             {@const preview = previews[i]}
             <li class:current={i === index}>
               <strong>方案 {i + 1}{i === index ? ' · 目前顯示' : ''}</strong>

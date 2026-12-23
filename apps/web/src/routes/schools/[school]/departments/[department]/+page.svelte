@@ -273,18 +273,18 @@
   .term-links { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
   .term-links a { flex: none; display: inline-grid; place-items: center; min-height: var(--target-min); min-width: var(--target-min); border-radius: var(--radius-control); padding: 0 .625rem; background: var(--chip); color: var(--ink-2); font-size: var(--t-sm); text-decoration: none; font-variant-numeric: tabular-nums; }
   .term-links a[aria-current] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 750; box-shadow: inset 0 -2px var(--brand); }
-  .control-label { flex: none; margin-inline-end: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+  .control-label { flex: none; margin-inline-end: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .term-links a:hover { background: var(--brand-wash); }
   .semester-picker { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; min-inline-size: 0; }
   .semester-picker details { position: relative; }
-  .semester-picker summary { display: flex; align-items: center; gap: .35rem; min-block-size: var(--target-min); padding-inline: .55rem; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; white-space: nowrap; }
+  .semester-picker summary { display: flex; align-items: center; gap: .35rem; min-block-size: var(--target-min); padding-inline: .55rem; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; cursor: pointer; white-space: nowrap; }
   .semester-picker summary::-webkit-details-marker { display: none; }
   .semester-picker details[open] summary { background: var(--brand-wash); }
   .semester-picker details[open] summary > span:last-child { transform: rotate(180deg); }
   .semester-years { position: absolute; z-index: 4; inset-inline-end: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); inline-size: 15rem; gap: var(--space-2) var(--space-3); max-block-size: min(50vh, 22rem); overflow-y: auto; margin: var(--space-1) 0 0; padding: var(--space-2); list-style: none; background: var(--panel-raised); border: 1px solid var(--control-line); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm); font-size: var(--t-sm); }
   .semester-years li { display: grid; gap: .25rem; align-content: start; }
   .semester-years .term-links { flex-wrap: wrap; }
-  .timetable-search { display: flex; align-items: center; flex: 1 1 10rem; gap: var(--space-2); min-inline-size: 0; padding-inline-start: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); font-size: var(--t-sm); font-weight: 650; color: var(--ink-2); }
+  .timetable-search { display: flex; align-items: center; flex: 1 1 10rem; gap: var(--space-2); min-inline-size: 0; padding-inline-start: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); font-size: var(--t-sm); font-weight: 500; color: var(--ink-2); }
   .timetable-search > span { white-space: nowrap; }
   .timetable-controls input[type='search'] { flex: 1; min-inline-size: 0; min-height: var(--target-min); padding-inline: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; font-size: 1rem; font-weight: 400; }
   .timetable-search:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }

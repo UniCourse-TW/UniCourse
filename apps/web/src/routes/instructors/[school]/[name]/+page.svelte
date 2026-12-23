@@ -214,7 +214,7 @@
   .offering-section > .back-course { justify-self: start; }
   .back-meta { color: var(--ink-2); font-weight: 500; }
   /* One inline run, so the underline is one piece; the padding keeps a 44 px target. */
-  .back-course { display: inline-block; padding-block: calc((var(--target-min) - 1.45em) / 2); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; line-height: 1.45; }
+  .back-course { display: inline-block; padding-block: calc((var(--target-min) - 1.45em) / 2); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; line-height: 1.45; }
   /* The way back to the course sits directly under the breadcrumb on every viewport. */
   .crumbs-row { display: grid; justify-items: start; gap: 0; min-width: 0; }
   .instructor-page .crumbs-row + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
@@ -244,7 +244,7 @@
   /* Wide: one pinned header names the columns and each section is a single row under it. */
   @container offerings (min-width: 56rem) {
     .list-head, .offering-list :global(.section-summary) { grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.6fr) 8rem; gap: 0 var(--space-4); }
-    .list-head { order: 1; position: sticky; inset-block-start: var(--shell-height); z-index: 2; display: grid; padding: var(--space-1) calc(var(--space-3) + 1px); border: 1px solid var(--line); border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+    .list-head { order: 1; position: sticky; inset-block-start: var(--shell-height); z-index: 2; display: grid; padding: var(--space-1) calc(var(--space-3) + 1px); border: 1px solid var(--line); border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
     .list-head > div, .offering-list :global(.section-summary .facts) { display: grid; grid-template-columns: minmax(11rem, 1.8fr) minmax(6.5rem, .8fr) minmax(8.5rem, 1fr); gap: 0 var(--space-4); }
     .offering-list :global(.instructor-list) { order: 2; border-block-start: 0; border-radius: 0 0 var(--radius-card) var(--radius-card); }
     .offering-list :global(.section-summary .facts) { grid-area: 1 / 2; padding-block-start: var(--space-1); }

@@ -368,7 +368,7 @@
         </DataTable>
       </div>
     {/if}
-    <a class="button secondary coverage-all" href="/schools">查看全部 {displayValue(overview.institutions.length)} 所學校 →</a>
+    <a class="button secondary coverage-all" href="/schools?view=all#directory">查看全部 {displayValue(overview.institutions.length)} 所學校 →</a>
   {:else}
     <EmptyState title="尚未收錄學校課程" />
   {/if}
@@ -377,7 +377,7 @@
 <style>
   .hero { display: flex; align-items: flex-start; gap: var(--space-4); }
   .hero img { flex: none; border-radius: var(--radius-panel); }
-  .eyebrow { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--t-sm); font-weight: 650; }
+  .eyebrow { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .eyebrow span { color: var(--brand-ink); }
   h1 { margin: 0; font-size: var(--t-hero); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); text-wrap: balance; }
   .dek { margin: var(--space-2) 0 0; color: var(--ink-2); }

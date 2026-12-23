@@ -126,8 +126,11 @@ test('search controls can be applied, and are described correctly, without JavaS
   try {
     const page = await context.newPage();
     await page.goto('/?term=all');
-    await expect(page.getByText('調整條件後按「搜尋」')).toBeVisible();
-    await expect(page.getByText(/會立即更新/)).toBeHidden();
+    // Nothing promises an immediate update, and the form has one button that works.
+    await expect(page.getByText(/立即更新/)).toHaveCount(0);
+    await page.getByRole('combobox', { name: /^學期/ }).selectOption('115-1');
+    await page.getByRole('search').getByRole('button', { name: '搜尋', exact: true }).click();
+    await expect(page).toHaveURL(/term=115-1/);
     await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
     await page.getByRole('button', { name: '套用排序' }).click();
     await expect(page).toHaveURL(/sort=enrolled/);

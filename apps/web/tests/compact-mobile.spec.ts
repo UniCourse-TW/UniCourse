@@ -95,7 +95,7 @@ async function layoutProblems(page: Page) {
   });
 }
 
-for (const [width, share, limit] of [[390, .64, 126], [320, .7, 200]] as const) {
+for (const [width, share, limit] of [[390, .64, 127], [320, .7, 200]] as const) {
   test(`compact results take far less height at ${width}px and lose no fact`, async ({ page }) => {
     await search(page, width);
     const rows = page.locator('.result');
@@ -114,7 +114,7 @@ for (const [width, share, limit] of [[390, .64, 126], [320, .7, 200]] as const) 
     const compact = await heights(page);
     expect(await facts()).toEqual(before);
     expect(average(compact)).toBeLessThan(average(full) * share);
-    // Untimed rows keep their budget, plus the 6px of giving every fact the same place on every card. The timetable now includes
+    // Untimed rows keep their budget, plus the 7px of 14px labels and of giving every fact the same place on every card. The timetable now includes
     // the actual clock intervals (including breaks) or an explicit verification notice.
     const timing = await rows.locator('.when').evaluateAll((cells) => cells.map((cell) =>
       cell.querySelector('.clock') || cell.textContent?.includes('鐘點未確認') ? cell.querySelectorAll('.line').length : 0));

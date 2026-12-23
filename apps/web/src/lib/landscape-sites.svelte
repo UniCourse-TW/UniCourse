@@ -97,11 +97,11 @@
     background: var(--table-head);
     color: var(--muted);
     font-size: var(--t-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .check-heading { text-align: center; }
   li:hover { background: var(--hover-row); }
-  .kind { color: var(--muted); font-size: var(--t-sm); font-weight: 600; line-height: 1.5; }
+  .kind { color: var(--muted); font-size: var(--t-sm); font-weight: 500; line-height: 1.5; }
   .third .kind { color: var(--ink-2); }
   .name { min-inline-size: 0; }
   .identity { display: flex; flex-wrap: wrap; column-gap: var(--space-2); align-items: baseline; min-inline-size: 0; }

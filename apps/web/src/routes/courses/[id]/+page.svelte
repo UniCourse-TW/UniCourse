@@ -460,7 +460,7 @@
   .muted { color: var(--muted); }
   .small { font-size: 0.8125rem; }
 
-  .back-compare { justify-self: start; padding-block: calc((var(--target-min) - 1.45em) / 2); font-size: var(--t-sm); font-weight: 600; line-height: 1.45; }
+  .back-compare { justify-self: start; padding-block: calc((var(--target-min) - 1.45em) / 2); font-size: var(--t-sm); font-weight: 500; line-height: 1.45; }
   .back-compare .muted { color: var(--ink-2); font-weight: 500; }
   .top-links { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); margin-block-end: calc(-1 * var(--space-5)); }
   /* One line: a long department shortens with 「…」 (full name in its tooltip) instead of wrapping under a stray 「/」. */
@@ -487,7 +487,7 @@
   .en { color: var(--ink-2); font-size: var(--t-base); overflow-wrap: anywhere; text-wrap: pretty; }
   .key-facts { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; font-size: var(--t-md); }
   .key-facts > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; }
-  .key-facts dt { color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+  .key-facts dt { color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .key-facts dd { margin: 0; color: var(--ink); }
   .key-facts .slot { display: block; }
   .key-facts .shared-room { color: var(--ink-2); }
@@ -507,7 +507,7 @@
   .actions-note { flex-basis: 100%; color: var(--ink-2); font-size: 0.8125rem; text-align: start; }
   .stored { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .save-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
-  .to-list { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+  .to-list { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .nowrap { white-space: nowrap; }
   .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
   .button:hover { background: var(--hover-row); }

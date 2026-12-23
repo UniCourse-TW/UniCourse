@@ -196,7 +196,7 @@
   .part.room { display: block; color: var(--ink-2); }
   .clock { display: inline-block; max-inline-size: 100%; }
   .missing, .sep { color: var(--muted); }
-  .folded summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
+  .folded summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; cursor: pointer; }
   .folded summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .extra { grid-column: 1 / -1; }
   .with-lead .extra { grid-column: 2 / -1; }

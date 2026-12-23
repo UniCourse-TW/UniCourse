@@ -144,7 +144,7 @@
   .note { margin: var(--space-1) 0 var(--space-2); color: var(--ink-2); font-size: var(--t-base); }
   .saved { color: var(--muted); }
   .find { display: grid; gap: var(--space-1); margin-block-end: var(--space-2); }
-  .find label { color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+  .find label { color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .find input { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: inherit; font-size: 1rem; }
   .count { margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .side-wrap { margin-block-start: var(--space-3); }
@@ -152,7 +152,7 @@
   .side:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .letter { display: inline-grid; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; margin-inline-end: var(--space-1); border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); font-weight: 750; vertical-align: middle; }
   .side-stack { display: none; }
-  .side-legend { display: grid; gap: var(--space-1); margin: var(--space-2) 0; padding: 0; list-style: none; font-size: var(--t-sm); font-weight: 650; }
+  .side-legend { display: grid; gap: var(--space-1); margin: var(--space-2) 0; padding: 0; list-style: none; font-size: var(--t-sm); font-weight: 500; }
   .sub-inline { margin-inline-start: var(--space-1); color: var(--ink-2); font-weight: 450; }
   .srow { padding-block: var(--space-2); border-block-start: 1px solid var(--line); }
   .srow h4 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
@@ -176,7 +176,7 @@
   .pick input:disabled { opacity: 1; }
   .mono { font-family: var(--font-mono); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--space-1) var(--space-2); }
-  .source { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+  .source { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .none { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--t-base); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 40rem) {

@@ -81,6 +81,13 @@
 @media (max-width: 40rem) and (min-height: 30rem) {
   .uc-plan .wide { display: none; }
   .uc-plan .priority { display: inline-block; }
+  /* Everything before the action fits one screen: short rows, and details one tap away. */
+  html:not([data-large-text]) .uc-plan :is(.settings, .choices, .more) h2 { font-size: var(--t-lg); }
+  html:not([data-large-text]) .uc-plan .limits { gap: var(--space-2); margin-block: var(--space-1); }
+  html:not([data-large-text]) .uc-plan .limits label { grid-template-columns: auto minmax(3.5rem, 1fr); align-items: center; font-size: var(--t-sm); }
+  html:not([data-large-text]) .uc-plan .panel { padding-block: var(--space-2); }
+  html:not([data-large-text]) .uc-plan .order { margin-block: 0; }
+  html:not([data-large-text]) .uc-plan .order .help { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   html:not([data-large-text]) .uc-plan .to-generate { display: none; }
   html:not([data-large-text]) .uc-plan .submit {
     position: sticky;

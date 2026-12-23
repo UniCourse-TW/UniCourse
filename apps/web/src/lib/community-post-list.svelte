@@ -89,7 +89,7 @@
     color: var(--muted);
     background: var(--table-head);
     font-size: max(0.8125rem, var(--t-sm));
-    font-weight: 600;
+    font-weight: 500;
   }
   .cols span:not(:first-child) { text-align: end; }
   ol { margin: 0; padding: 0; list-style: none; }

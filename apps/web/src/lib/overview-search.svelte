@@ -104,6 +104,7 @@
     value, label: value === 'relevance' ? filters.query ? '關聯性' : '學期新到舊' : label
   })));
   let pendingFilters = $state(false);
+  let formVersion = $state(0);
   /** One status for every state of the page: it stays mounted, so each change of the list is read out. */
   let suggested = $derived(isEmpty && search.preview.length > 0 && !pendingFilters);
   let announcement = $derived(pending ? '正在搜尋…' : !result ? '' : suggested ? `原關鍵字無完全相符的班次，建議查詢有 ${search.alternatives[0].total} 班` : isEmpty ? '0 班次，沒有符合條件的課程'
@@ -234,6 +235,10 @@
     if (type === 'form' && pendingFilters) {
       expanded = false;
       pendingFilters = false;
+    } else if (type === 'popstate' && pendingFilters) {
+      // Back or forward shows another applied search: its form starts from that search, not from the draft.
+      pendingFilters = false;
+      formVersion++;
     }
     const restore = type === 'goto' || type === 'link' || type === 'enter' ? takeRestore(page.url.pathname + page.url.search) : null;
     if (restore) {
@@ -289,7 +294,7 @@
     : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:clip={queryFits && !pendingFilters}>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
-      {#if allDemo}<Badge label="全為示範資料" tone="demo" />{/if}
+      {#if allDemo}<Badge label={totalPages > 1 ? '本頁皆為示範資料' : '全為示範資料'} tone="demo" />{/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
   {/if}
@@ -311,9 +316,9 @@
 
 {#snippet toolbar()}
 <section class="toolbar" aria-label="搜尋與篩選">
-  <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters collapsible={Boolean(result?.total)}
+  {#key formVersion}<OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters collapsible={Boolean(result?.total)}
     invalidDay={search.invalidDay} invalidCredits={search.invalidCredits} externalSort={Boolean(result)} invalidId={invalid && !search.invalidExtra ? 'search-problem' : undefined}
-    keywordHint={invalid && !search.invalidExtra ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} applied={hasFilters ? activeFilters : undefined} />
+    keywordHint={invalid && !search.invalidExtra ? `目前 ${displayValue(Array.from(filters.query).length)} 字${/\n/.test(filters.query) ? '、含換行' : ''}；最多 100 字、不可換行` : undefined} applied={hasFilters ? activeFilters : undefined} />{/key}
 </section>
 {/snippet}
 
@@ -431,7 +436,7 @@
   {:else if !result.total}
     {@const alternative = search.alternatives[0]}
     <div class="empty-recovery">
-      <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty collapsible={Boolean(alternative)}
+      {#key formVersion}<OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty collapsible={Boolean(alternative)}
         departmentHint={search.departmentProblem === 'missing'
           ? `${schoolName}的收錄資料沒有「${filters.department}」。請更改或移除開課單位。`
           : search.departmentProblem === 'ambiguous' ? `${schoolName}有多個單位符合「${filters.department}」，請選擇完整名稱。` : undefined}
@@ -439,7 +444,7 @@
           ? `有 ${displayValue(search.wider.withoutExtra)} 班符合基本條件，但沒有一班符合「${extraLabels.map(({ label }) => label).join('、')}」。${filters.period ? '請確認學校使用的節次代號。' : ''}`
           : alternative ? undefined
           : search.wider.allTerms === 0 ? '目前條件下，全部學期都查無符合的班次。'
-          : '可改用較短的課名、完整課號或教師姓名。'} />
+          : '可改用較短的課名、完整課號或教師姓名。'} />{/key}
       {#if alternative && !pendingFilters}
         <nav class="empty-examples" aria-label="搜尋建議">
           <strong>{alternative.label}{#if suggested} · <span id="apply-suggestion">套用建議，查看全部班次</span>{/if}</strong>
@@ -511,7 +516,7 @@
           <h2>依校瀏覽：{filters.school ? '其他學校中' : ''}收錄學期最多的 {browseSchools.length} 校</h2>
           <ul>{#each browseSchools as school (school.slug)}<li><a class="quick-chip" href={`/schools/${encodeURIComponent(school.slug)}`}><span class="browse-name">{school.name}</span><span class="ui-tabular">收錄 {school.termCount} 期</span><span aria-hidden="true">→</span></a></li>{/each}</ul>
         {/if}
-        <a class="text-action" href="/schools">看所有學校 <span aria-hidden="true">→</span></a>
+        <a class="text-action" href="/schools?view=all#directory">看所有學校 <span aria-hidden="true">→</span></a>
       </nav>
     </div>
   {:else}
@@ -539,7 +544,7 @@
           </select></label>
           <noscript><button class="button secondary" form="course-search">套用分組</button></noscript>
           {#if facetEntries.length > 1}
-            <p><strong>本頁{facetLabel}</strong> {pendingFilters ? `選取後，按「搜尋」套用所有修改。` : `選取後篩選全部結果。`}</p>
+            <p><strong>本頁{facetLabel}</strong> {pendingFilters ? '選取後，和其他修改一起套用。' : `選取後篩選全部結果。`}</p>
             {@render facets()}
           {/if}
         </div>
@@ -630,7 +635,7 @@
   .search-header { overflow-wrap: anywhere; container-type: inline-size; }
   .has-results { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: center; }
   .result-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: end; column-gap: var(--space-2); }
-  .jump-results { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
+  .jump-results { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 500; }
   @media (max-width: 56rem) {
     .results-list { scroll-margin-block-start: calc(var(--target-min) + var(--space-2)); }
   }
@@ -659,7 +664,7 @@
   .density button:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
   .imported-note { margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .result-top { position: relative; z-index: 5; }
-  .result-top summary { min-height: var(--target-min); padding-inline: var(--space-1); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
+  .result-top summary { min-height: var(--target-min); padding-inline: var(--space-1); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; }
   .result-top details[open] summary { color: var(--ink); }
   .display-options { display: grid; gap: var(--space-2); position: absolute; inset: 100% 0 auto auto; z-index: 3; width: min(24rem, 100%); max-block-size: min(26rem, 45vh); overflow: auto; padding: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-card); background: var(--panel-raised); color: var(--ink-2); font-size: var(--t-sm); }
   .display-options p { margin: 0; text-wrap: pretty; }
@@ -686,7 +691,7 @@
   mark { background: none; color: inherit; font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; text-decoration-color: color-mix(in srgb, var(--brand) 70%, transparent); }
   .mobile-jump.text-action { display: none; }
   .saved-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--space-2); padding-inline: var(--space-2); background: var(--brand-wash); }
-  .saved-actions a { display: inline-flex; align-items: center; min-height: var(--target-min); font-size: var(--t-sm); font-weight: 650; }
+  .saved-actions a { display: inline-flex; align-items: center; min-height: var(--target-min); font-size: var(--t-sm); font-weight: 500; }
   .page-pin, .pin-saved.text-action { display: none; }
   .pin-context { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
   /* Large text: the two links fill the bar, so the position gives way rather than showing half a character. */
@@ -763,7 +768,7 @@
       display: grid; grid-template-columns: var(--search-grid); gap: 0 var(--space-3); align-items: center;
       position: sticky; top: var(--shell-height); z-index: 4;
       padding: 0 var(--space-3); border-block-end: 1px solid var(--line); border-start-start-radius: var(--radius-panel); border-start-end-radius: var(--radius-panel);
-      background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650;
+      background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500;
     }
     .head-facts { display: grid; grid-template-columns: var(--search-facts); align-items: center; gap: 0 var(--space-4); }
     .head-save { text-align: end; }
@@ -799,7 +804,7 @@
     :global(html:not([data-large-text])) .result-top > .imported-note.pinned { display: none; }
 
     .pin-context { order: 1; text-align: end; }
-    .pin-saved.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
+    .pin-saved.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; }
     .pin-saved svg { flex: none; inline-size: 1.15em; block-size: 1.15em; }
     .pin-saved + .mobile-jump.text-action { margin-inline-start: 0; }
   }

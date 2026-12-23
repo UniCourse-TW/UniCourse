@@ -91,6 +91,11 @@
   function showMore() {
     more.open = true;
   }
+  /** A changed preference opens its best plan among those already found, without a new search. */
+  async function openPreferred() {
+    await tick();
+    if (result?.plans.length) index = arrange(result.plans, order, current)[0];
+  }
   /** Phones start with the list folded into its count: most plans include everything. */
   let listOpen = $state(true);
   const showSections = () => { listOpen = true; };
@@ -308,11 +313,11 @@
             <h2 id="sections" tabindex="-1">候選班次 <span class="muted ui-tabular">納入 {request.offeringIds.length} / {ids.length} 班</span></h2>
             <button type="button" class="quiet" disabled={request.offeringIds.length === ids.length} onclick={() => excluded = excluded.filter((id) => !ids.includes(id))}>全部納入</button>
           </div>
-          <p class="help">「必留」一定排入，其餘由系統挑選。{#if repeated}同校同課號最多選一班{repeated === 'titles' ? '，專題名稱不同也算同一門' : ''}。{/if}</p>
           <CreditNotice offerings={current.filter((o) => request.offeringIds.includes(o.id))} />
           {#if empty}<p role="alert">請至少納入一個班次。</p>{/if}
           <details class="sections" bind:open={listOpen}>
           <summary>{listOpen ? '收合班次' : '逐班調整納入與必留'}{#if !listOpen}<span class="names">{[...new Set(current.map((o) => o.title))].slice(0, 3).join('、')}{new Set(current.map((o) => o.title)).size > 3 ? '等' : ''}</span>{/if}</summary>
+          <p class="help">「必留」一定排入，其餘由系統挑選。{#if repeated}同校同課號最多選一班{repeated === 'titles' ? '，專題名稱不同也算同一門' : ''}。{/if}</p>
           {#if current.length > 5}<a class="skip to-generate" href="#generate">跳到產生課表 ↓</a>{/if}
           <ul class="list">
             {#each current as o (o.id)}
@@ -343,7 +348,6 @@
               </li>
             {/each}
           </ul>
-          </details>
           <div class="add">
             <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>找清大課程</a>
             <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>找陽明交大課程</a>
@@ -355,10 +359,11 @@
             </details>
           {/if}
           {@render latest?.()}
+          </details>
         </section>
 
         <section class="panel more" aria-label="更多條件">
-          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只改變最多五份方案的排列，不影響搜尋、分數、編號與匯出。" />
+          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="決定先打開哪一份。方案編號、分數與匯出都不變。" onchange={openPreferred} />
           <!-- An invalid field in a closed panel cannot take focus, and the browser would then refuse to submit without a word. -->
           <details bind:this={more} oninvalidcapture={showMore}>
             <summary><strong>更多條件</strong> <span class="active ui-tabular">{active.join(' · ')}</span></summary>
@@ -408,7 +413,7 @@
   {#if completed && (result || previous)}
     <Results result={completed.result} request={completed.request} {current} {term} creditGuide={{ total: completed.total }}
       stale={!result} {pending} restorePrevious={previous ? restorePrevious : undefined} hasError={Boolean(error)}
-      {exportable} {showMore} {showSections} {retryWithMinimum} bind:index bind:order />
+      {exportable} {showMore} {showSections} {openPreferred} {retryWithMinimum} bind:index bind:order />
   {/if}
 </div>
 
