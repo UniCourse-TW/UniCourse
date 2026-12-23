@@ -1190,7 +1190,8 @@
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 600; line-height: 1.4; list-style: none; }
-    .enhanced .key { position: static; margin-block-start: calc(-1 * var(--space-3)); box-shadow: none; }
+    /* `auto`: a grid item keeps its z-index even when static, and would cover the bar while the two pass each other. */
+    .enhanced .key { position: static; z-index: auto; margin-block-start: calc(-1 * var(--space-3)); box-shadow: none; }
     /* No height of its own, so nothing below moves when it appears or opens. */
     .key-bar { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: block; block-size: 0; visibility: hidden; }
     .key-bar.shown { visibility: visible; }
