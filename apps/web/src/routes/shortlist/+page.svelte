@@ -435,7 +435,8 @@
   .empty { padding: var(--space-8) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); text-align: center; }
   .empty h2 { margin: 0; font-size: var(--t-lg); }
   .empty p { max-inline-size: 32rem; margin: var(--space-2) auto var(--space-4); color: var(--ink-2); font-size: var(--t-base); text-wrap: pretty; }
-  .compare-form { display: grid; gap: var(--space-4); margin: 0; }
+  /* Limit the track to the list width even when the selected names occupy a single line. */
+  .compare-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0; }
   /* In the page flow by default (phones, large text, short screens), so it never covers a section. */
   .compare-top, .compare-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .compare-top:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }

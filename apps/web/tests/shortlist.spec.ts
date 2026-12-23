@@ -1111,6 +1111,28 @@ test('a long phone list ends with the same comparison as its top', async ({ page
   await expect(page).toHaveURL(`/shortlist/compare?ids=${kept.join('.')}`);
 });
 
+test('long selected titles leave the desktop shortlist and all four swap choices within reach', async ({ page }) => {
+  const ids = await currentIds(page, 6);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  // Stress the single-line preview independently of the short course names in the seed.
+  await page.locator('.compare-top .picks').evaluate((node) => {
+    node.append('跨領域專題研討與實作'.repeat(16));
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await expect(page.getByRole('link', { name: '查看已選' })).toBeInViewport({ ratio: 1 });
+  await page.locator('.pick input:not(:checked)').first().click();
+  const choices = page.getByRole('group', { name: /換掉哪一班/ }).getByRole('button', { name: /^換掉/ });
+  await expect(choices).toHaveCount(4);
+  const tops = await choices.evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+  for (const choice of await choices.all()) {
+    await choice.focus();
+    expect(await uncovered(choice)).toBe(true);
+  }
+});
+
 test('on a desktop the pinned compare row leaves focused controls visible, and large text unpins it', async ({ page }) => {
   const ids = await currentIds(page, 6);
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
