@@ -126,8 +126,8 @@
   header p + p { color: var(--muted); font-size: var(--t-sm); }
   @media (min-width: 60rem) {
     header { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); }
-    header nav, h1 { flex: 1 0 100%; }
-
+    header nav, h1 { flex: 0 1 auto; }
+    h1 { margin-inline-end: auto; }
   }
   @media (max-width: 40rem) { header { margin-block-end: var(--space-2); } }
   noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }

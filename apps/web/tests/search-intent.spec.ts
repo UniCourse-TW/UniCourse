@@ -382,3 +382,22 @@ test('return after using global navigation follows the last saved row across wid
   await expect(page.locator(`[data-offering="${id}"]`)).toBeFocused();
   await expect(link).toBeInViewport();
 });
+
+test('a native disclosure opened while scripts are loading stays open after hydration', async ({ page }) => {
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'script') await waiting;
+    await route.continue();
+  });
+  await page.goto('/?q=zzzz-no-such-course&term=all', { waitUntil: 'commit' });
+  const panel = page.locator('details.advanced');
+  try {
+    await panel.locator('summary').click();
+    await expect(panel.getByLabel('開課單位', { exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('button', { name: '清除關鍵字' })).toBeVisible();
+  await expect(panel.getByLabel('開課單位', { exact: true })).toBeVisible();
+});

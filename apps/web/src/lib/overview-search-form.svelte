@@ -63,7 +63,8 @@
   const creditErrorId = `${departmentOptions}-credits`;
   let dayError = $derived(Boolean(invalidDay));
   let creditError = $derived(Boolean(invalidCredits));
-  // Native disclosure changes must survive the draft notice replacing the applied filters.
+  // On first load the native disclosure may already be open. Leave it untouched until
+  // hydration has finished, except when a validation error requires it to be open.
   let advancedOpen = $derived(Boolean(invalidDay || invalidCredits || (collapsible && expanded)));
   const sortLabelId = `${departmentOptions}-sort`;
   const applyNoteId = `${departmentOptions}-apply`;
@@ -90,7 +91,11 @@
   let units = $derived(draftSchool === selectedSchool ? departments : null);
   let keyword = $state<HTMLInputElement>();
   let ready = $state(false);
-  $effect(() => { ready = true; });
+  let advanced = $state<HTMLDetailsElement>();
+  $effect(() => {
+    if (!ready && advanced?.open) advancedOpen = true;
+    ready = true;
+  });
 
   function clearKeyword() {
     if (!keyword) return;
@@ -161,7 +166,8 @@
     {#if filters}
       {#if inlineDepartment}{@render departmentField(filters.department)}{/if}
       <div class="form-foot" class:without-chips={!applied || pendingFilters}>
-        <details class="advanced" bind:open={advancedOpen} oninput={() => pendingFilters = true}>
+        <details class="advanced" bind:this={advanced} {...(ready || advancedOpen ? { open: advancedOpen } : {})}
+          ontoggle={(event) => advancedOpen = event.currentTarget.open} oninput={() => pendingFilters = true}>
           <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
             {#if !inlineDepartment}{@render departmentField(filters.department)}{/if}
