@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { afterNavigate, beforeNavigate } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import type { Offering, School } from '@unicourse/api-client';
@@ -125,6 +125,18 @@
     expanded = true;
     await tick();
     menu.focus();
+  }
+
+  let enhanced = $state(false);
+  let compact = $state(false);
+  onMount(() => {
+    enhanced = true;
+    try { compact = sessionStorage.getItem('uc:compact-search') === '1'; } catch { /* Optional display preference. */ }
+  });
+
+  function toggleCompact() {
+    compact = !compact;
+    try { sessionStorage.setItem('uc:compact-search', compact ? '1' : '0'); } catch { /* Keep it for this view. */ }
   }
 
   let displayMenu = $state<HTMLDetailsElement>();
@@ -381,7 +393,7 @@
     {/if}
     </div>
   {:else if !result.total}
-    {@const alternative = search.alternative}
+    {@const alternative = search.alternatives[0]}
     <div class="empty-recovery">
       <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty
         departmentHint={search.departmentProblem === 'missing'
@@ -394,11 +406,13 @@
       {#if !pendingFilters}
         {#if alternative}
           <nav class="empty-examples" aria-label="搜尋建議">
-            <strong>{alternative.schoolName ? '分開搜尋課名與學校' : '試試完整課名'}</strong>
-            <a class="widen found" href={overviewSearchHref({ ...filters, ...alternative })}>
-              <span>{[alternative.query, alternative.schoolName, alternative.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
-              <span class="ui-tabular">{displayValue(alternative.total)} 班</span>
-            </a>
+            <strong>{alternative.label}</strong>
+            {#each search.alternatives as choice (choice.query)}
+              <a class="widen found" href={overviewSearchHref({ ...filters, ...choice })}>
+                <span>{[choice.query, choice.schoolName, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
+                <span class="ui-tabular">{displayValue(choice.total)} 班</span>
+              </a>
+            {/each}
           </nav>
         {/if}
         {#if hasFilters && canWiden}
@@ -475,6 +489,9 @@
           </details>
         {/key}
       {/if}
+      {#if enhanced && (courses.length > 1 || compact)}
+        <button class="density" aria-pressed={compact} onclick={toggleCompact}>精簡顯示</button>
+      {/if}
       <div class="result-guide">{@render meterKey()}</div>
     </div>
     {#if pinned || totalPages > 1}
@@ -497,7 +514,7 @@
         <span class="head-course">{@render sortLink('title', '課程')}</span>
         <span class="head-facts">
           <span aria-hidden="true">教師</span>
-          <span aria-hidden="true">時間地點</span>
+          <span aria-hidden="true">{compact ? '上課時間' : '時間地點'}</span>
           <span aria-hidden="true">學分</span>
           <span>{@render sortLink('enrolled', '修課／名額')}{#if hasEnrollment && enrollmentMax > 1}<small class="head-scale">滿格 {displayValue(enrollmentMax)} 人</small>{/if}</span>
         </span>
@@ -523,7 +540,7 @@
     </div>
     {#snippet resultItem(course: Offering, level: 'h2' | 'h3')}
       <article class="result">
-        <SectionSummary offering={course} linkLabel={which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={filters.term !== 'all'}
+        <SectionSummary {compact} offering={course} linkLabel={which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={filters.term !== 'all'}
           scaleMax={enrollmentMax} scheduleLimit={1} linkTeachers markLink>
           {#snippet titleText()}<span class="course-title" title={course.title}>{@render markMatch(course.title)}</span>{/snippet}
           {#snippet teacherText(name: string)}{@render markMatch(name)}{/snippet}
@@ -575,6 +592,9 @@
   .active-chip.default-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--control-line); color: var(--ink-2); font-weight: 550; }
   .active-filters .clear { gap: 0; }
   .clear:hover, .active-chip:hover { text-decoration: underline; }
+  .density { min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); background: transparent; border: 0; border-radius: var(--radius-control); font: inherit; font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
+  .density[aria-pressed="true"] { background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--brand-ink); }
+  .density:hover { text-decoration: underline; }
   .result-top { position: relative; z-index: 5; }
   .result-top summary { min-height: var(--target-min); padding-inline: var(--space-1); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
   .result-top details[open] summary { color: var(--ink); }

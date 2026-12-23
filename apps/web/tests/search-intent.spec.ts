@@ -145,3 +145,51 @@ test('large text keeps the query in one field and the clear button finger-sized'
   await page.locator('.advanced summary').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test('a missed course code or two keywords offer counted choices without submitting them', async ({ page }) => {
+  for (const code of ['DEMO+201', 'demo-201']) {
+    await page.goto('/?q=' + code + '&term=115-1&school=nthu');
+    const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+    await expect(link).toHaveAccessibleName('DEMO201 1 班');
+    await link.click();
+    await expect(page.getByRole('article')).toContainText('線性代數');
+  }
+  await page.goto('/?q=線性代數+王示範&term=115-1&school=nthu&credits=3');
+  const links = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveAccessibleName('線性代數 1 班');
+  await expect(links.last()).toHaveAccessibleName(/王示範 [1-9]\d* 班/);
+  await expect(page.getByRole('searchbox')).toHaveValue('線性代數 王示範');
+  await links.last().click();
+  await expect(page.getByRole('article').first()).toContainText('王示範');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+    q: '王示範', school: 'nthu', term: '115-1', credits: '3'
+  });
+  await page.goto('/?q=線性代數+週二&term=115-1');
+  await page.getByRole('link', { name: '線性代數・週二 1 班' }).click();
+  await expect(page.getByRole('article')).toContainText('線性代數');
+  expect(new URL(page.url()).searchParams.get('day')).toBe('2');
+  await page.goto('/?q=線性代數+週二&term=115-1&day=3');
+  await expect(page.getByRole('link', { name: /線性代數・週二/ })).toHaveCount(0);
+});
+
+test('compact search results retain section links and restore details after a return', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?school=nthu&term=all', { waitUntil: 'networkidle' });
+  const rows = page.locator('.results-list');
+  const first = rows.getByRole('article').first();
+  const control = page.getByRole('button', { name: '精簡顯示' });
+  const height = (await rows.boundingBox())!.height;
+  await control.click();
+  await expect(first.locator('.dept')).toHaveCount(0);
+  await expect(first.locator('.teachers a').first()).toBeVisible();
+  await expect(first.getByRole('button', { name: /加入候選/ })).toBeVisible();
+  expect((await rows.boundingBox())!.height).toBeLessThan(height);
+  await first.locator('[data-offering]').click();
+  await page.waitForURL(/\/courses\//);
+  await page.goBack();
+  await expect(control).toHaveAttribute('aria-pressed', 'true');
+  await expect(first.locator('[data-offering]')).toBeFocused();
+  await control.click();
+  await expect(first.locator('.dept')).toBeVisible();
+});

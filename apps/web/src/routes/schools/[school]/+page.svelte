@@ -128,7 +128,7 @@
     <div class="school-actions">
       <form class="term-lookup" action="/" method="GET" role="search" aria-label="查本校課程">
         <input type="hidden" name="school" value={school.slug} />
-        <input class="lookup-query" name="q" type="search" maxlength="100" placeholder="課名、教師或課號" aria-label="本校課程關鍵字" />
+        <input class="lookup-query" name="q" type="search" maxlength="100" placeholder="搜尋本校課程" aria-label="本校課程關鍵字" />
         <FilterSelect name="term" label="查課學期" allLabel={null} value="all" options={[{ value: 'all', label: '所有收錄學期' }, ...termOptions]} />
         <button class="browse-button browse-primary">查本校課程</button>
         {#if institution?.website && isHttpUrl(institution.website)}<a class="browse-button" href={institution.website} rel="external">官網 ↗</a>{/if}

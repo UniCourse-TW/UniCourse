@@ -142,7 +142,7 @@
 
     {#if pathname !== '/' && page.status < 400}
       <form class="quick-search" role="search" aria-label="跨校查課" method="GET" action="/">
-        <input name="q" type="search" maxlength="100" required placeholder="課名、教師或課號" aria-label="跨校查課關鍵字" />
+        <input name="q" type="search" maxlength="100" required placeholder="跨校查課" aria-label="跨校查課關鍵字" />
         <button aria-label="查課">{@render searchIcon()}</button>
       </form>
     {/if}

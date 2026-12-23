@@ -3,7 +3,7 @@ import { safeNext } from '$lib/community-paths';
 import { coverage, hasImportedOfferings } from '$lib/institutions';
 import { overviewSearchHref, searchExamples, searchPageSize, searchSorts, type OverviewSearchFilters } from '$lib/overview-paths';
 import { catalog } from '$lib/server/catalog';
-import { searchSuggestion } from '$lib/server/search-suggestion';
+import { searchSuggestions } from '$lib/server/search-suggestion';
 import type { Actions, PageServerLoad } from './$types';
 
 function editDistance(left: string, right: string) {
@@ -140,20 +140,19 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     empty && (scope.school || scope.term || scope.department || hasExtra) ? countIn({}) : null,
     empty && hasExtra ? countIn(courseScope) : null
   ]);
-  const suggestion = empty && !departmentProblem ? searchSuggestion(query, school, schools?.data ?? []) : null;
+  const proposals = empty && !departmentProblem ? searchSuggestions(query, school, schools?.data ?? [], extra.day) : [];
   // Verify the proposed query via the same API and filters. Widen only the
   // term if needed, and label that change in the link.
-  async function verifySuggestion() {
-    if (!suggestion) return null;
-    const target = { ...scope, school: suggestion.school || undefined };
+  async function verifySuggestion(suggestion: typeof proposals[number]) {
+    const target = { ...scope, day: suggestion.day, school: suggestion.school || undefined };
     const total = await countIn(target, suggestion.query);
     if (total) return { ...suggestion, term, total };
     if (total !== 0 || !scope.term) return null;
     const acrossTerms = await countIn({ ...target, term: undefined }, suggestion.query);
     return acrossTerms ? { ...suggestion, term: 'all', total: acrossTerms } : null;
   }
-  const alternative = await verifySuggestion();
-  const nearby = empty && !alternative && !departmentProblem ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
+  const alternatives = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
+  const nearby = empty && !alternatives.length && !departmentProblem ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
   }).catch(() => null))) : [];
   const candidates = new Set(nearby.flatMap((response) => (response?.data?.courses ?? []).flatMap(({ title, titleEn, courseCode, instructors }) =>
@@ -162,7 +161,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .filter(({ distance }) => distance <= (chars.length < 7 ? 1 : 2))
     .sort((left, right) => left.distance - right.distance).slice(0, 5).map(({ text }) => text);
 
-  const exampleQueries = empty && !alternative && !departmentProblem && !suggestions.length
+  const exampleQueries = empty && !alternatives.length && !departmentProblem && !suggestions.length
     ? (await Promise.all(searchExamples.filter((example) => example !== query).map(async (example) => {
         const response = await client.GET('/api/courses', { params: { query: { q: example } } }).catch(() => null);
         return response?.data?.length ? [example] : [];
@@ -181,7 +180,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     terms: term !== 'all' && !options.includes(term) ? [term, ...options] : options,
     content: {
       kind: 'search' as const, filters, page, totalPages, result: result?.data ? { ...result.data, courses: result.data.courses.slice(0, searchPageSize) } : null,
-      alternative, departmentProblem, suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
+      alternatives, departmentProblem, suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
       invalid: result?.response.status === 400,
       invalidExtra: result?.response.status === 400 && hasExtra && !/[\r\n]/.test(query) && Array.from(query).length <= 100,
       departments: departments?.data ?? [...new Set((result?.data?.courses ?? []).flatMap((course) => course.department ? [course.department] : []))].sort()
