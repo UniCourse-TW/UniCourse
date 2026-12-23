@@ -296,6 +296,90 @@ test('a course picked by hand stays with the post, and an emptied form follows t
   expect(await response.json()).toMatchObject({ type: 'question', school: 'nycu', courseCode: 'DEMO101', tags: [] });
 });
 
+test('writing about another course asks whether to resume or discard the unsent post', async ({ page }) => {
+  const username = await signUp(page);
+  const { seen } = prompts(page);
+  const compose = page.locator('.compose');
+  const title = compose.getByLabel('標題', { exact: true });
+  const content = compose.getByLabel('內容', { exact: true });
+  const publish = compose.getByRole('button', { name: '發表', exact: true });
+  const choice = compose.getByRole('group', { name: '你有一篇未發表的草稿' });
+  const resume = choice.getByRole('button', { name: '續寫原稿' });
+  const mine: [string, string, string, string] = ['question', 'nthu', 'DEMO202', '作業'];
+
+  /** 寫心得 is only listed while the forum has few posts, so follow a link with the same address. */
+  const write = (school: string, courseCode: string) => page.evaluate((href) => {
+    const link = document.createElement('a');
+    link.href = href;
+    document.querySelector('main')!.append(link);
+    link.click();
+    link.remove();
+  }, `/forum?${new URLSearchParams({ type: 'article', compose: '1', school, courseCode })}`);
+
+  await page.goto('/forum?school=nthu&courseCode=DEMO202&compose=1');
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  await title.fill(`${username} 甲課`);
+  await content.fill('只談甲課');
+  await compose.getByRole('textbox', { name: '標籤' }).fill('作業');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: /^移除篩選：學校/ }).click();
+  await expect(page).toHaveURL(/\/forum$/);
+
+  await write('nycu', 'DEMO101');
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  await expect(choice).toBeVisible();
+  await expect(choice).toContainText(`${username} 甲課`);
+  await expect(choice).toContainText('國立清華大學 DEMO202');
+  await expect(choice).toContainText('國立陽明交通大學 DEMO101');
+  await expect(resume).toBeFocused();
+  await expect(publish).toBeHidden();
+  // Closing decides nothing.
+  await page.keyboard.press('Escape');
+  await expect(compose.locator('summary')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(resume).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(choice).toBeHidden();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue(`${username} 甲課`);
+  await expect(content).toHaveValue('只談甲課');
+  await expectFiledUnder(compose, mine);
+  // Once answered, the button goes straight back to the draft; following a link asks again,
+  // also when the address already has `compose=1` or does not change at all.
+  await page.keyboard.press('Escape');
+  await compose.locator('summary').click();
+  await expect(title).toBeFocused();
+  await page.keyboard.press('Escape');
+  await write('nthu', 'DEMO201');
+  await expect(choice).toContainText('國立清華大學 DEMO201');
+  await page.keyboard.press('Escape');
+  await write('nycu', 'DEMO101');
+  await expect(choice).toContainText('國立陽明交通大學 DEMO101');
+  await resume.click();
+  await page.keyboard.press('Escape');
+  await write('nycu', 'DEMO101');
+  await expect(resume).toBeFocused();
+  await expectFiledUnder(compose, mine);
+
+  await choice.getByRole('button', { name: '捨棄原稿，改寫 DEMO101' }).click();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue('');
+  await expect(content).toHaveValue('');
+  await expect(compose.locator('.cm-count').first()).toHaveText('0 / 20,000');
+  await expectFiledUnder(compose, ['article', 'nycu', 'DEMO101', '']);
+  await title.fill(`${username} 乙課`);
+  await content.fill('只談乙課');
+  await publish.click();
+  await expect(page).toHaveURL(/\/forum\/\d+$/);
+  const id = Number(page.url().split('/').pop());
+  threads.push(id);
+  const response = await page.request.get(`${API}/api/posts/${id}`);
+  expect(await response.json()).toMatchObject({ type: 'article', title: `${username} 乙課`, content: '只談乙課', school: 'nycu', courseCode: 'DEMO101', tags: [] });
+  expect(seen).toEqual([]);
+});
+
 test('an unsent rating asks before leaving the course, not between its terms or once saved', async ({ page }) => {
   await signUp(page);
   const { seen, answer } = prompts(page);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { deserialize, enhance } from '$app/forms';
+  import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { profileHref } from '$lib/community-paths';
   import { parseTags } from '$lib/community-format';
@@ -35,6 +36,10 @@
   let hydrated = $state(false);
   let details: HTMLDetailsElement | undefined = $state();
   let titleInput: HTMLInputElement | undefined = $state();
+  let contentInput: HTMLTextAreaElement | undefined = $state();
+  let resumeButton: HTMLButtonElement | undefined = $state();
+  /** Set while the writer has to choose between the unsent post and the course they just picked. */
+  let choice = $state.raw<{ title: string; next: Draft }>();
   let submitting = $state(false);
   let disconnected = $state(false);
   let dialog: HTMLDialogElement;
@@ -59,6 +64,46 @@
 
   function followPrefill() {
     if (!unsent() && school === seedSchool && type === seedType) seed = draft;
+  }
+
+  // A link that opens the form (寫心得) names the course to write about. If an edited form kept another
+  // course, ask instead of showing the old text as if it were for the new one. Pagination carries
+  // `compose=1` along without changing the prefill, so it neither opens the drawer nor asks.
+  afterNavigate(({ from, to }) => {
+    if (!from || !to || from.url.pathname !== to.url.pathname) return;
+    const changed = ['type', 'school', 'courseCode'].some((name) => from.url.searchParams.get(name) !== to.url.searchParams.get(name));
+    if (to.url.searchParams.get('compose') !== '1') choice = undefined;
+    else if (changed || from.url.href === to.url.href) {
+      const same = school === draft.school && courseCode.trim().toLowerCase() === draft.courseCode.toLowerCase();
+      choice = draft.courseCode && !same ? { title: titleInput?.value.trim() ?? '', next: draft } : undefined;
+      open = true;
+      void focusTitle();
+    }
+  });
+
+  function resume() {
+    choice = undefined;
+    void focusTitle();
+  }
+
+  function discard() {
+    if (!choice) return;
+    seed = choice.next;
+    // Set every field: a seed value that did not change would leave the old input in place.
+    type = seedType;
+    school = seedSchool;
+    courseCode = seedCourse;
+    tags = parseTags(seedTags).slice(0, MAX_TAGS);
+    tagText = '';
+    if (titleInput) titleInput.value = seed.title;
+    if (contentInput) contentInput.value = seed.content;
+    contentLength = [...seed.content].length;
+    disconnected = false;
+    resume();
+  }
+
+  function courseLabel(slug: string, code: string) {
+    return [schools.find((option) => option.slug === slug)?.name ?? slug, code.trim()].filter(Boolean).join(' ') || '未指定課程';
   }
 
   // The details element works on its own without scripting. Upgrade its contents to a
@@ -98,7 +143,8 @@
 
   async function focusTitle() {
     await tick();
-    if (invalidCourse) dialog.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus();
+    if (choice) resumeButton?.focus();
+    else if (invalidCourse) dialog.querySelector<HTMLInputElement>('[aria-invalid=true]')?.focus();
     else titleInput?.focus();
   }
 
@@ -187,11 +233,26 @@
       <h2 id="{id}-title">發表文章</h2>
       <a class="close" href={closeHref} onclick={close} aria-label="關閉發文表單">×</a>
     </header>
-    <p class="note">純文字，保留換行。發表後會顯示你的顯示名稱與帳號。</p>
+    {#if choice}
+      <div class="choice" role="group" aria-labelledby="{id}-choice">
+        <h3 id="{id}-choice">你有一篇未發表的草稿</h3>
+        <dl>
+          <div><dt>原稿</dt><dd>{choice.title || '（尚無標題）'}<span>{courseLabel(school, courseCode)}</span></dd></div>
+          <div><dt>這次要寫</dt><dd>{courseLabel(choice.next.school, choice.next.courseCode)}</dd></div>
+        </dl>
+        <p class="note">續寫會保留原稿的課程。捨棄後無法復原。</p>
+        <div class="choice-actions">
+          <button type="button" class="cm-btn" bind:this={resumeButton} onclick={resume}>續寫原稿</button>
+          <button type="button" class="cm-btn leave" onclick={discard} disabled={submitting}>捨棄原稿，改寫 {choice.next.courseCode}</button>
+        </div>
+      </div>
+    {/if}
+    <p class="note" style:display={choice ? 'none' : undefined}>純文字，保留換行。發表後會顯示你的顯示名稱與帳號。</p>
     <form
       method="POST"
       action="/forum?/create"
       class="cm-form"
+      style:display={choice ? 'none' : undefined}
       bind:this={composeForm}
       use:enhance={() => {
         submitting = true;
@@ -232,7 +293,7 @@
           <label for="{id}-c">內容</label>
           <span class="cm-count" aria-live="polite">{contentLength.toLocaleString('zh-TW')} / 20,000</span>
         </div>
-        <textarea id="{id}-c" class="cm-input" name="content" required rows="7" maxlength="20000" defaultValue={seed.content}
+        <textarea id="{id}-c" class="cm-input" name="content" required rows="7" maxlength="20000" defaultValue={seed.content} bind:this={contentInput}
           oninput={(event) => (contentLength = [...event.currentTarget.value].length)}
           placeholder="想問什麼、修課心得或整理的資料都可以寫在這裡。"></textarea>
       </div>
@@ -340,6 +401,14 @@
   }
   .close:hover { background: var(--hover-row); }
   .note { color: var(--muted); font-size: 0.8125rem; }
+  .choice { display: grid; gap: var(--space-3); }
+  .choice h3 { margin: 0; font-size: 1rem; }
+  .choice dl { display: grid; gap: var(--space-3); margin: 0; }
+  .choice dt { color: var(--muted); font-size: 0.8125rem; }
+  .choice dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .choice dd span { display: block; color: var(--ink-2); font-weight: 400; }
+  .choice-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .choice-actions .cm-btn { max-inline-size: 100%; overflow-wrap: anywhere; }
   fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   legend { padding: 0; margin-block-end: var(--space-1); }
   .segmented {
