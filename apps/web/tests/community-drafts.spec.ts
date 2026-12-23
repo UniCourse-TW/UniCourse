@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { API } from './servers';
 
 // Synthetic accounts and posts only; every test removes the posts and ratings it made.
@@ -155,6 +155,147 @@ test('an unsent post survives filtering, asks before leaving and publishes witho
   expect(seen).toEqual([]);
 });
 
+/** Everything that decides where a post is published and how it is labelled. */
+async function expectFiledUnder(compose: Locator, [type, school, courseCode, tags]: [string, string, string, string]) {
+  await expect(compose.locator('input[name=type]:checked')).toHaveValue(type);
+  await expect(compose.getByLabel('相關學校')).toHaveValue(school);
+  await expect(compose.getByLabel('相關課號')).toHaveValue(courseCode);
+  await expect(compose.locator('input[name=tags]')).toHaveValue(tags);
+}
+
+/** Applies a school and course with the forum's own filter form, as a reader moving to another course. */
+async function filterCourse(page: Page, school: string, courseCode: string) {
+  const scope = page.locator('.toolbar .scope');
+  if ((await scope.getAttribute('open')) === null) await scope.locator('summary').first().click();
+  await scope.locator('select[name=school]').selectOption(school);
+  await scope.locator('input[name=courseCode]').fill(courseCode);
+  await page.locator('.toolbar .submit').click();
+  await expect(page).toHaveURL(new RegExp(`school=${school}&courseCode=${courseCode}`));
+}
+
+test('an unsent post keeps its course, type and tags when the filters are cleared or changed', async ({ page }) => {
+  const username = await signUp(page);
+  const { seen } = prompts(page);
+  const compose = page.locator('.compose');
+  const title = compose.getByLabel('標題', { exact: true });
+  const content = compose.getByLabel('內容', { exact: true });
+  const mine: [string, string, string, string] = ['article', 'nthu', 'DEMO202', '期中, 作業'];
+
+  await page.goto('/forum?type=question&school=nthu&courseCode=DEMO202&tag=期中&compose=1');
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  await title.fill(`${username} 歸屬`);
+  await content.fill('只談 DEMO202');
+  await compose.getByText('心得', { exact: true }).click();
+  await compose.getByRole('textbox', { name: '標籤' }).fill('作業');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('link', { name: '清除篩選' }).click();
+  await expect(page).toHaveURL(/\/forum$/);
+  await expectFiledUnder(compose, mine);
+  await filterCourse(page, 'nycu', 'DEMO101');
+  await expectFiledUnder(compose, mine);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/forum$/);
+  await expectFiledUnder(compose, mine);
+  await filterCourse(page, 'nthu', 'DEMO201');
+
+  // A rejected attempt keeps them too, also once its message is gone.
+  await compose.locator('summary').click();
+  await expect(compose.locator('.course-check')).toContainText('計算機程式設計');
+  await page.route('**/forum?/create', (route) => route.fulfill({
+    status: 503,
+    json: {
+      type: 'failure', status: 503,
+      data: JSON.stringify([
+        { type: 1, title: 2, content: 3, school: 4, courseCode: 5, tags: 6, message: 7 },
+        'article', `${username} 歸屬`, '只談 DEMO202', 'nthu', 'DEMO202', '期中, 作業', '目前無法送出'
+      ])
+    }
+  }), { times: 1 });
+  const publish = compose.getByRole('button', { name: '發表', exact: true });
+  await publish.click();
+  await expect(compose.getByText('目前無法送出')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: /^移除篩選：學校/ }).click();
+  await expect(page).toHaveURL(/\/forum$/);
+  await expectFiledUnder(compose, mine);
+  await expect(title).toHaveValue(`${username} 歸屬`);
+  await expect(content).toHaveValue('只談 DEMO202');
+  await expect(compose.locator('.cm-count').first()).toHaveText('10 / 20,000');
+
+  await compose.locator('summary').click();
+  await publish.click();
+  await expect(page).toHaveURL(/\/forum\/\d+$/);
+  const id = Number(page.url().split('/').pop());
+  threads.push(id);
+  const response = await page.request.get(`${API}/api/posts/${id}`);
+  const post = (await response.json()) as { tags: string[] };
+  expect(post).toMatchObject({ type: 'article', title: `${username} 歸屬`, content: '只談 DEMO202', school: 'nthu', courseCode: 'DEMO202' });
+  expect(new Set(post.tags)).toEqual(new Set(['期中', '作業']));
+  expect(seen).toEqual([]);
+});
+
+test('a course picked by hand stays with the post, and an emptied form follows the filters again', async ({ page }) => {
+  const username = await signUp(page);
+  const compose = page.locator('.compose');
+  const title = compose.getByLabel('標題', { exact: true });
+  const check = compose.locator('.course-check');
+
+  await page.goto('/forum?school=nthu&courseCode=DEMO202&compose=1');
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  // The type alone is already a choice the filters must not undo.
+  await compose.getByText('心得', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await filterCourse(page, 'nthu', 'DEMO201');
+  await expectFiledUnder(compose, ['article', 'nthu', 'DEMO202', '']);
+
+  await compose.locator('summary').click();
+  await title.fill('改到一半');
+  // Erasing the text to rephrase it must not swap the course under the writer.
+  await title.fill('');
+  await compose.getByText('提問', { exact: true }).click();
+  await expectFiledUnder(compose, ['question', 'nthu', 'DEMO202', '']);
+  // Closed with nothing in it, the form belongs to the page's course again and that course is checked.
+  await page.keyboard.press('Escape');
+  await compose.locator('summary').click();
+  await expectFiledUnder(compose, ['question', 'nthu', 'DEMO201', '']);
+  await expect(check).toContainText('線性代數');
+
+  // Text typed while the next list is still loading counts as well.
+  await page.keyboard.press('Escape');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/forum/__data.json*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole('link', { name: /^移除篩選：學校/ }).click();
+  await compose.locator('summary').click();
+  await title.fill('載入中輸入');
+  await expect(page).toHaveURL(/courseCode=DEMO201/);
+  release();
+  await expect(page).toHaveURL(/\/forum$/);
+  await expectFiledUnder(compose, ['question', 'nthu', 'DEMO201', '']);
+
+  await compose.getByLabel('相關學校').selectOption('nycu');
+  await compose.getByLabel('相關課號').fill('DEMO101');
+  await expect(check).toContainText('資料結構');
+  await title.fill(`${username} 自選`);
+  await compose.getByLabel('內容', { exact: true }).fill('自選課程');
+  await page.keyboard.press('Escape');
+  await filterCourse(page, 'nthu', 'DEMO202');
+  await expectFiledUnder(compose, ['question', 'nycu', 'DEMO101', '']);
+  await compose.locator('summary').click();
+  await expect(check).toContainText('資料結構');
+  await compose.getByRole('button', { name: '發表', exact: true }).click();
+  await expect(page).toHaveURL(/\/forum\/\d+$/);
+  const id = Number(page.url().split('/').pop());
+  threads.push(id);
+  const response = await page.request.get(`${API}/api/posts/${id}`);
+  expect(await response.json()).toMatchObject({ type: 'question', school: 'nycu', courseCode: 'DEMO101', tags: [] });
+});
+
 test('an unsent rating asks before leaving the course, not between its terms or once saved', async ({ page }) => {
   await signUp(page);
   const { seen, answer } = prompts(page);
@@ -181,8 +322,8 @@ test('an unsent rating asks before leaving the course, not between its terms or 
   await crumb.click();
   await expect(page).toHaveURL(/\/schools\/nthu/);
 
-  // DEMO101: community.spec.ts counts DEMO201's ratings at the same time.
-  await page.goto(`/courses/${await offering(page, 'nycu', 'DEMO101')}`);
+  // Avoid changing ratings counted by the concurrent community and shortlist tests.
+  await page.goto(`/courses/${await offering(page, 'nthu', 'DEMO203')}`);
   await page.waitForLoadState('networkidle');
   try {
     seen.length = 0;
@@ -214,7 +355,7 @@ test('an unsent rating asks before leaving the course, not between its terms or 
     await expect(page).toHaveURL(/\/$/);
     expect(seen).toHaveLength(2);
   } finally {
-    await page.request.delete(`${API}/api/courses/nycu/DEMO101/ratings/me`);
+    await page.request.delete(`${API}/api/courses/nthu/DEMO203/ratings/me`);
   }
 });
 

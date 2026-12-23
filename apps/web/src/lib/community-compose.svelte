@@ -5,7 +5,7 @@
   import { parseTags } from '$lib/community-format';
   import type { School } from '$lib/community-types';
   import { confirmLeaving } from '$lib/unsent-draft';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
 
   interface Draft {
     type: string;
@@ -41,15 +41,25 @@
   let composeForm: HTMLFormElement | undefined = $state();
   let posted = false;
 
-  confirmLeaving('文章尚未發表。確定要離開並捨棄草稿嗎？', () => {
-    if (!composeForm || posted) return false;
+  confirmLeaving('文章尚未發表。確定要離開並捨棄草稿嗎？', () => !posted && unsent());
+
+  function unsent() {
+    if (!composeForm) return false;
     const fields = new FormData(composeForm);
     return (
       ['title', 'content'].some((name) => String(fields.get(name) ?? '').trim()) ||
       tagValue !== parseTags(seedTags).join(', ') ||
       courseCode.trim() !== seedCourse
     );
-  });
+  }
+
+  // The prefill the fields started from. Filtering the list behind the drawer offers another one;
+  // a form someone has edited keeps its own, or the post would silently move to another course.
+  let seed = $state.raw(untrack(() => draft));
+
+  function followPrefill() {
+    if (!unsent() && school === seedSchool && type === seedType) seed = draft;
+  }
 
   // The details element works on its own without scripting. Upgrade its contents to a
   // modal so focus and swipes cannot reach the page behind the drawer.
@@ -62,16 +72,20 @@
   });
 
   // Live state, seeded from the draft (a failed submission keeps what was typed). Writable
-  // deriveds so SSR renders the seeded values too. The seeds compare by value: filtering the list
-  // rebuilds `draft`, which must not reset fields whose prefill stayed the same.
-  let seedContent = $derived(draft.content);
-  let seedSchool = $derived(draft.school);
-  let seedCourse = $derived(draft.courseCode);
-  let seedTags = $derived(draft.tags);
+  // deriveds so SSR renders the seeded values too. The seeds compare by value: a rebuilt `seed`
+  // must not reset fields whose prefill stayed the same.
+  let seedType = $derived(seed.type === 'article' || seed.type === 'announcement' ? seed.type : 'question');
+  let seedContent = $derived(seed.content);
+  let seedSchool = $derived(seed.school);
+  let seedCourse = $derived(seed.courseCode);
+  let seedTags = $derived(seed.tags);
   let contentLength = $derived([...seedContent].length);
+  // Bound: after hydration a one-way `checked` is applied again on the next update, undoing the choice.
+  let type = $derived(seedType);
   let school = $derived(seedSchool);
   let courseCode = $derived(seedCourse);
-  let invalidCourse = $derived(courseError && !disconnected && school === draft.school && courseCode === draft.courseCode);
+  // After a failed submission `draft` holds the submitted values, trimmed by the server.
+  let invalidCourse = $derived(courseError && !disconnected && school === draft.school && courseCode.trim() === draft.courseCode);
   let tags = $derived(parseTags(seedTags).slice(0, MAX_TAGS));
   let tagText = $state('');
   let course = $state<{ status: 'idle' | 'checking' | 'found' | 'missing' | 'unavailable'; title?: string }>({ status: 'idle' });
@@ -91,6 +105,7 @@
   async function close(event?: Event) {
     event?.preventDefault();
     open = false;
+    followPrefill();
     await tick();
     details?.querySelector('summary')?.focus();
   }
@@ -154,6 +169,13 @@
   // Typed-but-not-added text still counts, so 送出 never drops a tag.
   let tagValue = $derived([...tags, ...parseTags(tagText)].join(', '));
   let tagCount = $derived(parseTags(tagValue).length);
+
+  // Decided as a new prefill arrives and before it renders, so text typed while the list loads
+  // counts too. It runs at once, so it follows every declaration it reads.
+  $effect.pre(() => {
+    void draft;
+    untrack(followPrefill);
+  });
 </script>
 
 <details class="compose" bind:this={details} {open} ontoggle={onToggle}>
@@ -191,17 +213,17 @@
       <fieldset class="types">
         <legend class="cm-label">類型</legend>
         <div class="segmented">
-          <label><input type="radio" name="type" value="question" checked={draft.type !== 'article' && draft.type !== 'announcement'} /> 提問</label>
-          <label><input type="radio" name="type" value="article" checked={draft.type === 'article'} /> 心得</label>
+          <label><input type="radio" name="type" value="question" bind:group={type} /> 提問</label>
+          <label><input type="radio" name="type" value="article" bind:group={type} /> 心得</label>
           {#if isAdmin}
-            <label><input type="radio" name="type" value="announcement" checked={draft.type === 'announcement'} /> 公告</label>
+            <label><input type="radio" name="type" value="announcement" bind:group={type} /> 公告</label>
           {/if}
         </div>
       </fieldset>
 
       <div class="cm-field">
         <div class="cm-label"><label for="{id}-t">標題</label><span class="cm-hint">最多 200 字</span></div>
-        <input id="{id}-t" class="cm-input" name="title" required maxlength="200" defaultValue={draft.title} bind:this={titleInput}
+        <input id="{id}-t" class="cm-input" name="title" required maxlength="200" defaultValue={seed.title} bind:this={titleInput}
           placeholder="例如：資料結構作業量和給分如何？" />
       </div>
 
@@ -210,7 +232,7 @@
           <label for="{id}-c">內容</label>
           <span class="cm-count" aria-live="polite">{contentLength.toLocaleString('zh-TW')} / 20,000</span>
         </div>
-        <textarea id="{id}-c" class="cm-input" name="content" required rows="7" maxlength="20000" defaultValue={draft.content}
+        <textarea id="{id}-c" class="cm-input" name="content" required rows="7" maxlength="20000" defaultValue={seed.content}
           oninput={(event) => (contentLength = [...event.currentTarget.value].length)}
           placeholder="想問什麼、修課心得或整理的資料都可以寫在這裡。"></textarea>
       </div>
@@ -219,9 +241,9 @@
         <div class="cm-field">
           <div class="cm-label"><label for="{id}-s">相關學校</label><span class="cm-hint">選填</span></div>
           <select id="{id}-s" class="cm-input" name="school" bind:value={school}>
-            <option value="" selected={!draft.school}>不指定</option>
+            <option value="" selected={!seed.school}>不指定</option>
             {#each schools as option (option.slug)}
-              <option value={option.slug} selected={option.slug === draft.school}>{option.name}</option>
+              <option value={option.slug} selected={option.slug === seed.school}>{option.name}</option>
             {/each}
           </select>
         </div>
@@ -255,7 +277,7 @@
           </div>
           <input type="hidden" name="tags" value={tagValue} />
         {:else}
-          <input id="{id}-g" class="cm-input" name="tags" maxlength="200" defaultValue={draft.tags} placeholder="例如：期中考, 作業" />
+          <input id="{id}-g" class="cm-input" name="tags" maxlength="200" defaultValue={seed.tags} placeholder="例如：期中考, 作業" />
         {/if}
       </div>
 
