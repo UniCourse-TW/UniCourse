@@ -7,12 +7,16 @@
   import PlanOrder, { arrange, type Order } from './order.svelte';
   import Week from './week.svelte';
 
-  let { result, request, current, term, creditGuide, retryWithMinimum, index = $bindable(), order = $bindable() }: {
+  let { result, request, current, term, creditGuide, exportable, showMore, retryWithMinimum, index = $bindable(), order = $bindable() }: {
     result: PlanResponse;
     request: PlanRequest;
     current: Offering[];
     term: string;
     creditGuide: { total: number };
+    /** Whether this term has a verified school calendar. */
+    exportable: boolean;
+    /** Open the folded conditions before following a link into them. */
+    showMore: () => void;
     retryWithMinimum: (min: number) => void;
     index: number;
     order: Order;
@@ -217,8 +221,8 @@
         <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
       {/if}
       <a href="#sections">更換候選或必留班次</a>
-      {#if request.unavailable.length}<a href="#blocks">調整保留時段</a>{/if}
-      {#if request.travelMinutes}<a href="#travel">檢查跨校緩衝</a>{/if}
+      {#if request.unavailable.length}<a href="#blocks" onclick={showMore}>調整保留時段</a>{/if}
+      {#if request.travelMinutes}<a href="#travel" onclick={showMore}>檢查跨校緩衝</a>{/if}
     </div>
     {#if result.reasons.length && attainable != null}
       <details><summary>其他限制與衝突範例</summary>{@render reasons()}</details>
@@ -282,7 +286,7 @@
       <div>
         <h3>匯出行事曆 · 方案 {index + 1}</h3>
         {#if file.events.length}
-          <p>將下載本學期全部 {file.events.length} 筆已確認的上課時段，包含已過日期（Asia/Taipei），請以校方最新公告為準。排課不會送出選課申請。</p>
+          <p>只匯出已核實的上課日期，本學期共 {file.events.length} 筆，包含已過日期（Asia/Taipei）。時間或週次待確認的部分會略過，請以校方最新公告為準。排課不會送出選課申請。</p>
           <details>
             <summary>核對上課日期</summary>
             {#each chosen as { offering, candidate }}
@@ -298,8 +302,10 @@
               {/if}
             {/each}
           </details>
+        {:else if exportable}
+          <p>只匯出已核實的上課日期。這個方案缺少可確認的日期或時間，暫時無法下載行事曆。</p>
         {:else}
-          <p>缺少可確認的日期或時間，暫時無法下載行事曆。</p>
+          <p>{term} 尚無核實校曆，無法匯出行事曆。目前支援 115-1、115-2。</p>
         {/if}
         {#if file.partial.length}
           <p class="note"><strong>{file.events.length ? '僅部分匯出' : '未匯出'}</strong> · {file.partial.map((o) => o.title).join('、')} 有時間、週次或校曆待確認，未確定的時段不會寫入。</p>

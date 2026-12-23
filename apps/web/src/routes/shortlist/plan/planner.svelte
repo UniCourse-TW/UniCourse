@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
@@ -7,14 +7,17 @@
   import { offeringLabel, schoolShort, sectionCode, teachers } from '$lib/shortlist-format';
   import { meetingLabels } from '../offerings';
   import Blocks from './blocks.svelte';
+  import { clock, weekdays } from './calendar';
   import CreditNotice from './credit-notice.svelte';
   import PlanOrder, { arrange, type Order } from './order.svelte';
   import Results from './results.svelte';
   import { loadTerms, saveTerm, type Draft } from '$lib/planner-draft';
   import './planner.css';
 
-  let { offerings, terms, linkedTerm = null, owner }: {
+  let { offerings, terms, linkedTerm = null, owner, latest }: {
     offerings: Offering[]; terms: string[]; linkedTerm?: string | null; owner: string | null;
+    /** Which terms can be added at all. Shown with the links for finding more sections. */
+    latest?: Snippet;
   } = $props();
   const defaults = () => ({ minCredits: 0, maxCredits: 21, travelMinutes: 30, avoidEarly: false, unavailable: [] as PlanRequest['unavailable'] });
   let ready = $state(false);
@@ -59,6 +62,34 @@
   let goal = $derived(settings.minCredits);
   let missing = $derived(Math.round((goal - creditGuide.total) * 100) / 100);
   let problem = $derived(inverted || empty);
+  // Terms with a published calendar in docs/planner-sources.md. Only API-provided dates enter the export.
+  let exportable = $derived(term === '115-1' || term === '115-2');
+  // The one-section-per-course rule only matters when the list holds two sections of a course.
+  let repeated = $derived.by(() => {
+    const twins = current.filter((o) => current.some((other) => other.id !== o.id && other.school === o.school && other.courseCode === o.courseCode));
+    if (!twins.length) return null;
+    return twins.some((o) => twins.some((other) => other.school === o.school && other.courseCode === o.courseCode && other.title !== o.title)) ? 'titles' : 'sections';
+  });
+
+  // Conditions in the closed panel still apply, so its summary always names them.
+  let more: HTMLDetailsElement;
+  let active = $derived.by(() => {
+    const { travelMinutes, avoidEarly, unavailable } = settings;
+    const valid = Number.isInteger(travelMinutes) && travelMinutes >= 0 && travelMinutes <= 240;
+    const times = unavailable.slice(0, 3).map(({ day, start, end }) =>
+      weekdays[day - 1] + (start === 0 && end === 1440 ? '全天' : ` ${clock(start)}–${clock(end)}`));
+    return [
+      order === 'credits' && '高學分優先',
+      avoidEarly && '盡量避開早八',
+      valid ? `跨校緩衝 ${travelMinutes} 分鐘` : '跨校緩衝須填 0–240 分鐘',
+      times.length ? `不可上課 ${times.join('、')}${unavailable.length > 3 ? `等 ${unavailable.length} 段` : ''}` : '未設不可上課時段'
+    ].filter(Boolean);
+  });
+  let customized = $derived(order !== 'rank' || settings.avoidEarly || settings.travelMinutes !== defaults().travelMinutes || settings.unavailable.length > 0);
+
+  function showMore() {
+    more.open = true;
+  }
 
   // Never present results (or a download) for a different set of constraints.
   let signature = $derived(JSON.stringify(request));
@@ -92,6 +123,8 @@
       changed = ids.length !== kept.ids.length || ids.some((id) => !kept.ids.includes(id));
       if (!changed && kept.selected && !problem) void solve(kept.selected);
     }
+    // Restored conditions open with their controls. Wide screens have room for them in any case.
+    if (customized || matchMedia('(min-width: 60rem)').matches) showMore();
   }
 
   function switchTerm(next: string) {
@@ -175,15 +208,6 @@
   }
 </script>
 
-<!-- Beside the minimum when it cannot be met. Otherwise it only qualifies the 18–21 shortcut and waits below. -->
-{#snippet shortfall()}
-  <div class="gap" class:note={impossible}>
-    <p id="credit-gap">最低 {goal} 學分還差 {missing} 學分，請先補找課程或降低最低學分。</p>
-    <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
-    <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
-  </div>
-{/snippet}
-
 <div class="uc-plan">
   <form id="plan-settings" tabindex="-1" onsubmit={(event) => { event.preventDefault(); void solve(); }}>
     <fieldset disabled={!ready || pending}>
@@ -194,75 +218,54 @@
           </select>
         </label>
         {#if current.some((o) => o.isDemo)}<p class="help demo">示範資料，非校方實際開課紀錄。</p>{/if}
-        <nav class="jumps" aria-label="排課步驟">
-          <a href="#sections">選擇班次（{request.offeringIds.length} 班）↓</a>
+        <!-- The pinned bar replaces these two links, and with them the whole list until there are results. -->
+        <nav class={['jumps', !result && !error && 'to-generate']} aria-label="排課步驟">
+          <a class="to-generate" href="#sections">選擇班次 ↓</a>
           <a class="to-generate" href="#generate">產生課表 ↓</a>
           {#if result || error}
             <a href="#plan-results">{error ? '查看排課錯誤' : '查看排課結果'} ↓</a>
           {/if}
         </nav>
       </div>
-      <!-- Published scope in docs/planner-sources.md. Only API-provided dates enter the export. -->
-      <p class="help" role="status" id="calendar-scope">
-        {#if term === '115-1' || term === '115-2'}
-          行事曆只匯出已核實的上課日期，時間或週次待確認的部分會略過。
-        {:else}
-          {term} 可試排，尚無核實校曆，無法匯出行事曆。目前支援 115-1、115-2。
-        {/if}
-      </p>
+      <!-- Only a term that can never be exported is worth a line before planning. The details are beside the download. -->
+      <p class="help" role="status" id="calendar-scope">{exportable ? '' : `${term} 僅供試排，無法匯出行事曆。`}</p>
       {#if changed}<p class="note">候選清單有異動。新班次已納入，已移除的班次不再必留，請確認後重新產生課表。</p>{/if}
 
+      <!-- One order for reading, tabbing and phones: term, credits, sections, then the conditions most plans leave alone. -->
       <div class="editor">
-        <section class="panel settings" aria-labelledby="conditions">
-          <div class="bar">
-            <h2 id="conditions">排課條件</h2>
-            <button type="button" class="quiet" onclick={reset}>重設條件</button>
+        <section class="panel settings" aria-labelledby="credit-range">
+          <h2 id="credit-range">學分範圍</h2>
+          <div class="limits">
+            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
+            <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
           </div>
-          <!-- Credits decide which plans are searched for, so they lead. The order below only arranges what was found. -->
-          <div class="credits" role="group" aria-labelledby="credit-range">
-            <h3 id="credit-range">學分範圍 <small>決定搜尋哪些課表</small></h3>
-            <div class="limits">
-              <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
-              <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
-            </div>
-            {#if inverted}
-              <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
+          {#if inverted}
+            <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
+          {/if}
+          <p class="help">
+            {#if settings.minCredits === 0}<span id="credit-help">最低 0 學分時，{order === 'credits' ? '找到的方案仍可能都是單班' : '單班也可能排第一'}。</span>{/if}
+            {#if !empty}每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}{/if}
+          </p>
+          <div class="targets" role="group" aria-label="快速設定學分目標">
+            {#if settings.minCredits !== 0}
+              <button type="button" onclick={() => setTarget(0)}>不限最低學分</button>
             {/if}
-            {#if settings.minCredits === 0}
-              <p class="help" id="credit-help">最低 0 學分，{order === 'credits' ? '找到的方案仍可能都是單班' : '單班也可能排第一'}。想多修幾門請提高最低學分。</p>
+            <!-- Something to try, not advice: these sections may all meet at the same time. -->
+            {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
+              {@const target = creditGuide.pair}
+              <button type="button" onclick={() => setTarget(target)}>試排至少 {target} 學分（未排除衝堂）</button>
             {/if}
-            <div class="targets" role="group" aria-label="快速設定學分目標">
-              {#if settings.minCredits !== 0}
-                <button type="button" onclick={() => setTarget(0)}>不限最低學分</button>
-              {/if}
-              {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
-                {@const target = creditGuide.pair}
-                <button type="button" onclick={() => setTarget(target)}>多修幾門 · 至少 {target} 學分</button>
-              {/if}
-              {#if creditGuide.total >= 18}
-                <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>
-              {/if}
-            </div>
-            {#if !empty}
-              <p class="help">每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
+            {#if creditGuide.total >= 18}
+              <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>
             {/if}
-            {#if impossible}{@render shortfall()}{/if}
           </div>
-          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
-          {#if !empty && !impossible && !inverted && creditGuide.total < 18}
-            <details class="gap">
-              <summary>想排 18–21 學分？還差至少 {Math.round((18 - creditGuide.total) * 100) / 100} 學分</summary>
+          {#if impossible}
+            <div class="gap note">
+              <p id="credit-gap">最低 {goal} 學分還差 {missing} 學分，請先補找課程或降低最低學分。</p>
               <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
               <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
-              <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>
-            </details>
+            </div>
           {/if}
-          <label class="inline">跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
-          <p class="help" id="travel-help">跨校或不同校區的兩堂課至少間隔多久，可設 0–240 分鐘。</p>
-          <label class="tick"><input type="checkbox" aria-describedby="early-help" bind:checked={settings.avoidEarly} />希望避開早八</label>
-          <p class="help" id="early-help">09:00 前開始的課會扣分，但仍可能排入。</p>
-          <hr />
-          {#key resetCount}<Blocks bind:blocks={settings.unavailable} />{/key}
         </section>
 
         <section class="panel choices" aria-labelledby="sections">
@@ -270,7 +273,7 @@
             <h2 id="sections" tabindex="-1">候選班次 <span class="muted ui-tabular">納入 {request.offeringIds.length} / {ids.length} 班</span></h2>
             <button type="button" class="quiet" disabled={request.offeringIds.length === ids.length} onclick={() => excluded = excluded.filter((id) => !ids.includes(id))}>全部納入</button>
           </div>
-          <p class="help">「必留」一定排入，其餘由系統挑選。同校同課號最多選一班，專題名稱不同也算同一門。</p>
+          <p class="help">「必留」一定排入，其餘由系統挑選。{#if repeated}同校同課號最多選一班{repeated === 'titles' ? '，專題名稱不同也算同一門' : ''}。{/if}</p>
           <CreditNotice offerings={current.filter((o) => request.offeringIds.includes(o.id))} />
           {#if empty}<p role="alert">請至少納入一個班次。</p>{/if}
           {#if current.length > 5}<a class="skip to-generate" href="#generate">跳到產生課表 ↓</a>{/if}
@@ -306,23 +309,45 @@
             <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>找清大課程</a>
             <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>找陽明交大課程</a>
           </div>
+          {#if !empty && !impossible && !inverted && creditGuide.total < 18}
+            <details class="gap">
+              <summary>想排 18–21 學分？還差至少 {Math.round((18 - creditGuide.total) * 100) / 100} 學分</summary>
+              <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>
+            </details>
+          {/if}
+          {@render latest?.()}
+        </section>
+
+        <section class="panel more" aria-label="更多條件">
+          <!-- An invalid field in a closed panel cannot take focus, and the browser would then refuse to submit without a word. -->
+          <details bind:this={more} oninvalidcapture={showMore}>
+            <summary><strong>更多條件</strong> <span class="active ui-tabular">{active.join(' · ')}</span></summary>
+            <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
+            <label class="tick"><input type="checkbox" aria-describedby="early-help" bind:checked={settings.avoidEarly} />希望避開早八</label>
+            <p class="help" id="early-help">09:00 前開始的課會扣分，但仍可能排入。</p>
+            <label class="inline">跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
+            <p class="help" id="travel-help">跨校或不同校區的兩堂課至少間隔多久，可設 0–240 分鐘。</p>
+            {#key resetCount}<Blocks bind:blocks={settings.unavailable} />{/key}
+          </details>
+          <button type="button" class="quiet" onclick={reset}>重設條件</button>
         </section>
       </div>
     </fieldset>
     <p class="help stored">{canSave ? '條件只暫存在這個分頁，重新整理後會重新計算已產生的課表。' : '這個瀏覽器無法暫存條件，重新整理後請再設定一次。'}</p>
 
-    <!-- This bar stays at the bottom of the screen while editing, and stays behind with the form once the results are in view. -->
+    <!-- Below the fields on phones and above them on wide screens, so its links carry no arrows.
+         This bar stays on screen while editing, and stays behind with the form once the results are in view. -->
     <div id="generate" class="submit" tabindex="-1">
       <div>
         <strong aria-live="polite">{term} <span class="wide">學期 </span>· 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 <span class="priority">· {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</span></strong>
-        {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>
+        {#if inverted}<a href="#min-credits">修正學分範圍</a>
         {:else if settings.minCredits == null || settings.maxCredits == null}
-          <a href="#min-credits">填寫學分範圍 ↑</a>
-        {:else if impossible}<a href="#min-credits">最低 {goal} 還差 {missing} 學分 ↑</a>
+          <a href="#min-credits">填寫學分範圍</a>
+        {:else if impossible}<a href="#min-credits">最低 {goal} 還差 {missing} 學分</a>
         {:else if !pending && !(completed && completed.signature !== signature)}
-          <a class="adjust" href="#min-credits">調整學分 {settings.minCredits}–{settings.maxCredits} ↑</a>
+          <a class="adjust" href="#min-credits">調整學分 {settings.minCredits}–{settings.maxCredits}</a>
         {/if}
-        {#if empty}<a href="#sections">至少納入一班 ↑</a>{/if}
+        {#if empty}<a href="#sections">至少納入一班</a>{/if}
         {#if pending}<p role="status">正在檢查上課時間與排課條件…</p>
         {:else if completed && completed.signature !== signature && !problem}<p role="status">條件已變更，請重新產生課表。</p>{/if}
       </div>
@@ -341,6 +366,27 @@
       </div>
     </div>
   {:else if result}
-    <Results {result} {request} {current} {term} {creditGuide} {retryWithMinimum} bind:index bind:order />
+    <Results {result} {request} {current} {term} {creditGuide} {exportable} {showMore} {retryWithMinimum} bind:index bind:order />
   {/if}
 </div>
+
+<style>
+  .uc-plan .limits { margin-block-end: var(--space-1); }
+  .uc-plan .targets { margin-block-end: 0; }
+  /* Following a link to the minimum keeps its label on screen. Wide screens already clear the bar above. */
+  @media (max-width: 40rem) { #min-credits { scroll-margin-block-start: 4rem; } }
+  .more { background: var(--panel); }
+  .more .help { margin-block-end: var(--space-2); font-size: var(--t-sm); }
+  .more summary { padding-block: var(--space-2); min-block-size: var(--target-min); cursor: pointer; }
+  .more summary strong { color: var(--brand-ink); font-size: var(--t-md); }
+  .active { color: var(--ink-2); font-size: var(--t-sm); }
+  .choices summary { padding-block: var(--space-3); min-block-size: var(--target-min); font-weight: 650; cursor: pointer; }
+  @container planner (max-width: 49rem) { .uc-plan .editor { gap: var(--space-3); margin-block-start: var(--space-2); } }
+  /* Two columns: the sections run beside both condition panels. */
+  @container planner (min-width: 49.01rem) {
+    .editor { grid-template-rows: auto 1fr; }
+    .settings { grid-area: 1 / 1; }
+    .choices { grid-area: 1 / 2 / span 2; }
+    .more { grid-area: 2 / 1; }
+  }
+</style>

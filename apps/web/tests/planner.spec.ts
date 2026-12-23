@@ -16,6 +16,20 @@ async function shortlist(page: Page) {
   return offerings;
 }
 
+const more = (page: Page) => page.locator('.more > details');
+
+/** Phones fold the conditions most plans leave alone. Wide screens start with them open. */
+async function openMore(page: Page) {
+  await expect(page.getByLabel('排課學期')).toBeEnabled();
+  if (!(await more(page).evaluate((el: HTMLDetailsElement) => el.open))) await more(page).locator(':scope > summary').click();
+  await expect(more(page)).toHaveAttribute('open');
+}
+
+async function closeMore(page: Page) {
+  if (await more(page).evaluate((el: HTMLDetailsElement) => el.open)) await more(page).locator(':scope > summary').click();
+  await expect(more(page)).not.toHaveAttribute('open');
+}
+
 async function solve(page: Page) {
   const response = page.waitForResponse('**/shortlist/plan/solve');
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
@@ -104,6 +118,7 @@ test('a linked term opens ahead of the last draft and switching back restores it
   const required = page.getByRole('checkbox', { name: /^必留 微積分/ });
   const bar = page.locator('#generate');
   await term.selectOption('114-2');
+  await openMore(page);
   await travel.fill('49');
   await required.check();
   await page.getByRole('button', { name: '週五全空' }).click();
@@ -119,6 +134,7 @@ test('a linked term opens ahead of the last draft and switching back restores it
   await expect(bar.getByText(/115-1/)).toBeVisible();
   await expect(travel).toHaveValue('30');
   await expect(page.locator('#plan-results')).toHaveCount(0);
+  await openMore(page);
   await travel.fill('37');
   await page.getByLabel('最低學分', { exact: true }).clear();
   await page.reload({ waitUntil: 'networkidle' });
@@ -153,6 +169,7 @@ test('credit targets follow included sections and the highest returned credits o
   await expect(min).toHaveValue('5.5');
   await page.getByRole('button', { name: '重設條件' }).click();
   await expect(min).toHaveValue('0');
+  await openMore(page);
   await page.getByLabel('跨校緩衝（分鐘）').fill('45');
 
   const first = await solve(page);
@@ -198,19 +215,23 @@ test('credit targets follow included sections and the highest returned credits o
 test('a credit shortage is explained before searching and leads the empty result', async ({ page }) => {
   await shortlist(page);
   const settings = page.locator('.settings');
+  const choices = page.locator('.choices');
   const min = page.getByLabel('最低學分', { exact: true });
   await expect(settings).toContainText('最多共 5.5 學分');
-  await expect(settings).toContainText('想排 18–21 學分？還差至少 12.5 學分');
+  // The distance to a full load sits with the links that can close it, not above the sections.
+  await expect(choices).toContainText('想排 18–21 學分？還差至少 12.5 學分');
+  await expect(choices.getByRole('link', { name: '找清大課程' })).toHaveAttribute('href', '/?school=nthu&term=115-1');
+  await expect(choices.getByRole('link', { name: '找陽明交大課程' })).toHaveAttribute('href', '/?school=nycu&term=115-1');
   await expect(page.getByRole('button', { name: '設定為 18–21 學分' })).toBeHidden();
-  await settings.getByText(/想排 18–21/).click();
-  await expect(settings.getByRole('link', { name: '補找清大課程' })).toHaveAttribute('href', '/?school=nthu&term=115-1');
-  await expect(settings.getByRole('link', { name: '補找陽明交大課程' })).toHaveAttribute('href', '/?school=nycu&term=115-1');
+  await choices.getByText(/想排 18–21/).click();
   const shortcut = page.getByRole('button', { name: '設定為 18–21 學分' });
   await shortcut.click();
   await expect(min).toHaveAccessibleDescription(/最低 18 學分還差 12.5 學分/);
+  await expect(settings.getByRole('link', { name: '補找清大課程' })).toHaveAttribute('href', '/?school=nthu&term=115-1');
+  await expect(settings.getByRole('link', { name: '補找陽明交大課程' })).toHaveAttribute('href', '/?school=nycu&term=115-1');
   await expect(page.locator('#generate')).toContainText('最低 18 還差 12.5 學分');
   await min.fill('5');
-  await expect(settings).toContainText('想排 18–21 學分？還差至少 12.5 學分');
+  await expect(choices).toContainText('想排 18–21 學分？還差至少 12.5 學分');
   await min.fill('12');
   await expect(min).toHaveAccessibleDescription(/最低 12 學分還差 6.5 學分/);
   await min.fill('20');
@@ -242,6 +263,7 @@ test('a partial list offers a higher minimum without claiming the returned plans
     plans: [single, { ...single, offeringIds: [b.id], credits: 3, uncertain: true }]
   };
   await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result }));
+  await openMore(page);
   await page.getByLabel('希望避開早八').check();
   await solve(page);
   const decide = page.locator('.decide');
@@ -336,7 +358,8 @@ test('retry after a failed automatic recalculation recovers the selected schedul
 
 test('anonymous planning restores conditions and the selected schedule, and exports Taipei dates', async ({ page }) => {
   const offerings = await shortlist(page);
-  await expect(page.locator('header').filter({ hasText: '本站最新匯入學期' })).toContainText('尚未匯入的學期暫時無法排課');
+  // With sections to plan, the terms that can be added are listed where sections are added.
+  await expect(page.locator('.choices .latest')).toContainText(/本站最新匯入學期.*尚未匯入的學期暫時無法排課/s);
   await expect(page.getByRole('link', { name: '清大 115-1', exact: true })).toHaveAttribute('href', '/?school=nthu&term=115-1');
   await expect(page.getByRole('link', { name: '陽明交大 115-1', exact: true })).toHaveAttribute('href', '/?school=nycu&term=115-1');
   await page.getByText(/想排 18–21/).click();
@@ -346,6 +369,7 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   await expect(page.getByLabel('最高學分')).toHaveValue('21');
   const id = offerings.find((o) => o.term === '115-1' && o.courseCode === 'DEMO201')!.id;
   await page.getByLabel('最低學分').fill('3');
+  await openMore(page);
   await page.getByLabel('跨校緩衝（分鐘）').fill('45');
   await page.getByLabel('希望避開早八').check();
   await page.getByRole('button', { name: '週五全空' }).click();
@@ -425,9 +449,10 @@ test('anonymous planning restores conditions and the selected schedule, and expo
 test('another term with unknown times cannot claim a conflict-free or downloadable schedule', async ({ page }) => {
   const offerings = await shortlist(page);
   const term = page.getByLabel('排課學期');
-  await expect(term).toHaveAccessibleDescription(/只匯出已核實/);
+  // Only a term that cannot be exported says so before planning.
+  await expect(term).toHaveAccessibleDescription('');
   await term.selectOption('114-2');
-  await expect(term).toHaveAccessibleDescription(/114-2 可試排.*無法匯出/);
+  await expect(term).toHaveAccessibleDescription('114-2 僅供試排，無法匯出行事曆。');
   const result = await solve(page);
   expect(result.candidates).toHaveLength(2);
   expect(result.plans.length).toBeGreaterThan(0);
@@ -441,6 +466,7 @@ test('another term with unknown times cannot claim a conflict-free or downloadab
     await expect(page.locator('#plan-results .note').first()).toContainText(new RegExp(`課表未列出無已知時段的.*${title}`));
   }
   expect(untimed.length).toBeGreaterThan(0);
+  await expect(page.locator('#export')).toContainText('114-2 尚無核實校曆，無法匯出行事曆。目前支援 115-1、115-2');
   await expect(page.getByRole('button', { name: /下載 ICS/, disabled: false })).toHaveCount(0);
 });
 
@@ -545,6 +571,7 @@ test('planner errors point back to the relevant controls, and required sections 
 
 test('custom time Enter adds a block, and removing the last block keeps focus in the editor', async ({ page }) => {
   await shortlist(page);
+  await openMore(page);
   const custom = page.getByText('自訂時段', { exact: true });
   await custom.click();
   const end = page.getByLabel('結束', { exact: true });
@@ -560,6 +587,7 @@ test('custom time Enter adds a block, and removing the last block keeps focus in
 
 test('a busy planner retries the same request and returns focus to the new result', async ({ page }) => {
   await shortlist(page);
+  await openMore(page);
   await page.getByLabel('跨校緩衝（分鐘）').fill('47');
   let sent: string | null = null;
   await page.route('**/shortlist/plan/solve', (route) => {
@@ -720,6 +748,7 @@ test('every plan names the deductions behind its score and why a single class ca
     ]
   };
   await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result }));
+  await openMore(page);
   await page.getByLabel('希望避開早八').check();
   await solve(page);
   const why = page.locator('#plan-results .why');
@@ -768,8 +797,11 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   const setting = page.locator('#plan-settings').getByRole('radiogroup', { name: '先看哪種方案' });
   const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '先看哪種方案' });
 
+  // Wide screens show the preference at once. Phones fold it, and the bar still names the one in effect.
+  if (test.info().project.name === 'Desktop Chromium') await expect(setting).toBeInViewport();
+  await expect(page.locator('#generate')).toContainText('天數少優先');
+  await openMore(page);
   await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
-  await expect(setting).toBeInViewport();
   await expect(setting).toHaveAccessibleDescription(/最多五份.*不改變搜尋、分數、方案編號與匯出/);
   await setting.getByLabel('沿用原本評分').focus();
   await page.keyboard.press('ArrowRight');
@@ -862,4 +894,101 @@ test('a failed manual recalculation keeps the selected schedule on retry', async
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
   await page.getByRole('button', { name: '再試一次' }).click();
   await expect(second).toHaveAttribute('aria-pressed', 'true');
+});
+
+/** Open the planner with two real sections and a fixed answer from the solver. */
+async function openPair(page: Page, plans: (ids: string[]) => PlanResponse['plans']) {
+  const offerings = (await (await page.request.get(API + '/api/courses?school=nthu&term=115-1')).json() as Offering[]).filter((o) => o.credits);
+  const a = offerings[0];
+  const b = offerings.find((o) => o.courseCode !== a.courseCode)!;
+  await page.context().addCookies([{ name: 'uc_shortlist', value: [a.id, b.id].join('.'), domain: '127.0.0.1', path: '/' }]);
+  // Both meet at the same time, so no plan can hold the two of them.
+  const slots = [{ day: 1, start: 610, end: 660, campus: null, location: null, weeks: [1], dates: ['2026-09-07'] }];
+  const json: PlanResponse = {
+    complete: true, examined: 3, reasons: [], plans: plans([a.id, b.id]),
+    candidates: [a, b].map(({ id, school, courseCode }) => ({ id, school, courseCode, slots, uncertain: false, partialDates: false, warnings: [] }))
+  };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json }));
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+  await expect(page.getByLabel('排課學期')).toBeEnabled();
+  return [a, b];
+}
+
+test('phones lead with the term, credits and sections, and fold the other conditions into a summary', async ({ page }) => {
+  test.skip(test.info().project.name !== 'Pixel 7', 'Wide screens show every condition beside the sections.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPair(page, (ids) => ids.map((id) => ({ offeringIds: [id], credits: 3, score: 98, uncertain: false, explanations: [] })));
+  await expect(more(page)).not.toHaveAttribute('open');
+  await expect(more(page).locator('.active')).toHaveText('跨校緩衝 30 分鐘 · 未設不可上課時段');
+  await expect(page.getByLabel('跨校緩衝（分鐘）')).toBeHidden();
+  // The three things to decide share the first screen, clear of the pinned bar.
+  const bar = (await page.locator('#generate').boundingBox())!;
+  for (const control of [page.getByLabel('排課學期'), page.getByLabel('最低學分', { exact: true }), page.locator('.choices .course a').first()]) {
+    const box = (await control.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+  }
+  const top = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  expect(await top('.settings')).toBeLessThan(await top('.choices'));
+  expect(await top('.choices')).toBeLessThan(await top('.more'));
+  await expect(page.locator('#plan-settings')).not.toContainText('行事曆');
+  await solve(page);
+  // It was about 2270px with two sections before the conditions were folded.
+  expect(await top('#plan-results')).toBeLessThan(1800);
+  await expect(page.locator('#export')).toContainText('只匯出已核實的上課日期');
+  await expect(page.locator('.roster')).toContainText('核對方案 1 的 1 個班次');
+});
+
+test('two sections that clash are offered as a trial, and the bar links make no claim about direction', async ({ page }) => {
+  const [a, b] = await openPair(page, () => []);
+  const total = Math.round((a.credits! + b.credits!) * 100) / 100;
+  await expect(page.getByText('多修幾門')).toHaveCount(0);
+  await expect(page.locator('.settings')).toContainText(`最多共 ${total} 學分，尚未排除衝堂`);
+  const bar = page.locator('#generate');
+  await expect(bar.getByRole('link', { name: '調整學分 0–21', exact: true })).toHaveAttribute('href', '#min-credits');
+  await page.getByRole('button', { name: `試排至少 ${total} 學分（未排除衝堂）`, exact: true }).click();
+  await expect(page.getByLabel('最低學分', { exact: true })).toHaveValue(String(total));
+  await expect(bar).not.toContainText(/[↑↓]/);
+  await page.getByLabel('最低學分', { exact: true }).fill('60');
+  await expect(bar.getByRole('link', { name: '修正學分範圍', exact: true })).toBeVisible();
+  await expect(bar).not.toContainText(/[↑↓]/);
+});
+
+test('folded conditions stay named, reopen when restored, and open for errors and links', async ({ page }) => {
+  await openPair(page, () => []);
+  const travel = page.getByLabel('跨校緩衝（分鐘）');
+  const active = more(page).locator('.active');
+  await openMore(page);
+  await travel.fill('45');
+  await page.getByLabel('希望避開早八').check();
+  await page.getByRole('button', { name: '週五全空' }).click();
+  await page.getByRole('button', { name: '週三下午保留' }).click();
+  await closeMore(page);
+  await expect(travel).toBeHidden();
+  await expect(active).toHaveText('盡量避開早八 · 跨校緩衝 45 分鐘 · 不可上課 週三 12:00–18:00、週五全天');
+
+  // Conditions set earlier come back in the open, on phones too.
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(more(page)).toHaveAttribute('open');
+  await expect(travel).toBeVisible();
+  await expect(travel).toHaveValue('45');
+
+  // An unusable value in the closed panel is named, and submitting leads to it.
+  await travel.clear();
+  await closeMore(page);
+  await expect(active).toContainText('跨校緩衝須填 0–240 分鐘');
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await expect(travel).toBeVisible();
+  await expect(travel).toBeFocused();
+  await travel.fill('45');
+
+  // The suggestions under an empty result reach into the closed panel.
+  await solve(page);
+  for (const [name, target] of [['檢查跨校緩衝', '#travel'], ['調整保留時段', '#blocks']]) {
+    await closeMore(page);
+    await page.locator('#plan-results').getByRole('link', { name }).click();
+    await expect(page.locator(target)).toBeVisible();
+    await expect(page.locator(target)).toBeInViewport();
+  }
+  await page.getByRole('button', { name: '重設條件' }).click();
+  await expect(active).toHaveText('跨校緩衝 30 分鐘 · 未設不可上課時段');
 });

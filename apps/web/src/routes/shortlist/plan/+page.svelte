@@ -56,6 +56,20 @@
   </ul>
 {/snippet}
 
+{#snippet latest()}
+  {#if data.latest}
+    <p class="latest">本站最新匯入學期
+      {#each data.latest as { school, term }}
+        {@const name = school === 'nthu' ? '清大' : '陽明交大'}
+        {#if term}<a href={`/?school=${school}&term=${encodeURIComponent(term)}`}>{name} {term}</a>{:else}<span>{name}尚無資料</span>{/if}
+      {/each}
+      <span>尚未匯入的學期暫時無法排課。</span>
+    </p>
+  {:else if !data.unavailable}
+    <p class="latest">暫時無法查詢兩校最新匯入學期，請核對候選班次的學期。</p>
+  {/if}
+{/snippet}
+
 <header>
   <nav aria-label="返回課程">
     <a href="/shortlist">← 候選清單</a>
@@ -66,17 +80,7 @@
   </nav>
   <h1>清交智慧排課</h1>
   <p>最多產生五份同學期週課表。試排不代表選課成功。</p>
-  {#if data.latest}
-    <p class="latest">本站最新匯入學期
-      {#each data.latest as { school, term }}
-        {@const name = school === 'nthu' ? '清大' : '陽明交大'}
-        {#if term}<a href={`/?school=${school}&term=${encodeURIComponent(term)}`}>{name} {term}</a>{:else}<span>{name}尚無資料</span>{/if}
-      {/each}
-      <span>尚未匯入的學期暫時無法排課。</span>
-    </p>
-  {:else if !data.unavailable}
-    <p>暫時無法查詢兩校最新匯入學期，請核對候選班次的學期。</p>
-  {/if}
+  {#if !data.offerings.length}{@render latest()}{/if}
 </header>
 
 {#if data.unavailable}
@@ -110,7 +114,7 @@
   {/if}
   <noscript>請啟用 JavaScript，才能編輯條件、產生課表與下載行事曆。</noscript>
   {#key JSON.stringify([data.user?.username, data.linkedTerm, data.offerings.map((o) => [o.id, o.importedAt])])}
-    <Planner offerings={data.offerings} terms={data.terms} linkedTerm={data.linkedTerm} owner={data.user?.username ?? null} />
+    <Planner offerings={data.offerings} terms={data.terms} linkedTerm={data.linkedTerm} owner={data.user?.username ?? null} {latest} />
   {/key}
 {/if}
 
@@ -120,10 +124,9 @@
   h1 { font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   h2 { font-size: var(--t-lg); }
   p { margin-block-start: var(--space-1); color: var(--ink-2); font-size: var(--t-base); }
-  .latest { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+  .latest { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); color: var(--muted); font-size: var(--t-sm); }
   .scope { overflow-wrap: anywhere; }
   .latest a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
-  header p + p { color: var(--muted); font-size: var(--t-sm); }
   @media (min-width: 60rem) {
     header { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); }
     header nav, h1 { flex: 0 1 auto; }
