@@ -23,7 +23,7 @@
   import { eligibleForPlanner } from '../offerings';
   import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
-  import { clashStates, compareWeek, type Day, type Meeting } from './week';
+  import { clashSummary, compareWeek, type Day, type Meeting } from './week';
 
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
@@ -161,12 +161,29 @@
       .filter(Boolean).join(' ');
   }
 
+  /** Whether the sections can be taken together, said once for the whole comparison. */
+  let together = $derived.by(() => {
+    const columns = (kind: CompareNote['kind']) => notes.filter((note) => note.kind === kind)
+      .map((note) => note.offeringIds.map((id) => items.findIndex(({ offering }) => offering.id === id)));
+    const { clashes, open, clear } = clashSummary(items.map(({ offering }) => offering), week, columns('schedule_overlap'), columns('schedule_unknown').flat());
+    if (!clashes.length && !open.length) return [];
+    const list = (indexes: number[]) => indexes.map((index) => letters[index]).join('、');
+    const rest = [...new Set(clear.flat())].sort((a, b) => a - b);
+    // 「A、B、D 彼此」 only when every pair among them was compared.
+    const all = clear.length === rest.length * (rest.length - 1) / 2;
+    return [
+      ...clashes.map(([i, j]) => ({ tone: 'warn', text: `${letters[i]} 與 ${letters[j]} 上課時間重疊` })),
+      ...(open.length ? [{ tone: 'open', text: `${list(open)} 時間待確認` }] : []),
+      ...(!clear.length ? [] : all ? [{ tone: 'clear', text: `${list(rest)} ${rest.length > 2 ? '彼此' : ''}未見重疊` }]
+        : clear.map(([i, j]) => ({ tone: 'clear', text: `${letters[i]} 與 ${letters[j]} 未見重疊` })))
+    ];
+  });
+  /** Rows the glance table already states in full. Phones do not repeat them further down. */
+  let covered = $derived(new Set(['credits', 'requirement', ...(items.every(({ offering }) => offering.instructors.length < 2) ? ['teacher'] : [])]));
+
   /** The facts most choices turn on, one short value each. Full times, rooms and counts follow below. */
   let glance = $derived.by(() => {
     const cell = (text: string | null | undefined) => ({ text: text || '未公布', missing: !text, warn: false });
-    const columns = (kind: CompareNote['kind']) => notes.filter((note) => note.kind === kind)
-      .map((note) => note.offeringIds.map((id) => items.findIndex(({ offering }) => offering.id === id)));
-    const states = clashStates(items.map(({ offering }) => offering), week, columns('schedule_overlap'), columns('schedule_unknown').flat());
     const days = items.map((_, index) => {
       const listed = week.days.filter(({ meetings }) => meetings.some((meeting) => meeting.index === index)).map(({ day }) => weekday(day).replace('週', ''));
       // Published words without a readable weekday are not 「未公布」: they are printed in full below.
@@ -184,13 +201,9 @@
       { key: 'credits', label: '學分', cells: items.map(({ offering }) => cell(offering.credits == null ? null : displayValue(offering.credits))) },
       { key: 'requirement', label: '必選修', cells: items.map(({ offering }) => cell(requirement(offering))) }
     ];
-    const words = { clash: '有重疊', open: '待確認', clear: '未見重疊', 'other-term': '不同學期' };
-    if (states.some((state) => state === 'clash' || state === 'open')) rows.unshift({ key: 'clash', label: '時段', cells: states.map((state) =>
-      ({ text: words[state], missing: state !== 'clash', warn: state === 'clash' })) });
     if (!differencesOnly) return rows;
     // The same test as the rows below, on the full values: two shortened names can look alike.
     return rows.filter(({ key }) => {
-      if (key === 'clash') return true;
       // Words that cannot be read as a weekday are compared in full, like the times below.
       if (key === 'days' && !days.some((text) => text.includes('見下方'))) return new Set(days).size > 1;
       const row = groups[0].rows.find((candidate) => candidate.key === (key === 'days' ? 'schedule' : key));
@@ -410,6 +423,15 @@
       setTimeout(() => resumeAt(returned, from?.params?.name));
       return;
     }
+    if (page.url.hash === '#compare-plan' && (type === 'link' || type === 'enter')) {
+      setTimeout(() => {
+        const link = document.getElementById('compare-plan');
+        const top = savedPosition('compare-plan');
+        if (link && top != null && top >= 0 && top < innerHeight - link.offsetHeight) scrollBy({ top: link.getBoundingClientRect().top - top, behavior: 'instant' });
+        link?.focus({ preventScroll: true });
+      });
+      return;
+    }
     // The columns were re-lettered: start reading again at the heading instead of a link that is gone.
     if ((type === 'link' || type === 'goto') && from?.url.pathname === '/shortlist/compare'
         && from.url.search !== page.url.search) heading?.focus();
@@ -437,7 +459,7 @@
   let hasMatches = $derived(groups.some((group) => group.rows.some(same)));
   // Use the same split as the rows below so a shortcut never points to a folded row.
   const shortcuts = new Map([['schedule', '時間'], ['teacher', '教師'], ['credits', '學分'], ['seats', '名額']]);
-  let highlights = $derived(split(groups[0].rows).shown.filter((row) => shortcuts.has(row.key)));
+  let highlights = $derived(split(groups[0].rows).shown.filter((row) => shortcuts.has(row.key) && !covered.has(row.key)));
 
   /** Phone: once the full key has scrolled away, one line of letters stays pinned. Jumps stop below it. */
   let barHeight = $state(0);
@@ -957,22 +979,34 @@
         {/each}
       </ul>
       <!-- The deciding facts side by side, so four sections compare without remembering letters down the page. -->
-      <table class="glance ui-tabular">
+      <!-- svelte-ignore a11y_no_redundant_roles (Large text lays the cells out as a grid, and Safari then drops the table semantics.) -->
+      <table class="glance ui-tabular" role="table">
         <caption>重點對照</caption>
-        <thead><tr><td></td>{#each items as item, index (item.offering.id)}<th scope="col"><span class="letter tiny" aria-hidden="true">{letters[index]}</span><span class="cell-name" aria-hidden="true">{tags[index]}</span><span class="sr-only">{letters[index]} {offeringLabel(item.offering)}</span></th>{/each}</tr></thead>
+        <thead><tr role="row"><td></td>{#each items as item, index (item.offering.id)}<th role="columnheader" scope="col"><span class="letter tiny" aria-hidden="true">{letters[index]}</span><span class="cell-name" aria-hidden="true">{tags[index]}</span><span class="sr-only">{letters[index]} {offeringLabel(item.offering)}</span></th>{/each}</tr></thead>
         <tbody>
+          {#if together.length}
+            <tr role="row" class="together"><th role="rowheader" scope="row">時段</th><td role="cell" colspan={items.length}>
+              {#each together as { tone, text } (text)}<span class={tone}>{text}</span>{/each}
+              {#if week.days.length}<a href="#p-schedule">看各日時段</a>{/if}
+            </td></tr>
+          {/if}
           {#each glance as row (row.label)}
-            <tr><th scope="row">{row.label}</th>{#each row.cells as cell, index (index)}<td class:warn={cell.warn} class:missing={cell.missing}>{cell.text}</td>{/each}</tr>
+            <tr role="row" id={row.key === 'teacher' && covered.has('teacher') ? 'p-teacher' : undefined}><th role="rowheader" scope="row">{row.label}</th>{#each row.cells as cell, index (index)}
+              {@const id = items[index].offering.id}
+              <td role="cell" data-letter={letters[index]} data-name={tags[index]} class:warn={cell.warn} class:missing={cell.missing} id={row.key === 'teacher' && covered.has('teacher') ? teacherAnchor(id) : undefined}>
+                {#if row.key === 'teacher' && covered.has('teacher') && !cell.missing}{@render teacherCell(items[index])}{:else}{cell.text}{/if}
+              </td>
+            {/each}</tr>
           {/each}
         </tbody>
       </table>
       {#each groups as group (group.key)}
-        {@const parts = split(group.rows)}
+        {@const parts = split(group.rows.filter((row) => !covered.has(row.key)))}
         <section class="p-group" aria-labelledby={`p-${group.key}`}>
           <h2 tabindex="-1" id={`p-${group.key}`}>{group.title}{#if courseTag(group.rows)}<span class="match-tag">{courseTag(group.rows)}</span>{/if}{#if group.note}<span class="group-note">{group.note}</span>{/if}</h2>
           {#snippet fullRows()}
             {#if !parts.shown.length && !parts.folded.length}
-              <div class="p-row">這組項目全部相同</div>
+              <div class="p-row">{group.rows.every(same) ? '這組項目全部相同' : '差異都在上方的重點對照'}</div>
             {/if}
             {#each parts.shown as row (row.key)}
               {@const allSame = same(row)}
@@ -1043,7 +1077,7 @@
       {:else}
         <a href={changeHref}><span aria-hidden="true">←</span> 回候選清單換班</a>
       {/if}
-      {#if canPlan}<a href={planHref}>用候選清單排課 →</a>{/if}
+      {#if canPlan}<a id="compare-plan" href={planHref} onclick={(event) => rememberPosition('compare-plan', event.currentTarget.getBoundingClientRect().top)}>用候選清單排課 →</a>{/if}
       <SearchReturnLink fallback={{ href: '/#course-search', label: '去查課' }} />
     </nav>
   {/if}
@@ -1257,6 +1291,13 @@
     :is(:global(html[data-large-text]) .glance, .inline-labels .glance) th .cell-name { display: block; font-weight: 500; }
     .glance .warn { background: var(--warn-wash); font-weight: 700; }
     .glance .missing { color: var(--muted); }
+    .glance .teacher { justify-content: center; }
+    .glance .together td { padding-block: var(--space-2); text-align: start; }
+    .together td > span { display: block; }
+    .together .warn { padding-inline: var(--space-1); border-radius: var(--radius-control); }
+    .together .open { font-weight: 600; }
+    .together .warn::before { content: '⚠ '; color: var(--warn); }
+    .together a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
     .enhanced .key { position: static; z-index: auto; margin-block-start: calc(-1 * var(--space-3)); box-shadow: none; }
     /* No height of its own, so nothing below moves when it appears or opens. */
     .key-bar { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: block; block-size: 0; visibility: hidden; }
@@ -1322,6 +1363,28 @@
     :is(.p-cell, .meet) .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   }
   :global(html[data-large-text]) :is(.key, .key-bar), .inline-labels :is(.key, .key-bar) { display: none; }
+  /* Large text: one fact at a time, one section to a line, its letter and name on the left and the value on the right. */
+  :global(html[data-large-text]) .glance thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  :global(html[data-large-text]) .glance :is(tbody, caption) { display: block; }
+  :global(html[data-large-text]) .glance tbody tr { display: block; padding-block: var(--space-1); border-block-end: 1px solid var(--line); }
+  :global(html[data-large-text]) .glance tbody :is(th, td) { inline-size: auto; padding: 0; border: 0; text-align: start; }
+  :global(html[data-large-text]) .glance tbody th { display: block; font-weight: 600; }
+  :global(html[data-large-text]) .glance .together td { display: block; }
+  :global(html[data-large-text]) .glance td[data-name] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
+  :global(html[data-large-text]) .glance td[data-name]::before { content: attr(data-letter) ' ' attr(data-name); color: var(--ink-2); font-size: var(--t-sm); }
+  :global(html[data-large-text]) .glance .teacher { justify-content: start; }
+  /* The same where the text is large for the width, however tall the window is. */
+  @container comparison (max-width: 17rem) {
+    .phone .glance thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    .phone .glance :is(tbody, caption) { display: block; }
+    .phone .glance tbody tr { display: block; padding-block: var(--space-1); border-block-end: 1px solid var(--line); }
+    .phone .glance tbody :is(th, td) { inline-size: auto; padding: 0; border: 0; text-align: start; }
+    .phone .glance tbody th { display: block; font-weight: 600; }
+    .phone .glance .together td { display: block; }
+    .phone .glance td[data-name] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
+    .phone .glance td[data-name]::before { content: attr(data-letter) ' ' attr(data-name); color: var(--ink-2); font-size: var(--t-sm); }
+    .phone .glance .teacher { justify-content: start; }
+  }
   /* Without the key, keep each short name beside its column letter. */
   .cell-name, .section-tag { display: none; }
   @media (min-width: 23rem) {

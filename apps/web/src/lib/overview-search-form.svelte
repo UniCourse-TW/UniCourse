@@ -30,7 +30,7 @@
   import type { Snippet } from 'svelte';
   import { navigating, page } from '$app/state';
   import type { School } from '@unicourse/api-client';
-  import { courseDays, searchSorts, type OverviewSearchFilters } from './overview-paths';
+  import { courseDays, type OverviewSearchFilters } from './overview-paths';
   import { schoolShort } from './shortlist-format';
   import FilterSelect from './ui/FilterSelect.svelte';
 
@@ -69,7 +69,6 @@
   // On first load the native disclosure may already be open. Leave it untouched until
   // hydration has finished, except when a validation error requires it to be open.
   let advancedOpen = $derived(Boolean(invalidDay || invalidCredits || invalidPeriod || (collapsible && expanded)));
-  const sortLabelId = `${departmentOptions}-sort`;
   let selectedSchool = $derived(filters?.school ?? '');
   let selectedTerm = $derived(filters?.term ?? defaultTerm ?? terms[0] ?? 'all');
   let schoolOptions = $derived([
@@ -79,7 +78,7 @@
   let termOptions = $derived([{ value: 'all', label: '全部學期' }, ...terms.map((term) => ({ value: term, label: term }))]);
   let inlineDepartment = $derived(Boolean(selectedSchool && (!empty || departmentHint)));
   let advancedCount = $derived([filters?.day, filters?.period, filters?.credits, filters?.openSeats].filter((value) => value != null).length
-    + Number(Boolean(filters?.department && !inlineDepartment)) + Number(Boolean(!externalSort && filters && filters.sort !== 'relevance')));
+    + Number(Boolean(filters?.department && !inlineDepartment)));
   // Same rule as the results' busy state (overview-search.svelte), so the button and the list agree.
   let loading = $derived(navigating.to?.url.pathname === '/' && navigating.from?.url.search !== navigating.to.url.search
     && (navigating.to.url.searchParams.has('q') || navigating.to.url.searchParams.has('term')));
@@ -169,6 +168,8 @@
     {:else if departmentHint || keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId || departmentHint)} id={hintId}>{departmentHint || keywordHint}{#if empty && ready && filters?.query && !departmentHint}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
     {/if}
+    <!-- Nothing to sort yet: keep the chosen order for the results without asking for it here. -->
+    {#if filters && !externalSort && filters.sort !== 'relevance'}<input type="hidden" name="sort" value={filters.sort} />{/if}
     {#if filters?.instructor}<input type="hidden" name="instructor" value={filters.instructor} />{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
@@ -209,14 +210,6 @@
               <label class="available"><input type="checkbox" name="openSeats" value="true" checked={!!filters.openSeats} />匯入時尚有名額</label>
             {/key}
             <p class="guidance">時段只要有一堂符合就會列出，節次依各校定義。名額非即時。套用以上條件時，會略過該欄未公布的班次。</p>
-            {#if !externalSort}<label>
-              <span id={sortLabelId}>排序</span>
-              <select name="sort" aria-labelledby={sortLabelId} onchange={changeFilter}>
-                {#each searchSorts as option (option.value)}
-                  <option value={option.value} selected={option.value === filters.sort}>{option.label}</option>
-                {/each}
-              </select>
-            </label>{/if}
             <button type="submit" class="advanced-apply" aria-busy={loading}>{loading ? '搜尋中…' : '套用篩選'}</button>
           </div>
         </details>

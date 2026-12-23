@@ -109,10 +109,12 @@ test('saves sections from search, compares them and returns to the same search',
   const notes = page.getByRole('region', { name: /資料口徑不同的地方/ });
   await expect(notes).toContainText('班次來自不同學期（115-1、114-2）');
   await expect(notes).toContainText(/B（[^）]+） 是較舊學期的班次/);
-  // Same teacher and course: differences lead, and the identical rows fold into one 「全部相同」 line.
+  // Short facts are side by side at the top and are not repeated in the details below.
+  const glance = page.getByRole('table', { name: '重點對照' });
+  await expect(glance.getByRole('row', { name: /教師/ }).getByRole('link', { name: '王示範' })).toHaveCount(2);
   const offering = page.getByRole('region', { name: /學期的班次|各自學期的班次/ });
-  await expect(offering.getByRole('heading', { name: /^全部相同/ })).toBeVisible();
-  await expect(offering.getByRole('listitem').filter({ hasText: /^教師/ })).toContainText('王示範');
+  await expect(offering.getByRole('heading', { name: /^上課時間地點/ })).toBeVisible();
+  await expect(offering).not.toContainText(/王示範|必選修/);
   const history = page.getByRole('region', { name: /這門課的歷年資料/ });
   await expect(history.getByText('累計 113 人次・2/2 期有公布').first()).toBeVisible();
   await expect(history.getByRole('img')).toHaveCount(0);
@@ -164,7 +166,7 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await expect(page.locator('#p-latest a')).toBeVisible();
   await expect(page.getByText(/查看完整歷年圖/)).toHaveCount(0);
   await page.getByRole('button', { name: '顯示全部' }).click();
-  await expect(page.locator('.phone .p-same')).toContainText('王示範');
+  await expect(page.getByRole('table', { name: '重點對照' }).getByRole('row', { name: /教師/ })).toContainText('王示範');
   await page.getByText('查看完整歷年圖與逐期數值').click();
   await expect(page.locator('#p-trend .bars')).toBeVisible();
   await expect(page.locator('#p-seats')).toContainText('非即時名額');

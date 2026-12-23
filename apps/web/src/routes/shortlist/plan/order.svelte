@@ -44,7 +44,7 @@
   <p class="help" id={`${id}-help`}>{help}</p>
   <div class="options">
     <label class="tick"><input type="radio" name={id} value="credits" bind:group={value} {onchange} />
-      <span>高學分優先 <small>依學分由高到低</small></span></label>
+      <span>高學分優先 <small>跨校同名課只算一門</small></span></label>
     <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} {onchange} />
       <span>{avoidEarly ? '少早八、少天數' : '上課天數少'} <small>依時間評分</small></span></label>
   </div>

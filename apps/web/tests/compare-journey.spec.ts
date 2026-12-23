@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { clashStates, compareWeek, type WeekOffering } from '../src/routes/shortlist/compare/week';
+import { clashSummary, compareWeek, type WeekOffering } from '../src/routes/shortlist/compare/week';
 import { API } from './servers';
 
 const section = (school: string, schedule: [number, string[], string?][], term = '115-1'): WeekOffering => ({
@@ -142,15 +142,23 @@ test('a comparison survives a planner reload and term change, including differen
   await page.locator('article.result [data-offering]').first().click();
   const href = compareUrl(ids) + '&diff=1';
   await page.goto(href, { waitUntil: 'networkidle' });
-  await page.getByRole('link', { name: /用候選清單排課/ }).click();
+  const leave = page.getByRole('link', { name: /用候選清單排課/ });
+  await leave.scrollIntoViewIfNeeded();
+  const left = (await leave.boundingBox())!.y;
+  await leave.click();
   await expect(page).toHaveURL(/\/shortlist\/plan\?/);
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.getByRole('link', { name: /回到搜尋結果/ })).toBeVisible();
   await page.getByLabel('排課學期').selectOption('114-2');
   const back = page.getByRole('link', { name: '回到並排比較（4 班・只看差異）' });
-  await expect(back).toHaveAttribute('href', href);
+  await expect(back).toHaveAttribute('href', href + '#compare-plan');
   await back.click();
-  await expect(page).toHaveURL(href);
+  await expect(page).toHaveURL(href + '#compare-plan');
+  // Back at the link that led to planning, at the same height on the screen, not at the top.
+  const plan = page.getByRole('link', { name: /用候選清單排課/ });
+  await expect(plan).toBeFocused();
+  await expect(plan).toBeInViewport({ ratio: 1 });
+  expect(Math.abs((await plan.boundingBox())!.y - left)).toBeLessThan(3);
   await page.goto('/shortlist/plan?compare=3.3&at=3&diff=1');
   await expect(page.getByRole('link', { name: /回到並排比較/ })).toHaveCount(0);
 });
@@ -190,22 +198,22 @@ test('removing the other school keeps verified parts of a mixed meeting', () => 
   expect(after.overlaps).toEqual([]);
 });
 
-test('each section is judged against every other one of its term, and never cleared by an unread time', () => {
-  const states = (sections: ReturnType<typeof section>[], sameSchool: number[][] = [], unknown: number[] = []) =>
-    clashStates(sections, compareWeek(sections, new Set(sections.map(({ school }) => school)).size > 1), sameSchool, unknown);
+test('a question stays with the section whose time causes it, and nothing unread is ever called clear', () => {
+  const summary = (sections: WeekOffering[], sameSchool: number[][] = [], unknown: number[] = []) =>
+    clashSummary(sections, compareWeek(sections, new Set(sections.map(({ school }) => school)).size > 1), sameSchool, unknown);
   const none = { ...section('nthu', []), schedule: null, scheduleText: '時間未定' };
-  // The only partner has no readable time: nothing was compared, so neither side is clear.
-  expect(states([section('nthu', [[2, ['3']]]), none])).toEqual(['open', 'open']);
+  // The only partner has no readable time: nothing was compared, so nothing is clear.
+  expect(summary([section('nthu', [[2, ['3']]]), none])).toEqual({ clashes: [], open: [1], clear: [] });
   // Another term cannot clash, whatever its times say.
-  expect(states([section('nthu', [[2, ['3']]]), { ...none, term: '114-2' }])).toEqual(['other-term', 'other-term']);
+  expect(summary([section('nthu', [[2, ['3']]]), { ...none, term: '114-2' }])).toEqual({ clashes: [], open: [], clear: [] });
   // One school: different periods are clear without a clock, and the API's overlap or doubt decides the rest.
   const pair = [section('ntnu', [[1, ['3']]]), section('ntnu', [[1, ['4', '5']]])];
-  expect(states(pair)).toEqual(['clear', 'clear']);
-  expect(states(pair, [[0, 1]])).toEqual(['clash', 'clash']);
-  expect(states(pair, [], [1])).toEqual(['open', 'open']);
-  // Two schools on one day with an unverified clock stay open even when their period codes differ.
-  expect(states([section('nthu', [[1, ['3']]]), section('ntnu', [[1, ['7']]])])).toEqual(['open', 'open']);
-  expect(states([section('nthu', [[1, ['3']]]), section('ntnu', [[2, ['3']]])])).toEqual(['clear', 'clear']);
-  // A clash with one section outweighs an open question with another.
-  expect(states([section('nthu', [[3, ['2']]]), section('nycu', [[3, ['2']]]), none])).toEqual(['clash', 'clash', 'open']);
+  expect(summary(pair)).toEqual({ clashes: [], open: [], clear: [[0, 1]] });
+  expect(summary(pair, [[0, 1]])).toEqual({ clashes: [[0, 1]], open: [], clear: [] });
+  expect(summary(pair, [], [1])).toEqual({ clashes: [], open: [1], clear: [] });
+  // One unverified clock at another school does not hide that the other three were compared.
+  const four = [section('nthu', [[3, ['3']]]), section('nthu', [[2, ['4']]]), section('ntnu', [[3, ['3']]]), section('nycu', [[3, ['7']]])];
+  expect(summary(four)).toEqual({ clashes: [], open: [2], clear: [[0, 1], [0, 3], [1, 3]] });
+  // A clash with one section, a question about another.
+  expect(summary([section('nthu', [[3, ['2']]]), section('nycu', [[3, ['2']]]), none])).toEqual({ clashes: [[0, 1]], open: [2], clear: [] });
 });

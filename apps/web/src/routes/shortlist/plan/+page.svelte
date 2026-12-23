@@ -74,7 +74,7 @@
   <nav aria-label="返回課程">
     <a href="/shortlist">← 候選清單</a>
     {#if origin}
-      <a href={compareHref(origin.ids, origin.differences)}>回到並排比較（{origin.ids.length} 班{origin.differences ? '・只看差異' : ''}）</a>
+      <a href={`${compareHref(origin.ids, origin.differences)}#compare-plan`}>回到並排比較（{origin.ids.length} 班{origin.differences ? '・只看差異' : ''}）</a>
     {/if}
     <SearchReturnLink />
   </nav>

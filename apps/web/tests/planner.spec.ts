@@ -108,7 +108,8 @@ test('cross-school credit reminders follow included sections and the open plan i
   await expect(warning).toHaveCount(0);
   const hints = page.locator('.option-hint');
   await expect(page.locator('.option-priority')).toHaveText(['評分優先', '含跨校同名課']);
-  await expect(page.locator('.decide')).toContainText('方案 3 學分最高：8 學分 · 2 班，但含跨校同名課。');
+  await expect(page.locator('.decide')).toContainText('方案 3 有 8 學分，但含跨校同名課，通常只能認列一門，所以先打開方案 1。');
+  await expect(page.getByRole('button', { name: '看 8 學分的方案 3' })).toBeVisible();
   await expect(hints).toHaveText(['清華 03', '陽明交大 03']);
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await hints.evaluateAll((items) => items.every((el) =>
@@ -1258,4 +1259,29 @@ test('several short gaps in one place never cover the time of the next class', a
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(merged).toBeHidden();
   await expect(page.locator('.week .several .interval').first()).toContainText('10:00–12:10');
+});
+
+test('a gap with no room beside an overlapping class is still told under the wide timetable', async ({ page }) => {
+  const [a, b] = await openPair(page, () => []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const slot = { day: 1, campus: null, location: null, weeks: [] };
+  const candidate = { uncertain: false, partialDates: false, warnings: [] };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: {
+    complete: true, examined: 1, reasons: [],
+    candidates: [
+      { ...candidate, id: a.id, school: a.school, courseCode: a.courseCode, slots: [
+        { ...slot, start: 480, end: 530, dates: ['2026-09-07'] }, { ...slot, start: 720, end: 770, dates: ['2026-09-07'] }] },
+      // Another date's class runs through the free time of the 7th.
+      { ...candidate, id: b.id, school: b.school, courseCode: b.courseCode, slots: [{ ...slot, start: 540, end: 720, dates: ['2026-09-14'] }] }
+    ],
+    plans: [{ offeringIds: [a.id, b.id], credits: 6, score: 98, uncertain: false, explanations: [] }]
+  } satisfies PlanResponse }));
+  await solve(page);
+  const listed = page.locator('.beside');
+  await expect(listed).toBeVisible();
+  await expect(listed).toContainText('週一 間隔 3 小時 10 分鐘（08:50–12:00 · 已確認同日上課 1 天）');
+  // The daily list on phones shows it in place.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(listed).toBeHidden();
+  await expect(page.locator('.week .interval').filter({ hasText: '3 小時 10 分鐘' })).toBeVisible();
 });

@@ -237,7 +237,8 @@ test('keeps global filters on pagination redirects and offers applicable empty-s
   await expect(results.getByRole('link', { name: '資料結構', exact: true })).toBeVisible();
   await results.locator('.advanced summary').filter({ hasText: '更多篩選' }).click();
   await expect(results.getByLabel('開課單位', { exact: true })).toBeVisible();
-  await expect(results.getByLabel('排序', { exact: true })).toBeVisible();
+  // Nothing to sort without results.
+  await expect(results.getByLabel('排序', { exact: true })).toHaveCount(0);
   await expect(results.getByRole('link', { name: '看所有學校' })).toBeVisible();
   await results.getByRole('button', { name: '清除關鍵字' }).click();
   await expect(results.getByRole('searchbox')).toHaveValue('');

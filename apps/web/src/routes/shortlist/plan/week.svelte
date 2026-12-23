@@ -108,6 +108,10 @@
     section && to - from <= 60 && (section && 'weeks' in time && (time.weeks.length > 0 || !time.dates.length)))));
   const at = (minutes: number) => range ? Math.min(range.end, Math.max(range.start, minutes)) - range.start : 0;
 
+  /** Gaps with no room on the clock, because another date's class runs through them. Listed under it instead. */
+  let beside = $derived(days.flatMap(({ label, items }) => items.filter(({ free, gaps }) => free <= 0 && gaps.length)
+    .flatMap(({ gaps }) => gaps.filter(({ duration }) => duration).map(({ duration, note }) => `${label} 間隔 ${duration}（${note}）`))));
+
   function weeks(numbers: number[]) {
     const parity = numbers.every((n) => n % 2) ? '單週' : numbers.every((n) => !(n % 2)) ? '雙週' : '';
     return `${parity} 第 ${numbers.join('、')} 週`;
@@ -163,9 +167,11 @@
     </section>
   {/each}
 </div>
+<!-- The daily list already shows them in place, and screen readers read them there. -->
+{#if beside.length}<ul class="beside" aria-hidden="true">{#each beside as text, i (i)}<li>{text}</li>{/each}</ul>{/if}
 
 <style>
-  .hours, .rest, .merged { display: none; }
+  .hours, .rest, .merged, .beside { display: none; }
   .week { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--line); font-size: var(--t-sm); }
   section { background: var(--panel); padding: var(--space-2); }
   section:first-child { border-start-start-radius: inherit; border-end-start-radius: inherit; }
@@ -221,6 +227,7 @@
     .clocked .tight.several .merged { display: block; justify-self: end; padding-inline: 4px; border-radius: var(--radius-pill); background: var(--panel); color: var(--brand-ink); font-size: var(--t-xs); line-height: 1.2; }
     /* No space at all, beside an overlapping class: the gap is told in words only. */
     .clocked .tight.covered .merged { display: none; }
+    .beside { display: block; margin: var(--space-1) 0 0; padding: 0; color: var(--ink-2); font-size: var(--t-sm); list-style: none; }
     .clocked .none { position: absolute; inset-inline: 0; inset-block-start: var(--space-2); margin: 0; }
     .clocked .none { background: none; }
   }

@@ -104,25 +104,38 @@ function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]):
   return { unverified, shifted, overlaps };
 }
 
-export type ClashState = 'clash' | 'open' | 'clear' | 'other-term';
+export interface ClashSummary {
+  /** Pairs with a verified overlap. */
+  clashes: [number, number][];
+  /** Sections whose own time leaves a question: unreadable, unchecked, or a clock nobody verified. */
+  open: number[];
+  /** Pairs of the other sections that could be compared and do not meet. */
+  clear: [number, number][];
+}
 
 /**
- * What can be said about each section against the others, one pair at a time. Only sections of the same term can clash.
- * `sameSchool` holds the overlaps the API found and `unknown` the sections it could not check, both by column.
- * A pair is open when either time cannot be read, or two schools meet on one day and a clock is unverified. Within a
- * school equal periods are the test, so different periods are clear even without a clock.
+ * What can be said about the sections, one pair at a time. Only sections of the same term can clash. `sameSchool` holds
+ * the overlaps the API found and `unknown` the sections it could not check, both by column. A question belongs to the
+ * section whose time causes it, so one unverified clock does not hide what is known about the others. Within a school
+ * equal periods are the test, so different periods are clear even without a clock.
  */
-export function clashStates(offerings: Pick<Offering, 'school' | 'term'>[], week: Week, sameSchool: number[][], unknown: number[]): ClashState[] {
+export function clashSummary(offerings: Pick<Offering, 'school' | 'term'>[], week: Week, sameSchool: number[][], unknown: number[]): ClashSummary {
   const unread = new Set([...unknown, ...week.unlisted.map(({ index }) => index)]);
-  const clashes = [...sameSchool, ...week.days.flatMap(({ overlaps }) => overlaps.map(({ pair }) => pair))];
-  return offerings.map((own, i) => {
-    const pairs = offerings.flatMap((other, j) => j !== i && other.term === own.term ? [j] : []);
-    if (!pairs.length) return 'other-term';
-    if (clashes.some((group) => group.includes(i) && pairs.some((j) => group.includes(j)))) return 'clash';
-    return pairs.some((j) => unread.has(i) || unread.has(j) || (offerings[j].school !== own.school && week.days.some(({ meetings }) => {
-      const mine = meetings.filter(({ index }) => index === i);
-      const theirs = meetings.filter(({ index }) => index === j);
-      return mine.length > 0 && theirs.length > 0 && [...mine, ...theirs].some(({ pending }) => pending);
-    }))) ? 'open' : 'clear';
-  });
+  const known = [...sameSchool, ...week.days.flatMap(({ overlaps }) => overlaps.map(({ pair }) => pair))];
+  const clashes: [number, number][] = [];
+  const checked: [number, number][] = [];
+  const open = new Set<number>();
+  for (let i = 0; i < offerings.length; i++) for (let j = i + 1; j < offerings.length; j++) {
+    if (offerings[i].term !== offerings[j].term) continue;
+    for (const index of [i, j]) if (unread.has(index)) open.add(index);
+    if (offerings[i].school !== offerings[j].school) {
+      for (const { meetings } of week.days) {
+        const both = meetings.filter(({ index }) => index === i || index === j);
+        if (new Set(both.map(({ index }) => index)).size > 1) for (const { index, pending } of both) if (pending) open.add(index);
+      }
+    }
+    if (known.some((group) => group.includes(i) && group.includes(j))) clashes.push([i, j]);
+    else checked.push([i, j]);
+  }
+  return { clashes, open: [...open].sort((a, b) => a - b), clear: checked.filter((pair) => !pair.some((index) => open.has(index))) };
 }

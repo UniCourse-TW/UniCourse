@@ -130,21 +130,6 @@
   }
 
   let enhanced = $state(false);
-  let queryFits = $state(false);
-  // Only omit the duplicate heading text while the entire applied query is visible.
-  $effect(() => {
-    queryFits = false;
-    if (!enhanced || !narrow || !result?.total || !filters.query || pendingFilters) return;
-    const input = document.getElementById('course-keyword');
-    if (!(input instanceof HTMLInputElement) || input.value !== filters.query) return;
-    const measure = () => {
-      queryFits = input.clientWidth > 0 && input.scrollWidth <= input.clientWidth;
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(input);
-    measure();
-    return () => observer.disconnect();
-  });
   let preference = $state<boolean>();
   let narrow = $state(false);
   let longPhoneList = $derived(narrow && courses.length >= 5);
@@ -291,7 +276,7 @@
 <header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
   <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
     title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : suggested ? `搜尋建議「${filters.query}」` : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
-    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:clip={queryFits && !pendingFilters}>「{filters.query}」</span>{/if}</h1>
+    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
       {#if allDemo}<Badge label={totalPages > 1 ? '本頁皆為示範資料' : '全為示範資料'} tone="demo" />{/if}
@@ -556,12 +541,12 @@
           <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => setCompact(false)}>完整</button>
         </div>
       {/if}
-      <p class="imported-note" class:pinned class:paged={totalPages > 1}>名額為匯入時資料，非即時</p>
+      <p class="imported-note" class:pinned class:solo={totalPages === 1}>名額為匯入時資料，非即時</p>
     </div>
     {#if pinned || totalPages > 1}
       <!-- Keep the shortcuts in normal flow. Saved rows repeat the path into comparison. -->
       <div class="page-pin" class:single={totalPages === 1}>
-        <span class="pin-context ui-tabular">{[range, '匯入時名額，非即時'].filter(Boolean).join('・')}</span>
+        <span class="pin-context ui-tabular">{range || '匯入時名額，非即時'}</span>
         <a class="pin-saved text-action" href="/shortlist" aria-label={`候選 ${saved} 班，查看全部候選`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
           候選 <span class="ui-tabular">{saved}</span></a>
@@ -788,7 +773,6 @@
     .result-top summary { white-space: nowrap; }
     .result-summary { gap: 0 var(--space-2); flex-basis: 100%; }
     .page-pin:not(.single) { display: flex; }
-    .result-top > .imported-note.paged { display: none; }
     .page-pin { align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
     .mobile-jump.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); margin-inline-start: auto; padding-inline: var(--space-1); font-size: var(--t-sm); }
 
@@ -801,7 +785,7 @@
   /* The same width at which the site header stops being sticky, and with it its own 候選 link. */
   @media (max-width: 39rem) {
     .page-pin.single { display: flex; }
-    :global(html:not([data-large-text])) .result-top > .imported-note.pinned { display: none; }
+    :global(html:not([data-large-text])) .result-top > .imported-note.pinned.solo { display: none; }
 
     .pin-context { order: 1; text-align: end; }
     .pin-saved.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; }
@@ -811,10 +795,10 @@
   @media (max-width: 37rem) {
     h1 { font-size: var(--t-2xl); }
     .has-results h1 { display: block; line-clamp: none; }
-    .has-results h1 { flex: 1 1 8rem; min-inline-size: 0; }
+    /* A short query shares its line with the count; a longer one takes the width it needs and the count moves down. */
+    .has-results h1 { flex: 0 1 auto; max-inline-size: 100%; }
+    .has-results .result-actions { margin-inline-start: auto; }
     .has-results h1 span { font-size: var(--t-lg); }
-    /* The search box below shows all of it, so the heading may shorten it to one line. */
-    .has-results h1:has(.clip) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .result-top > details > summary { min-inline-size: var(--target-min); }
     .result-top.short-sort > :global(.field) { flex: 1 1 max(6.75rem, 128px); min-inline-size: min(100%, max(6.75rem, 128px)); }
     :global(html[data-large-text]) .has-results { flex-wrap: wrap; gap: 0; }
