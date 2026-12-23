@@ -197,6 +197,9 @@ test('an unsent post keeps its course, type and tags when the filters are cleare
   await expectFiledUnder(compose, mine);
   await page.goBack();
   await expect(page).toHaveURL(/\/forum$/);
+  // Popstate changes the URL before the forum has rendered the restored filters.
+  await expect(page.locator('.toolbar select[name=school]')).toHaveValue('');
+  await expect(page.locator('.toolbar input[name=courseCode]')).toHaveValue('');
   await expectFiledUnder(compose, mine);
   await filterCourse(page, 'nthu', 'DEMO201');
 

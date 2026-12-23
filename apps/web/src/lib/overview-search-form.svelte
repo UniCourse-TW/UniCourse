@@ -248,6 +248,8 @@
   summary span { color: var(--muted); font-weight: 500; }
   .advanced-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem); gap: var(--space-2); max-width: 35rem; padding-block-end: var(--space-2); }
   .advanced-fields input { min-inline-size: 0; }
+  .advanced-fields:has(.numeric-field p) { align-items: start; }
+  .advanced-fields:has(.numeric-field p) .available { align-self: start; margin-block-start: 1.7em; }
   .advanced-fields .available { display: flex; align-self: end; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; }
   .available input { accent-color: var(--brand); width: 1.2rem; height: 1.2rem; min-height: 0; flex: none; }
   .draft-note { margin: 0; color: var(--brand-ink); font-size: var(--t-sm); align-self: center; }
@@ -296,7 +298,7 @@
   }
   /* Large text (the container is narrow in ems): every field gets its own row so the chosen school and
      term stay readable instead of being cut to「所…」「11…」. Needs an inline-size container ancestor. */
-  @container (max-width: 16em) {
+  @container (max-width: 18em) {
     form:not(.compact) { grid-template-columns: minmax(0, 1fr) auto; }
     form:not(.compact) > .keyword { grid-column: 1; }
     form:not(.compact) > .submit { grid-area: 1 / 2; }
