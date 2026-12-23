@@ -268,10 +268,6 @@
   .nav-shortlist { white-space: nowrap; }
   .nav-shortlist .count.zero { background: var(--chip); color: var(--ink-2); }
   .toast-region { position: fixed; z-index: 20; inset-inline: 0; inset-block-end: max(var(--space-4), env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: var(--space-4); pointer-events: none; }
-  /* Phones: the shortlist's compare bar is pinned to the bottom, so notices (with 復原) sit above it. */
-  @media (max-width: 40rem) {
-    :global(body:has(.compare-bar)) .toast-region { inset-block-end: calc(max(var(--space-4), env(safe-area-inset-bottom)) + 4.5rem); }
-  }
   .toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); max-inline-size: min(36rem, 100%); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--ink); color: var(--bg); box-shadow: 0 10px 24px rgb(0 0 0 / 0.2); font-size: var(--t-base); pointer-events: auto; }
   .toast.error { background: var(--down); color: var(--bg); }
   .toast-text { padding-block: var(--space-2); font-weight: 600; }

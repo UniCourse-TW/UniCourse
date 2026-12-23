@@ -1,13 +1,13 @@
 <script lang="ts">
   import { goto, replaceState } from '$app/navigation';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import type { CompareItem } from '@unicourse/api-client';
   import { loginHref } from '$lib/community-paths';
   import { compareTerms } from '$lib/course-history';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SectionSummary from '$lib/section-summary.svelte';
-  import { clashTags, offeringLabel, seatScale } from '$lib/shortlist-format';
+  import { clashTags, offeringLabel, schoolShort, seatScale } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -69,6 +69,19 @@
   let quickCompare = $derived(selection === null && chosen.length === 1 && remaining.length
     ? [...chosen, ...remaining.map(({ id }) => id)] : []);
   let full = $derived(chosen.length >= COMPARE_LIMIT);
+  /** What is ticked, in list order: the title plus only what tells the saved sections apart. */
+  let pickedNames = $derived.by(() => {
+    const manySchools = new Set(items.map(({ offering }) => offering.school)).size > 1;
+    return ordered.flatMap((id) => {
+      const offering = items.find((item) => item.offering.id === id)?.offering;
+      if (!offering) return [];
+      const twin = items.some(({ offering: other }) => other.id !== id && other.title === offering.title
+        && other.term === offering.term && other.school === offering.school);
+      return [[manySchools ? schoolShort(offering.schoolName) : '', offering.title, groups.length > 1 ? offering.term : '',
+        twin && offering.classCode ? `班次 ${offering.classCode}` : ''].filter(Boolean).join(' ')];
+    });
+  });
+  let compareTop = $state<HTMLFormElement>();
   let here = $derived(page.url.pathname + page.url.search);
 
   /** The 4-班 cap and the 2-班 minimum are only enforced once JavaScript runs: a plain form post can
@@ -113,6 +126,13 @@
       if (ids === null) sessionStorage.removeItem(PICKED_KEY);
       else sessionStorage.setItem(PICKED_KEY, JSON.stringify(ids));
     } catch { /* Keep the in-page selection when storage is unavailable. */ }
+  }
+
+  /** The shortcut that was pressed disappears, so focus moves on to the compare action (or its form). */
+  async function applyPicks(ids: string[] | null) {
+    setPicked(ids);
+    await tick();
+    (compareTop?.querySelector<HTMLElement>('.primary:not(:disabled)') ?? compareTop)?.focus();
   }
 
   function toggle(id: string, checked: boolean) {
@@ -180,22 +200,29 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
+{#snippet compareAction(hint: string)}
+  {#if enhanced && quickCompare.length}
+    <a class="button primary ui-tabular" href={`/shortlist/compare?ids=${quickCompare.join('.')}`}>跨學期比較全部 {quickCompare.length} 班</a>
+  {:else}
+    <!-- `form=` lets the copy after the list submit the same ticks, with or without JavaScript. -->
+    <button class="button primary ui-tabular" form="compare-form" disabled={enhanced && chosen.length < 2} aria-describedby={hint}>
+      {enhanced ? `比較所選 ${chosen.length} 班` : '比較所選'}
+    </button>
+  {/if}
+{/snippet}
+{#snippet pickedCount()}<span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}{#if crossTerm}（跨學期）{/if}</span>{/snippet}
+
 <div class="shortlist-page">
   <SearchReturnLink fallback={shortlist.ids.length ? { href: '/#course-search', label: '去查課' } : undefined} />
   <header class="head">
     <h1 tabindex="-1">候選清單</h1>
+    {#if shortlist.ids.length}<p class="total ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</p>{/if}
     <p class="dek">
-      {#if shortlist.ids.length}<span class="ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</span>{/if}
       {#if shortlist.source === 'account' && !shortlist.ids.length}<span>目前使用帳號清單</span>
-      {:else if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}，換裝置登入也看得到</span>
+      {:else if shortlist.source === 'account'}<span>已存到帳號 @{data.user?.username}</span>
       {:else}<span>存在這個瀏覽器（未登入）</span>{/if}
+      {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}<a href={loginHref('/shortlist')}>登入並存到帳號</a>{/if}
     </p>
-    {#if shortlist.source === 'local' && shortlist.ids.length && !data.listError}
-      <div class="local">
-        <span>清除瀏覽資料或換裝置就看不到。</span>
-        <a href={loginHref('/shortlist')}>登入並存到帳號</a>
-      </div>
-    {/if}
   </header>
 
   {#if form?.message}
@@ -253,54 +280,15 @@
         </details>
       </section>
     {/if}
-    {#if planTerms.some(({ count }) => count)}
-      <section class="storage plan-link">
-        <p><strong>清交 · 按學期排課</strong>
-          <span class="plan-counts">
-            {#each planTerms as { term, count } (term)}
-              {#if count}
-                <a href={`/shortlist/plan?term=${encodeURIComponent(term)}`} aria-label={`試排 ${term} ${count} 班`}>{term} {count} 班</a>
-              {/if}
-            {/each}
-          </span>
-
-        </p>
-        <a class="button" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
-      </section>
-    {/if}
   {/if}
 
   {#if items.length}
-    <div class="list-tools">
-      <p class="explain">
-        <strong>勾選 2–{COMPARE_LIMIT} 班比較</strong>，不影響排課。
-        {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
-        {:else if selection === null}預選最新學期 {defaultPicked.length} 班{#if defaultPicked.length > 1}，同課優先{/if}。{/if}
-        {#if enhanced && otherTerms.length && otherTerms.length + 1 !== quickCompare.length}
-          <button class="button" onclick={() => setPicked([...chosen, ...otherTerms.map(({ id }) => id)])}>
-            跨學期補選同課 {otherTerms.length} 班（{[...new Set(otherTerms.map(({ term }) => term))].join('、')}）
-          </button>
-        {/if}
-        {#if selection !== null}
-          {#if enhanced}<button class="restore" onclick={() => setPicked(null)}>恢復預選</button>
-          {:else}<a href="/shortlist">恢復預選</a>{/if}
-        {/if}
-      </p>
-      <div class="display-options">
-        {#if scaleMax}
-          <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
-        {/if}
-        {#if enhanced && (items.length > 3 || compact)}
-          <button class="button" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
-        {/if}
-      </div>
-    </div>
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
-      <form id="compare-form" class="compare-bar" action="/shortlist/compare" method="GET" onsubmit={compare}>
+      <form id="compare-form" class="compare-top" action="/shortlist/compare" method="GET" aria-label="班次比較" tabindex="-1" onsubmit={compare} bind:this={compareTop}>
         <p class="hint" id="compare-hint" role="status" aria-atomic="true">
           {#if enhanced}
-            <span class="picked-count">已選 <span class="ui-tabular">{chosen.length}</span>／{COMPARE_LIMIT}{#if crossTerm}（跨學期）{/if}</span>
+            {@render pickedCount()}
             {#if full && items.length > COMPARE_LIMIT}
               <span class="hint-rest" class:nudge={swapping !== null}>{swapping !== null ? '請選要換掉的班次' : '勾其他班可替換'}</span>
             {:else if remaining.length && !quickCompare.length}
@@ -310,24 +298,55 @@
             {/if}
           {:else}勾選 2–{COMPARE_LIMIT} 班{/if}
         </p>
+        {@render compareAction('compare-hint')}
+        <!-- Without JavaScript this line cannot follow the ticks, so it only says what the page opened with. -->
+        <p class="picks">
+          {#if pickedNames.length}<span class="picks-label">{selection === null ? '預選最新學期' : enhanced ? '已選' : '開啟時勾選'}：</span>{pickedNames.join('、')}
+          {:else}在下方勾選要比較的班次{/if}
+        </p>
+        {#if items.length === 1}<a class="review" href="/#course-search">再找一班</a>{/if}
         {#if enhanced && remaining.length && !quickCompare.length}
-          <button type="button" class="review include" onclick={() => setPicked([...chosen, ...remaining.map(({ id }) => id)])}>
+          <button type="button" class="review" onclick={() => applyPicks([...chosen, ...remaining.map(({ id }) => id)])}>
             補選其餘 {remaining.length} 班<span class="sr-only">（{[...new Set(remaining.map(({ term }) => term))].join('、')}）</span>
           </button>
-        {:else if enhanced && full && items.length > COMPARE_LIMIT}
-          <a class="review" href={`#item-${ordered[0]}`}>查看已選</a>
         {/if}
-        {#if enhanced && quickCompare.length}
-          <a class="button primary ui-tabular" href={`/shortlist/compare?ids=${quickCompare.join('.')}`}>跨學期比較全部 {quickCompare.length} 班</a>
-        {:else}
-          <button class="button primary ui-tabular" disabled={enhanced && chosen.length < 2} aria-describedby="compare-hint">
-            {enhanced ? `比較所選 ${chosen.length} 班` : '比較所選'}
-          </button>
+        {#if enhanced && otherTerms.length && otherTerms.length + 1 !== quickCompare.length}
+          {@const same = `補選同課 ${otherTerms.length} 班（${[...new Set(otherTerms.map(({ term }) => term))].join('、')}）`}
+          <button type="button" class="review" aria-label={`跨學期${same}`} onclick={() => applyPicks([...chosen, ...otherTerms.map(({ id }) => id)])}>{same}</button>
+        {/if}
+        {#if enhanced && full && items.length > COMPARE_LIMIT}<a class="review" href={`#item-${ordered[0]}`}>查看已選</a>{/if}
+        {#if selection !== null}
+          {#if enhanced}<button type="button" class="review" onclick={() => applyPicks(null)}>恢復預選</button>
+          {:else}<a class="review" href="/shortlist">恢復預選</a>{/if}
         {/if}
       </form>
-      {#each groups as [term, list] (term)}
+      <div class="context">
+        {#if planTerms.some(({ count }) => count)}
+          <section class="plan-link" aria-labelledby="plan-scope">
+            <p class="plan-scope" id="plan-scope"><strong>清交可排課</strong> <span>與勾選無關</span></p>
+            <p class="plan-counts">
+              {#each planTerms as { term, count } (term)}
+                {#if count}
+                  <a href={`/shortlist/plan?term=${encodeURIComponent(term)}`} aria-label={`試排 ${term} ${count} 班`}>{term} {count} 班</a>
+                {/if}
+              {/each}
+            </p>
+            <a class="button" href="/shortlist/plan">清交智慧排課 <span class="arrow" aria-hidden="true">→</span></a>
+          </section>
+        {/if}
+        <div class="display-options">
+          {#if scaleMax}
+            <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
+          {/if}
+          {#if enhanced && (items.length > 3 || compact)}
+            <button class="button" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
+          {/if}
+        </div>
+      </div>
+      {#each groups as [term, list], index (term)}
+        {@const plannable = planTerms[index].count}
         <section class="term-group" aria-labelledby={`term-${term}`}>
-          <h2 id={`term-${term}`}><span class="mono">{term}</span> 學期 <span class="group-count">{list.length} 班</span></h2>
+          <h2 id={`term-${term}`}><span class="mono">{term}</span> 學期 <span class="group-count">{list.length} 班{#if plannable < list.length}・{plannable ? `${plannable} 班可排課` : '不納入排課'}{/if}</span></h2>
           <ul>
             {#each list as item (item.offering.id)}
               {@const offering = item.offering}
@@ -372,6 +391,15 @@
           </ul>
         </section>
       {/each}
+      {#if items.length > 2}
+        <!-- Where the compare action above is not pinned, a list longer than a screen ends with it again. -->
+        <div class="compare-end" role="group" aria-label="清單末端的比較">
+          <p class="hint" id="compare-end-hint">{#if enhanced}{@render pickedCount()}{:else}勾選 2–{COMPARE_LIMIT} 班{/if}</p>
+          {@render compareAction('compare-end-hint')}
+          {#if enhanced && pickedNames.length}<p class="picks">{pickedNames.join('、')}</p>{/if}
+        </div>
+      {/if}
+      {#if shortlist.source === 'local'}<p class="keep-note">未登入的清單在清除瀏覽資料或換裝置後就看不到。</p>{/if}
       <noscript><p class="hint">未啟用 JavaScript 時，可勾選後按「比較所選」；一次最多比較前 {COMPARE_LIMIT} 班。</p></noscript>
     </div>
   {/if}
@@ -379,31 +407,26 @@
 
 <style>
   .shortlist-page { overflow-wrap: anywhere; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); }
   .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
-  .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
-  .dek span:first-child { color: var(--ink); font-weight: 650; }
-  .local { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-3); font-size: var(--t-sm); color: var(--ink-2); }
-  .local a, .explain a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
+  .total { margin: 0; font-size: var(--t-base); font-weight: 650; }
+  .dek { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); flex: 1 0 100%; margin: 0; color: var(--muted); font-size: var(--t-sm); }
+  .dek a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
   .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
-  .list-tools { display: grid; gap: var(--space-1); }
-  .explain { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .display-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); font-size: var(--t-sm); }
   .display-options .button { padding-inline: var(--space-2); }
   .display-options .button[aria-pressed='true'] { background: var(--brand-wash); border-color: var(--brand); }
   .display-options .button[aria-pressed='true']::before { content: '✓' / ''; }
   .scale { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
-  .restore { min-block-size: var(--target-min); padding: 0 var(--space-1); border: 0; color: var(--brand-ink); background: none; font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
-  .explain strong { color: var(--ink); font-weight: 650; }
   .notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); font-size: var(--t-base); }
   .notice.error { border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel-raised)); color: var(--ink); }
-  .storage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); font-size: var(--t-base); }
-  .storage p { margin: 0; flex: 1 1 18rem; color: var(--ink-2); }
-  .storage strong { color: var(--ink); }
-  .plan-link { background: var(--brand-wash); border-color: color-mix(in srgb, var(--brand) 25%, var(--line)); }
-
-  .plan-counts a { display: inline-flex; align-items: center; min-height: var(--target-min); font-weight: 650; }
-  .plan-counts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-variant-numeric: tabular-nums; }
+  .context { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+  .plan-link { display: flex; flex: 1 1 26rem; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-inline-size: 0; padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--brand) 25%, var(--line)); border-radius: var(--radius-panel); background: var(--brand-wash); font-size: var(--t-sm); }
+  .plan-scope { margin: 0; color: var(--ink-2); line-height: 1.45; }
+  .plan-scope strong { color: var(--ink); }
+  .plan-counts a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
+  .plan-counts { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; font-variant-numeric: tabular-nums; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
   .button:hover { border-color: var(--brand-ring); }
   .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
@@ -413,15 +436,20 @@
   .empty h2 { margin: 0; font-size: var(--t-lg); }
   .empty p { max-inline-size: 32rem; margin: var(--space-2) auto var(--space-4); color: var(--ink-2); font-size: var(--t-base); text-wrap: pretty; }
   .compare-form { display: grid; gap: var(--space-4); margin: 0; }
-  .compare-bar { position: sticky; inset-block-start: var(--shell-height); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--line); background: var(--bg); }
+  /* In the page flow by default (phones, large text, short screens), so it never covers a section. */
+  .compare-top, .compare-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+  .compare-top:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+  .compare-end { padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
+  /* A fixed row (two lines of names, or a shortcut's target), so ticking does not push the list around. */
+  .picks { flex: 1 1 10rem; min-inline-size: 0; min-block-size: var(--target-min); align-content: center; margin: 0; color: var(--ink); font-size: var(--t-sm); line-height: 1.45; }
+  .picks-label { color: var(--ink-2); }
   .hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
-  /* Large text: nothing pinned; the bar stays where it is in the page. */
-  :global(html[data-large-text]) .compare-bar { position: static; box-shadow: none; }
   .picked-count { color: var(--ink); font-weight: 700; }
   .hint-rest { display: inline-block; color: var(--ink-2); }
-  .include { background: none; color: var(--brand-ink); border: 0; padding: 0; font-family: inherit; cursor: pointer; text-decoration: underline; }
-  .review { margin-inline-end: auto; font-size: var(--t-sm); }
-  .item, .item :global(:focus) { scroll-margin-block-start: 5rem; }
+  .review { flex: none; padding: 0; border: 0; background: none; color: var(--brand-ink); font: inherit; font-size: var(--t-sm); font-weight: 650; text-decoration: underline; cursor: pointer; }
+  .review:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+  .keep-note { margin: 0; color: var(--muted); font-size: var(--t-sm); }
+  .item, .item :global(:focus) { scroll-margin-block: var(--space-2); }
   .item:target { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
@@ -448,33 +476,33 @@
   .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* On wider screens put storage beside the count and keep the display controls beside the instructions. */
+  /* Room to spare: the compare action stays in reach on one line, and needs no second copy after the list. */
+  @media (min-width: 40.01rem) and (min-height: 30.01rem) {
+    :global(html:not([data-large-text])) .compare-top { position: sticky; inset-block-start: var(--shell-height); z-index: 4; padding-block: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); }
+    :global(html:not([data-large-text])) .compare-top .picks { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    :global(html:not([data-large-text])) .compare-end { display: none; }
+    /* Clear the pinned row, even when its shortcuts wrap onto a second line. */
+    :global(html:not([data-large-text])) .item, :global(html:not([data-large-text])) :is(.item, .context) :global(:focus) { scroll-margin-block-start: 6.5rem; }
+  }
   @container page (min-width: 44rem) {
     .shortlist-page { gap: var(--space-3); }
-    .head, .list-tools, .plan-link p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
-    .dek { margin: 0; }
-    .local, .display-options { margin-inline-start: auto; gap: var(--space-3); }
-    .plan-link { padding-block: var(--space-2); }
-    .compare-bar { padding-block: var(--space-1); }
+    .dek { flex: 1 1 0; justify-content: space-between; min-inline-size: 16rem; }
     .compare-form { gap: var(--space-3); }
   }
   @media (max-width: 40rem) {
     .shortlist-page { gap: var(--space-1); }
     .compare-form { gap: var(--space-2); }
-    .storage { padding: var(--space-2) var(--space-3); }
-    .storage.plan-link { gap: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--t-sm); }
-    .plan-link p { flex: 1 1 10rem; }
+    .context { gap: var(--space-1); }
+    .plan-link { flex-basis: 100%; padding: 0 var(--space-2); }
+    .plan-scope > * { display: block; }
     .plan-link .button { padding-inline: var(--space-2); }
-    .explain { font-size: var(--t-sm); }
+    .arrow { display: none; }
+    .display-options { flex: 1 1 100%; }
     .item :global(.title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }
     .item { padding-inline-end: var(--space-2); }
-    /* On phones the compare action follows the reader at the bottom, so ticks lower down are one tap away. */
-    .compare-bar { position: sticky; inset-block: auto max(0px, env(safe-area-inset-bottom)); order: 99; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); border-block: 1px solid var(--line) 0; box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3); }
-    .compare-bar .hint { flex: 1 1 auto; font-size: var(--t-sm); }
-    .compare-bar .hint-rest { display: block; }
-    .compare-bar .button, .review { flex: none; }
-    .compare-bar .button { font-size: var(--t-base); padding-inline: var(--space-2); }
-    .item, .item :global(:focus) { scroll-margin-block: var(--space-2) 5rem; }
+    .compare-top, .compare-end { column-gap: var(--space-2); }
+    .hint { flex: 1 1 auto; }
+    .hint-rest { display: block; font-size: var(--t-sm); }
   }
   /* At high text zoom the remove button and checkbox can leave less than a word for the title. */
   @container (max-width: 18rem) {
@@ -483,8 +511,5 @@
     .item :global(.section-summary .facts), .item :global(.section-summary .extra) { grid-column: 1 / -1; }
     .item :global(.section-summary .fact) { grid-template-columns: minmax(0, 1fr); gap: 0; }
     .item :global(.section-summary .name), .item :global(.seat-figure .nums) { white-space: normal; overflow-wrap: anywhere; }
-  }
-  @media (max-width: 22rem) {
-    .compare-bar { column-gap: var(--space-1); }
   }
 </style>
