@@ -547,16 +547,16 @@ test('seat charts get equal space and use the same scale with narrow and inline 
   }
 });
 
-test('headcounts alone still explain the bar scale on both pages without a quota key', async ({ page }) => {
+test('headcounts alone explain the common scale and hatching on both pages without a quota tick', async ({ page }) => {
   const [, second, third] = await unevenIds(page);
   const saved = [second, third].join('.');
   await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
   await page.goto('/shortlist');
-  await expect(page.locator('.scale')).toHaveText('修課人數長條滿格＝80 人');
-  await expect(page.locator('.item .meter .fill')).toHaveCount(2);
+  await expect(page.locator('.scale')).toHaveText('修課人數長條滿格＝80 人・斜紋＝名額未公布');
+  await expect(page.locator('.item .meter.unknown-quota .fill')).toHaveCount(2);
   await page.goto(`/shortlist/compare?ids=${saved}`);
-  await expect(page.locator('#p-seats .row-hint')).toHaveText('長條滿格＝80 人');
-  await expect(page.locator('#p-seats .meter .fill')).toHaveCount(2);
+  await expect(page.locator('#p-seats .row-hint')).toHaveText('長條滿格＝80 人・斜紋＝名額未公布');
+  await expect(page.locator('#p-seats .meter.unknown-quota .fill')).toHaveCount(2);
   await expect(page.locator('#p-seats .tick')).toHaveCount(0);
 });
 

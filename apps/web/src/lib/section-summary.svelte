@@ -95,7 +95,7 @@
 {#snippet teacherContent(name: string)}{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}{/snippet}
 {#snippet meeting(pieces: string[])}
   {#each pieces as part, at (at)}
-    <span class="part" class:room={at > 0}>
+    {#if at > 0}<span class="meeting-separator">{' · '}</span>{/if}<span class="part" class:room={at > 0}>
       {#each part.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as segment, i (i)}
         {#if i % 2}<span class="clock">{segment}</span>{:else}{segment}{/if}
       {/each}
@@ -184,6 +184,8 @@
   .name { min-inline-size: 0; word-break: normal; overflow-wrap: anywhere; }
   .line { display: block; }
   .part { display: inline-block; max-inline-size: 100%; }
+  /* Keep a text separator when reading or copying the time and room across lines. */
+  .meeting-separator { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .part.room { display: block; color: var(--ink-2); }
   .clock { display: inline-block; max-inline-size: 100%; }
   .more, .missing, .sep { color: var(--muted); }

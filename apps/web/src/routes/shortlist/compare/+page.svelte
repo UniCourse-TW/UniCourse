@@ -80,9 +80,7 @@
   });
   // Keep separate rows for enrollment and capacity. Keep the capacity fallback for schools
   // that publish no enrollment figures, and show the comparable values for the other columns.
-  let scaleMax = $derived(seatScale(items));
-  let unknownQuota = $derived(items.some(({ seats }) => seats.enrolled != null && seats.capacity == null));
-  let hasTick = $derived(items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled)));
+  let { max: scaleMax, legend: seatLegend } = $derived(seatScale(items));
   let showCapacity = $derived(items.some(({ course }) => course.enrolledTotal == null && course.capacityTotal != null));
   /** What the charts of one metric share: every column has the same terms across and the same height. */
   function trendOf(metric: Metric) {
@@ -233,7 +231,7 @@
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
         { key: 'schedule', label: '上課時間地點', hint: crossSchool || week.days.some((day) => day.meetings.some((meeting) => meeting.periods.length)) ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const slots = comparisonSlots(item); return slots.length ? `${item.offering.school}|${JSON.stringify(slots)}` : '—'; } },
-        { key: 'seats', label: '修課人數／名額', hint: scaleMax ? `長條滿格＝${scaleMax} 人${hasTick ? '・刻線＝名額' : ''}${unknownQuota ? '・斜紋＝名額未公布' : ''}` : undefined, chart: true, cell: seatsCell, value: seatsValue },
+        { key: 'seats', label: '修課人數／名額', hint: scaleMax ? seatLegend : undefined, chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
         { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' }

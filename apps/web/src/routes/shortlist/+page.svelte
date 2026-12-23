@@ -23,7 +23,7 @@
   let { data, form }: PageProps = $props();
   let shortlist = $derived(data.shortlist);
   let items = $derived(data.items);
-  let scaleMax = $derived(seatScale(items));
+  let { max: scaleMax, legend: seatLegend } = $derived(seatScale(items));
   let missing = $derived(shortlist.ids.filter((id) => !items.some(({ offering }) => offering.id === id)));
   let signedIn = $derived(Boolean(data.user));
   /** Newest term first; within a term, the order the items were saved (newest first). */
@@ -336,7 +336,7 @@
         {/if}
         <div class="display-options">
           {#if scaleMax}
-            <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
+            <p class="scale">修課人數{seatLegend}</p>
           {/if}
           {#if enhanced && (items.length > 3 || compact)}
             <button class="button" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>

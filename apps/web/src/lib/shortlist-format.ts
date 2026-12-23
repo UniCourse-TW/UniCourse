@@ -5,7 +5,13 @@ import { displayValue } from './ui/format';
 
 /** One scale across the visible set, just as on the search page. */
 export function seatScale(items: CompareItem[]) {
-  return Math.max(0, ...items.flatMap(({ seats }) => [seats.enrolled ?? 0, seats.capacity ?? 0]));
+  const max = Math.max(0, ...items.flatMap(({ seats }) => [seats.enrolled ?? 0, seats.capacity ?? 0]));
+  // Match SeatFigure: a zero quota alongside actual enrolment means unpublished.
+  const hasTick = items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled));
+  const striped = items.some(({ seats }) => seats.enrolled != null &&
+    (seats.capacity == null || (seats.capacity === 0 && seats.enrolled > 0)));
+  const legend = `長條滿格＝${max} 人${hasTick ? '・刻線＝名額' : ''}${striped ? '・斜紋＝名額未公布' : ''}`;
+  return { max, legend };
 }
 
 /** Column letters in a comparison, so notes and phone rows can name a candidate briefly. */
