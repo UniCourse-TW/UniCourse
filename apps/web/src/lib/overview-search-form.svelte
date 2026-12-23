@@ -157,7 +157,7 @@
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if inlineDepartment}{@render departmentField(filters.department)}{/if}
-      <div class="form-foot">
+      <div class="form-foot" class:without-chips={!applied || pendingFilters}>
         <details class="advanced" open={Boolean(invalidDay || invalidCredits || (collapsible && expanded))} oninput={() => pendingFilters = true}>
           <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
@@ -314,7 +314,7 @@
     .toggle-filters { display: block; grid-area: 1 / 2; padding-inline: var(--space-2); background: var(--panel-raised); color: var(--brand-ink); border-color: var(--control-line); }
     .foldable:not(.expanded) > :is(.school-field, .term-field, .department-field, .apply-note),
     .foldable:not(.expanded) .advanced,
-    .foldable:not(.expanded) .form-foot:has(> .advanced:only-child) { display: none; }
+    .foldable:not(.expanded) .form-foot.without-chips { display: none; }
     @container (max-width: 16em) {
       form.foldable:not(.compact) > .keyword { grid-column: 1 / 3; }
       form.foldable:not(.compact) > .toggle-filters { grid-area: 2 / 1 / 3 / -1; }

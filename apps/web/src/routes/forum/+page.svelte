@@ -113,7 +113,9 @@
         {#if data.sortable}<span class="scope-note">{data.oldest ? '最早發文' : '最新發文'}</span>{/if}
       </summary>
       <div class="scope-fields" role="group" aria-label={data.sortable ? '篩選與排序' : '進階篩選'}>
-        <FilterSelect name="school" label="學校" options={schoolOptions} value={filters.school} allLabel="全部學校" />
+        {#key filters.school}
+          <FilterSelect name="school" label="學校" options={schoolOptions} value={filters.school} allLabel="全部學校" />
+        {/key}
         <label class="code-field">
           <span>課號</span>
           {#key filters.courseCode}
