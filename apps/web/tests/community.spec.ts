@@ -406,6 +406,12 @@ test('forum course prefill is rechecked after navigation and failed posts reveal
   await drawer.getByRole('button', { name: '發表', exact: true }).click();
   await expect(drawer.getByLabel('相關課號')).toHaveAttribute('aria-invalid', 'true');
   await expect(drawer.getByLabel('相關課號')).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => drawer.locator('.pair').evaluate((pair) => {
+    const school = pair.querySelector('select')!.getBoundingClientRect();
+    const code = pair.querySelector('input')!.getBoundingClientRect();
+    return Math.abs(school.top - code.top);
+  })).toBeLessThan(1);
   await expect(drawer.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(drawer.getByLabel('內容', { exact: true })).toHaveValue('保留文字');
 });

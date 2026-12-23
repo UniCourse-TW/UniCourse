@@ -96,6 +96,7 @@ test('cross-school credit reminders follow included sections and the open plan i
   await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分 · 1 班 · 時間評分 98 分');
   await expect(warning).toHaveCount(0);
   const hints = page.locator('.option-hint');
+  await expect(page.locator('.option-priority')).toHaveText(['評分優先', '最高學分']);
   await expect(hints).toHaveText(['清華 03', '陽明交大 03']);
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await hints.evaluateAll((items) => items.every((el) =>
@@ -303,6 +304,7 @@ test('searching for more credits never skips a fractional total', async ({ page 
     await expect(page.locator('#plan-detail')).toContainText(`方案 1 · ${totals[i]} 學分`);
     const search = decide.getByRole('button', { name: `找超過 ${totals[i]} 學分的方案`, exact: true });
     await expect(search).toHaveAccessibleDescription(new RegExp(`最低學分改為 ${min} 並重排`));
+    await expect(decide.locator('.sr-only')).toHaveCSS('clip-path', 'inset(50%)');
     await search.click();
     await expect(page.getByLabel('最低學分', { exact: true })).toHaveValue(String(min));
   }
@@ -797,10 +799,10 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   const setting = page.locator('#plan-settings').getByRole('radiogroup', { name: '先看哪種方案' });
   const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '先看哪種方案' });
 
-  // Wide screens show the preference at once. Phones fold it, and the bar still names the one in effect.
+  // The ordering choice is available even while other conditions are closed.
   if (test.info().project.name === 'Desktop Chromium') await expect(setting).toBeInViewport();
   await expect(page.locator('#generate')).toContainText('天數少優先');
-  await openMore(page);
+  await expect(setting).toBeVisible();
   await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
   await expect(setting).toHaveAccessibleDescription(/最多五份.*不改變搜尋、分數、方案編號與匯出/);
   await setting.getByLabel('沿用原本評分').focus();
@@ -991,4 +993,51 @@ test('folded conditions stay named, reopen when restored, and open for errors an
   }
   await page.getByRole('button', { name: '重設條件' }).click();
   await expect(active).toHaveText('跨校緩衝 30 分鐘 · 未設不可上課時段');
+});
+
+test('edited conditions keep the previous timetable read-only and restore its exact selection', async ({ page }) => {
+  await shortlist(page);
+  await solve(page);
+  const second = page.getByRole('button', { name: /^方案 2/ });
+  await second.click();
+  const title = await page.locator('#plan-detail').innerText();
+  const minimum = page.getByLabel('最低學分', { exact: true });
+  await minimum.fill('22');
+  await expect(page.getByText('最低學分不能超過最高學分。')).toBeVisible();
+  await expect(page.locator('#plan-results')).toContainText('上次結果');
+  await expect(page.locator('#plan-detail')).toHaveText(title);
+  await expect(page.locator('#schedule')).toBeVisible();
+  await expect(page.getByRole('button', { name: '下載 ICS' })).toHaveCount(0);
+  const include = page.getByRole('checkbox', { name: /^納入 / }).first();
+  await include.uncheck();
+  await page.getByRole('button', { name: '還原上次條件' }).click();
+  await expect(include).toBeChecked();
+  await expect(minimum).toHaveValue('0');
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#plan-results')).toBeFocused();
+  await expect(page.locator('#export')).toBeVisible();
+  await minimum.fill('1');
+  await page.route('**/shortlist/plan/solve', (route) => route.abort(), { times: 1 });
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await expect(page.locator('#plan-results')).toContainText('無法連線');
+  await expect(page.locator('#previous-results #plan-detail')).toHaveText(title);
+  await expect(page.getByRole('link', { name: /回到方案選擇/ })).toHaveAttribute('href', '#previous-results');
+  await expect(page.locator('#export')).toHaveCount(0);
+  await page.getByRole('button', { name: '再試一次' }).click();
+  await expect(page.locator('#plan-results #export')).toBeVisible();
+  await expect(page.getByRole('button', { name: '還原上次條件' })).toHaveCount(0);
+});
+
+test('previous results do not cross terms or survive a reload with unsolved changes', async ({ page }) => {
+  await shortlist(page);
+  await solve(page);
+  await page.getByLabel('最低學分', { exact: true }).fill('2');
+  await expect(page.locator('#plan-results')).toContainText('上次結果');
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.getByLabel('最低學分', { exact: true })).toHaveValue('2');
+  await expect(page.locator('#plan-results')).toHaveCount(0);
+  await solve(page);
+  await page.getByLabel('最低學分', { exact: true }).fill('1');
+  await page.getByLabel('排課學期').selectOption('114-2');
+  await expect(page.locator('#plan-results, #previous-results')).toHaveCount(0);
 });

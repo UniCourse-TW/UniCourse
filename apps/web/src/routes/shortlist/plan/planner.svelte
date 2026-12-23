@@ -91,13 +91,14 @@
     more.open = true;
   }
 
-  // Never present results (or a download) for a different set of constraints.
+  // The previous timetable is for comparison only. Save and export only an exact request match.
   let signature = $derived(JSON.stringify(request));
-  let completed = $state.raw<{ signature: string; result?: PlanResponse; error?: string; restore?: string[] }>();
+  let completed = $state.raw<{ signature: string; request: PlanRequest; total: number; result: PlanResponse }>();
+  let failed = $state.raw<{ signature: string; error: string; restore?: string[] }>();
   let result = $derived(completed?.signature === signature ? completed.result : undefined);
-  let error = $derived(completed?.signature === signature ? completed.error : undefined);
-  // A failed refresh has no plans yet. Keep the selection only for that exact request.
-  let retrySelection = $derived(completed?.signature === signature ? completed.restore : undefined);
+  let previous = $derived(completed && !result && completed.result.plans.length ? completed : undefined);
+  let error = $derived(failed?.signature === signature ? failed.error : undefined);
+  let retrySelection = $derived(failed?.signature === signature ? failed.restore : undefined);
   let index = $state(0);
   let pending = $state(false);
   let controller: AbortController | undefined;
@@ -162,7 +163,20 @@
     excluded = [];
     required = [];
     completed = undefined;
+    failed = undefined;
     changed = false;
+  }
+
+  async function restorePrevious() {
+    if (pending || !previous) return;
+    const { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable, offeringIds, requiredIds } = previous.request;
+    settings = { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable: structuredClone(unavailable) };
+    required = [...requiredIds];
+    excluded = ids.filter((id) => !offeringIds.includes(id));
+    failed = undefined;
+    resetCount++;
+    await tick();
+    document.getElementById('plan-results')?.focus();
   }
 
   function toggle(list: string[], id: string, on: boolean) {
@@ -175,8 +189,11 @@
     const restore = automaticSelection ?? retrySelection ?? result?.plans[index]?.offeringIds;
     pending = true;
     changed = false;
-    completed = undefined;
+    failed = undefined;
+    // A same-request refresh uses the existing selection on retry, not an obsolete result.
+    if (!previous) completed = undefined;
     const sent = signature;
+    const total = creditGuide.total;
     controller = new AbortController();
     try {
       const response = await fetch('/shortlist/plan/solve', {
@@ -185,17 +202,17 @@
       });
       if (!response.ok) {
         const { message } = await response.json();
-        completed = { signature: sent, restore, error: message || '排課服務暫時無法使用，請稍後再試。' };
+        failed = { signature: sent, restore, error: message || '排課服務暫時無法使用，請稍後再試。' };
       } else {
         const result: PlanResponse = await response.json();
         const previous = restore ? result.plans.findIndex(({ offeringIds }) =>
           offeringIds.length === restore.length && offeringIds.every((id) => restore.includes(id))) : -1;
         index = previous >= 0 ? previous : arrange(result.plans, order)[0] ?? 0;
-        completed = { signature: sent, result };
+        completed = { signature: sent, request: JSON.parse(sent), total, result };
       }
     } catch {
       if (controller.signal.aborted) return;
-      completed = { signature: sent, restore, error: '無法連線到排課服務，請稍後再試。' };
+      failed = { signature: sent, restore, error: '無法連線到排課服務，請稍後再試。' };
     } finally {
       pending = false;
     }
@@ -219,11 +236,11 @@
         </label>
         {#if current.some((o) => o.isDemo)}<p class="help demo">示範資料，非校方實際開課紀錄。</p>{/if}
         <!-- The pinned bar replaces these two links, and with them the whole list until there are results. -->
-        <nav class={['jumps', !result && !error && 'to-generate']} aria-label="排課步驟">
+        <nav class={['jumps', !result && !previous && !error && 'to-generate']} aria-label="排課步驟">
           <a class="to-generate" href="#sections">選擇班次 ↓</a>
           <a class="to-generate" href="#generate">產生課表 ↓</a>
-          {#if result || error}
-            <a href="#plan-results">{error ? '查看排課錯誤' : '查看排課結果'} ↓</a>
+          {#if result || previous || error}
+            <a href="#plan-results">{error ? '查看排課錯誤' : previous ? '查看上次課表' : '查看排課結果'} ↓</a>
           {/if}
         </nav>
       </div>
@@ -319,10 +336,10 @@
         </section>
 
         <section class="panel more" aria-label="更多條件">
+          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
           <!-- An invalid field in a closed panel cannot take focus, and the browser would then refuse to submit without a word. -->
           <details bind:this={more} oninvalidcapture={showMore}>
             <summary><strong>更多條件</strong> <span class="active ui-tabular">{active.join(' · ')}</span></summary>
-            <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
             <label class="tick"><input type="checkbox" aria-describedby="early-help" bind:checked={settings.avoidEarly} />希望避開早八</label>
             <p class="help" id="early-help">09:00 前開始的課會扣分，但仍可能排入。</p>
             <label class="inline">跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
@@ -365,8 +382,11 @@
         <a href="/shortlist">回候選清單</a>
       </div>
     </div>
-  {:else if result}
-    <Results {result} {request} {current} {term} {creditGuide} {exportable} {showMore} {retryWithMinimum} bind:index bind:order />
+  {/if}
+  {#if completed && (result || previous)}
+    <Results result={completed.result} request={completed.request} {current} {term} creditGuide={{ total: completed.total }}
+      stale={Boolean(previous)} {pending} {restorePrevious} hasError={Boolean(error)}
+      {exportable} {showMore} {retryWithMinimum} bind:index bind:order />
   {/if}
 </div>
 

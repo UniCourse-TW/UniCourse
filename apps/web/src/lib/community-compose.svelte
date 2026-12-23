@@ -437,7 +437,7 @@
   .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
   .segmented label:has(input:checked) { color: var(--on-brand); background: var(--brand); }
   .segmented label:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
-  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .pair { display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
   .mono-input { font-family: var(--font-mono); }
   .drawer :global(.cm-input::placeholder) { opacity: 1; }
   .drawer :global(:is(.cm-hint, .cm-count)), .course-check, .tag-chip { font-size: max(0.8125rem, var(--t-sm)); }

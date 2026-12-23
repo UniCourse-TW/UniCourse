@@ -164,8 +164,13 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   }
   const choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
   const alternatives = choices.map(({ courses: _courses, ...choice }) => choice);
-  const preview = choices.length === 1 || (choices[0]?.instructor && !choices[1]?.instructor)
-    ? choices[0].courses.slice(0, 3) : [];
+  const first = choices[0];
+  // A class number is not a catalog filter. Preview only verified sections from the returned page,
+  // while the link and its count still describe the whole course-code search.
+  const preview = first?.classCode
+    ? first.courses.filter((course) => course.courseCode.toLowerCase() === first.query.toLowerCase()
+      && course.classCode?.toLowerCase() === first.classCode.toLowerCase()).slice(0, 3)
+    : choices.length === 1 || (first?.instructor && !choices[1]?.instructor) ? first.courses.slice(0, 3) : [];
   const nearby = empty && !alternatives.length && !departmentProblem ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
   }).catch(() => null))) : [];

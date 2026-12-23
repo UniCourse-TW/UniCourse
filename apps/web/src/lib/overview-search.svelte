@@ -139,7 +139,8 @@
   let enhanced = $state(false);
   let preference = $state<boolean>();
   let narrow = $state(false);
-  let compact = $derived(preference ?? (narrow && courses.length >= 10 && (totalPages > 1 || Boolean(filters.query))));
+  let longPhoneList = $derived(narrow && courses.length >= 5);
+  let compact = $derived(preference ?? (longPhoneList && (Boolean(filters.query) || (courses.length >= 10 && totalPages > 1))));
   onMount(() => {
     enhanced = true;
     const phone = matchMedia('(max-width: 39rem)');
@@ -286,8 +287,6 @@
       {/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
-  {:else if suggested}
-    <a class="text-action" href="#course-keyword">修改原搜尋</a>
   {/if}
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
@@ -360,7 +359,7 @@
 {#snippet meterKey()}
   <p class="meter-key">
     {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（全部結果）</span>{/if}
-    {#if hasEnrollment || hasCapacity}<span>匯入時資料，非即時名額</span>{/if}
+    {#if (hasEnrollment || hasCapacity) && !longPhoneList}<span>匯入時資料，非即時名額</span>{/if}
     {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
     {#if missingQuota}<span>斜紋＝名額未公布</span>{/if}
     {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘色段＝超額</span>{/if}
@@ -427,14 +426,25 @@
   {:else if !result.total}
     {@const alternative = search.alternatives[0]}
     <div class="empty-recovery">
+      <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty collapsible={Boolean(alternative)}
+        departmentHint={search.departmentProblem === 'missing'
+          ? `${schoolName}的收錄資料沒有「${filters.department}」。請更改或移除開課單位。`
+          : search.departmentProblem === 'ambiguous' ? `${schoolName}有多個單位符合「${filters.department}」，請選擇完整名稱。` : undefined}
+        keywordHint={search.wider.withoutExtra
+          ? `有 ${displayValue(search.wider.withoutExtra)} 班符合基本條件，但沒有一班符合「${extraLabels.map(({ label }) => label).join('、')}」。${filters.period ? '請確認學校使用的節次代號。' : ''}`
+          : alternative ? undefined
+          : search.wider.allTerms === 0 ? '目前條件下，全部學期都查無符合的班次。'
+          : '可改用較短的課名、完整課號或教師姓名。'} />
       {#if alternative && !pendingFilters}
         <nav class="empty-examples" aria-label="搜尋建議">
-          <strong>{alternative.label}</strong>
+          <strong>{alternative.label}{#if suggested} · <span id="apply-suggestion">套用建議，查看全部班次</span>{/if}</strong>
+          {#if alternative.classCode}<span>查詢未限定班次 {alternative.classCode}，班數包含所有班次。</span>{/if}
           {#each search.alternatives as choice, index (overviewSearchHref({ ...filters, ...choice }))}
             {#if index > 0 && choice.label !== search.alternatives[index - 1].label}
               <strong class="separate">{choice.label}</strong>
             {/if}
-            <a class="widen" class:found={choice.label === alternative.label} href={overviewSearchHref({ ...filters, ...choice })}>
+            <a class="widen" class:found={choice.label === alternative.label} href={overviewSearchHref({ ...filters, ...choice })}
+              aria-describedby={suggested && index === 0 ? 'apply-suggestion' : undefined}>
               <span>{[choice.query, choice.schoolName, choice.instructor && `教師 ${choice.instructor}`, choice.credits != null && choice.credits !== filters.credits && `${choice.credits} 學分`, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
               <span class="ui-tabular">{displayValue(choice.total)} 班</span>
             </a>
@@ -442,7 +452,10 @@
         </nav>
         {#if search.preview.length}
           <section class="preview" aria-label="建議班次" {@attach trackOperated}>
-            <h2>{alternative.query}{alternative.instructor ? ` · ${alternative.instructor}` : ''} · {alternative.term === 'all' ? '全部學期' : alternative.term}</h2>
+            <div class="preview-heading">
+              <h2>預覽{alternative.classCode ? `班次 ${alternative.classCode}` : ` ${search.preview.length} 班`}{alternative.instructor ? ` · ${alternative.query} · ${alternative.instructor}` : ''}</h2>
+              <a class="text-action" href="#course-keyword">修改原搜尋</a>
+            </div>
             {#each search.preview as course (course.id)}
               <article>
                 <SectionSummary offering={course} linkLabel={which(course)} heading="h3" markLink linkTeachers>
@@ -450,19 +463,9 @@
                 </SectionSummary>
               </article>
             {/each}
-            <a class="text-action" href={overviewSearchHref({ ...filters, ...alternative })}>套用建議，查看全部 {displayValue(alternative.total)} 班 →</a>
           </section>
         {/if}
       {/if}
-      <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty
-        departmentHint={search.departmentProblem === 'missing'
-          ? `${schoolName}的收錄資料沒有「${filters.department}」。請更改或移除開課單位。`
-          : search.departmentProblem === 'ambiguous' ? `${schoolName}有多個單位符合「${filters.department}」，請選擇完整名稱。` : undefined}
-        keywordHint={search.wider.withoutExtra
-          ? `有 ${displayValue(search.wider.withoutExtra)} 班符合基本條件，但沒有一班符合「${extraLabels.map(({ label }) => label).join('、')}」。${filters.period ? '請確認學校使用的節次代號。' : ''}`
-          : alternative ? '選擇上方建議會沿用其餘篩選條件。'
-          : search.wider.allTerms === 0 ? '目前條件下，全部學期都查無符合的班次。'
-          : '可改用較短的課名、完整課號或教師姓名。'} />
       {#if !pendingFilters}
         {#if hasFilters && canWiden}
           <div class="empty-actions">
@@ -542,7 +545,16 @@
           </details>
         {/key}
       {/if}
-      <div class="result-guide">{@render meterKey()}</div>
+      <div class="result-guide">
+        {#if longPhoneList && (hasEnrollment || hasCapacity)}
+          <details class="meter-help">
+            <summary>人數怎麼看 <span>匯入時資料，非即時名額</span></summary>
+            {@render meterKey()}
+          </details>
+        {:else}
+          {@render meterKey()}
+        {/if}
+      </div>
     </div>
     {#if pinned || totalPages > 1}
       <!-- Keep the shortcuts in normal flow. Saved rows repeat the path into comparison. -->
@@ -664,6 +676,9 @@
   .result-summary:empty { display: none; }
   .result-summary :global(nav) { font-size: var(--t-sm); }
   .result-guide { flex: 1 0 100%; }
+  .result-guide .meter-help summary { white-space: normal; }
+  .meter-help summary span { font-weight: 450; color: var(--muted); margin-inline-start: var(--space-1); }
+  .meter-help[open] { padding-block-end: var(--space-2); }
   @media (min-width: 70rem) {
     .result-top:not(:has(.result-summary nav)) .result-guide { order: -1; flex: 0 1 auto; }
     .result-top:not(:has(.result-summary nav)) .result-summary { order: -2; margin-inline-end: 0; }
@@ -707,7 +722,8 @@
   .widen:hover { border-color: var(--brand-ring); text-decoration: underline; }
   .separate { flex-basis: 100%; font-size: var(--t-sm); color: var(--ink-2); }
   .preview { margin-block: var(--space-3); }
-  .preview h2 { font-size: var(--t-md); margin-block: 0 var(--space-2); }
+  .preview-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
+  .preview h2 { font-size: var(--t-md); margin: 0; }
   .preview article { padding-block: var(--space-2); border-block-start: 1px solid var(--line); }
   .preview a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .empty-recovery { container-type: inline-size; margin: var(--space-3) 0 0; padding: clamp(.75rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); overflow-wrap: anywhere; }

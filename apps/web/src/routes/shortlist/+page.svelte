@@ -7,7 +7,7 @@
   import { compareTerms } from '$lib/course-history';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SectionSummary from '$lib/section-summary.svelte';
-  import { clashTags, offeringLabel, schoolShort, seatScale, sectionCode } from '$lib/shortlist-format';
+  import { clashTags, offeringLabel, seatScale } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -16,6 +16,7 @@
   import { displayValue } from '$lib/ui/format';
   import { eligibleForPlanner } from './offerings';
   import PendingLocal from './pending-local.svelte';
+  import PickedList from './picked-list.svelte';
   import SwapPick from './swap-pick.svelte';
   import type { PageProps } from './$types';
 
@@ -69,18 +70,8 @@
   let quickCompare = $derived(selection === null && chosen.length === 1 && remaining.length
     ? [...chosen, ...remaining.map(({ id }) => id)] : []);
   let full = $derived(chosen.length >= COMPARE_LIMIT);
-  /** What is ticked, in list order: the title plus only what tells the saved sections apart. */
-  let pickedNames = $derived.by(() => {
-    const manySchools = new Set(items.map(({ offering }) => offering.school)).size > 1;
-    return ordered.flatMap((id) => {
-      const offering = items.find((item) => item.offering.id === id)?.offering;
-      if (!offering) return [];
-      const twin = items.some(({ offering: other }) => other.id !== id && other.title === offering.title
-        && other.term === offering.term && other.school === offering.school);
-      return [[manySchools ? schoolShort(offering.schoolName) : '', offering.title, groups.length > 1 ? offering.term : '',
-        twin ? sectionCode(offering) : ''].filter(Boolean).join(' ')];
-    });
-  });
+  /** What is ticked, in list order. */
+  let pickedOfferings = $derived(ordered.flatMap((id) => items.find(({ offering }) => offering.id === id)?.offering ?? []));
   let compareTop = $state<HTMLFormElement>();
   let here = $derived(page.url.pathname + page.url.search);
 
@@ -138,6 +129,14 @@
   function toggle(id: string, checked: boolean) {
     const current = chosen.filter((value) => value !== id);
     setPicked(checked ? [...current, id].slice(0, COMPARE_LIMIT) : current);
+  }
+
+  /** Unticks from the list of ticked sections. That list goes with its last row, so focus moves on to the form. */
+  async function untick(id: string) {
+    toggle(id, false);
+    if (chosen.length) return;
+    await tick();
+    compareTop?.focus();
   }
 
   const focusPick = (id: string) => document.querySelector<HTMLElement>(`#item-${id} .pick input`)?.focus();
@@ -283,7 +282,7 @@
   {/if}
 
   {#if items.length}
-    <div class="compare-form">
+    <div class="compare-form" class:live={enhanced}>
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-top" action="/shortlist/compare" method="GET" aria-label="班次比較" tabindex="-1" onsubmit={compare} bind:this={compareTop}>
         <p class="hint" id="compare-hint" role="status" aria-atomic="true">
@@ -299,11 +298,10 @@
           {:else}勾選 2–{COMPARE_LIMIT} 班{/if}
         </p>
         {@render compareAction('compare-hint')}
-        <!-- Without JavaScript this line cannot follow the ticks, so it only says what the page opened with. -->
-        <p class="picks">
-          {#if pickedNames.length}<span class="picks-label">{selection === null ? '預選最新學期' : enhanced ? '已選' : '開啟時勾選'}：</span>{pickedNames.join('、')}
-          {:else}在下方勾選要比較的班次{/if}
-        </p>
+        <span class="row-end"></span>
+        {#if pickedOfferings.length}
+          <PickedList picked={pickedOfferings} saved={items.map(({ offering }) => offering)} preset={selection === null} {enhanced} onremove={untick} />
+        {/if}
         {#if items.length === 1}<a class="review" href="/#course-search">再找一班</a>{/if}
         {#if enhanced && remaining.length && !quickCompare.length}
           <button type="button" class="review" onclick={() => applyPicks([...chosen, ...remaining.map(({ id }) => id)])}>
@@ -314,7 +312,6 @@
           {@const same = `補選同課 ${otherTerms.length} 班（${[...new Set(otherTerms.map(({ term }) => term))].join('、')}）`}
           <button type="button" class="review" aria-label={`跨學期${same}`} onclick={() => applyPicks([...chosen, ...otherTerms.map(({ id }) => id)])}>{same}</button>
         {/if}
-        {#if enhanced && full && items.length > COMPARE_LIMIT}<a class="review" href={`#item-${ordered[0]}`}>查看已選</a>{/if}
         {#if selection !== null}
           {#if enhanced}<button type="button" class="review" onclick={() => applyPicks(null)}>恢復預選</button>
           {:else}<a class="review" href="/shortlist">恢復預選</a>{/if}
@@ -383,7 +380,7 @@
                   {/snippet}
                 </SectionSummary>
                 {#if swapping === offering.id && full && !checked}
-                  <SwapPick {offering} picked={ordered.flatMap((id) => items.find((other) => other.offering.id === id)?.offering ?? [])}
+                  <SwapPick {offering} picked={pickedOfferings}
                     onswap={(out) => swap(offering.id, out)} oncancel={() => cancelSwap(offering.id)} />
                 {/if}
               </li>
@@ -392,11 +389,11 @@
         </section>
       {/each}
       {#if items.length >= 2}
-        <!-- Where the compare action above is not pinned, a list longer than a screen ends with it again. -->
+        <!-- Where the compare action above is not pinned, a list longer than a screen ends with it again: the
+             count and the action only, since the ticked rows are right above. -->
         <div class="compare-end" role="group" aria-label="清單末端的比較">
           <p class="hint" id="compare-end-hint">{#if enhanced}{@render pickedCount()}{:else}勾選 2–{COMPARE_LIMIT} 班{/if}</p>
           {@render compareAction('compare-end-hint')}
-          {#if enhanced && pickedNames.length}<p class="picks">{pickedNames.join('、')}</p>{/if}
         </div>
       {/if}
       {#if shortlist.source === 'local'}<p class="keep-note">未登入的清單在清除瀏覽資料或換裝置後就看不到。</p>{/if}
@@ -435,15 +432,13 @@
   .empty { padding: var(--space-8) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); text-align: center; }
   .empty h2 { margin: 0; font-size: var(--t-lg); }
   .empty p { max-inline-size: 32rem; margin: var(--space-2) auto var(--space-4); color: var(--ink-2); font-size: var(--t-base); text-wrap: pretty; }
-  /* Limit the track to the list width even when the selected names occupy a single line. */
   .compare-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); margin: 0; }
   /* In the page flow by default (phones, large text, short screens), so it never covers a section. */
   .compare-top, .compare-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .compare-top:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .compare-end { padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
-  /* A fixed row (two lines of names, or a shortcut's target), so ticking does not push the list around. */
-  .picks { flex: 1 1 10rem; min-inline-size: 0; min-block-size: var(--target-min); align-content: center; margin: 0; color: var(--ink); font-size: var(--t-sm); line-height: 1.45; }
-  .picks-label { color: var(--ink-2); }
+  /* Ends the first line after the action, so opening the ticked sections never moves their summary. */
+  .row-end { flex: 1 0 100%; }
   .hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .picked-count { color: var(--ink); font-weight: 700; }
   .hint-rest { display: inline-block; color: var(--ink-2); }
@@ -477,11 +472,14 @@
   .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* Room to spare: the compare action stays in reach on one line, and needs no second copy after the list. */
+  /* Room to spare: the compare action stays in reach on one line, and needs no second copy after the list.
+     Pinned only with JavaScript (`live`): without it the ticked sections open inside this row and would make
+     it cover the list. picked-list.svelte floats its list under the same condition. */
   @media (min-width: 40.01rem) and (min-height: 30.01rem) {
-    :global(html:not([data-large-text])) .compare-top { position: sticky; inset-block-start: var(--shell-height); z-index: 4; padding-block: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); }
-    :global(html:not([data-large-text])) .compare-top .picks { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    :global(html:not([data-large-text])) .compare-end { display: none; }
+    :global(html:not([data-large-text])) .compare-top { padding-block: var(--space-1); border-block-end: 1px solid var(--line); }
+    :global(html:not([data-large-text])) .row-end { display: none; }
+    :global(html:not([data-large-text])) .live .compare-top { position: sticky; inset-block-start: var(--shell-height); z-index: 4; background: var(--bg); }
+    :global(html:not([data-large-text])) .live .compare-end { display: none; }
     /* Clear the pinned row, even when its shortcuts wrap onto a second line. */
     :global(html:not([data-large-text])) .item, :global(html:not([data-large-text])) :is(.item, .context) :global(:focus) { scroll-margin-block-start: 6.5rem; }
   }

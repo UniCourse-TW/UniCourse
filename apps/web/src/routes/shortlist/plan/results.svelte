@@ -7,8 +7,12 @@
   import PlanOrder, { arrange, type Order } from './order.svelte';
   import Week from './week.svelte';
 
-  let { result, request, current, term, creditGuide, exportable, showMore, retryWithMinimum, index = $bindable(), order = $bindable() }: {
+  let { result, request, current, term, creditGuide, exportable, showMore, retryWithMinimum, stale, pending, restorePrevious, hasError, index = $bindable(), order = $bindable() }: {
     result: PlanResponse;
+    stale: boolean;
+    pending: boolean;
+    restorePrevious: () => void;
+    hasError: boolean;
     request: PlanRequest;
     current: Offering[];
     term: string;
@@ -67,10 +71,12 @@
   let requested = $state('');
   $effect.pre(() => {
     void plan;
+    void stale;
     requested = '';
   });
 
   function save() {
+    if (stale || pending) return;
     download(file.events, term, index);
     requested = `已要求下載方案 ${index + 1}，共 ${file.events.length} 筆。請到瀏覽器的下載項目確認檔案，再自行匯入行事曆。`;
   }
@@ -172,10 +178,16 @@
   </ul>
 {/snippet}
 
-<section id="plan-results" tabindex="-1" aria-labelledby="result-heading">
+<section id={hasError ? 'previous-results' : 'plan-results'} tabindex="-1" aria-labelledby="result-heading">
+  {#if stale}
+    <div class="note previous">
+      <p role="status">這是上次條件的課表。重新產生或還原條件後才能匯出。</p>
+      <button type="button" disabled={pending} onclick={restorePrevious}>還原上次條件</button>
+    </div>
+  {/if}
   <div class="bar">
     <h2 id="result-heading">
-      {#if plan}{term} 學期 · {result.plans.length} 份週課表
+      {#if plan}{stale ? '上次結果 · ' : ''}{term} 學期 · {result.plans.length} 份週課表
       {:else if result.complete}找不到符合條件的課表
       {:else}尚未找到課表，搜尋未完成{/if}
     </h2>
@@ -238,28 +250,32 @@
             <span class="facts ui-tabular"><span>{option.credits} 學分</span>
               {#if previews[i].days}<span>{previews[i].days} 天</span>{/if}
               {#if option.uncertain}<span>待確認</span>{/if}</span>
+            {#if result.plans[0].credits < result.plans[highest].credits && (i === 0 || option.credits === result.plans[highest].credits)}
+              <span class="option-priority">{i === 0 ? '評分優先' : '最高學分'}</span>
+            {/if}
             {#if hint}<span class="option-hint" title={hint}>{hint}</span>{/if}
           </button>
         {/each}
       </div>
     {/if}
-    <div class="decide">
-      <p id="credit-search">
-        {#if result.plans.length > 1}
-          {@const top = result.plans[highest]}
-          {#if highest !== index}
-            <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
-          {:else}
-            <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
-          {/if}
-        {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}還可以搜尋超過 {result.plans[highest].credits} 學分的組合。<span class="sr-only">最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
-      </p>
-      {#if nextTarget != null}
-        {@const target = nextTarget}
-        <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>找超過 {result.plans[highest].credits} 學分的方案</button>
-      {/if}
-    </div>
-
+    {#if !stale}
+      <div class="decide">
+        <p id="credit-search">
+          {#if result.plans.length > 1}
+            {@const top = result.plans[highest]}
+            {#if highest !== index}
+              <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
+            {:else}
+              <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
+            {/if}
+          {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}還可以搜尋超過 {result.plans[highest].credits} 學分的組合。<span class="sr-only">最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
+        </p>
+        {#if nextTarget != null}
+          {@const target = nextTarget}
+          <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>找超過 {result.plans[highest].credits} 學分的方案</button>
+        {/if}
+      </div>
+    {/if}
     <div class="bar detail">
       <div class="title">
         <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · 時間評分 {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
@@ -267,7 +283,7 @@
       </div>
       <div class="jumps">
         {#if result.plans.length > 1}<a href="#plan-compare" onclick={() => comparing = true}>比較差異 ↓</a>{/if}
-        <a href="#export">{file.events.length ? `前往匯出（${file.events.length} 筆）` : '僅供試排 · 查看無法匯出的原因'} ↓</a>
+        {#if !stale}<a href="#export">{file.events.length ? `前往匯出（${file.events.length} 筆）` : '僅供試排 · 查看無法匯出的原因'} ↓</a>{/if}
       </div>
     </div>
     <CreditNotice offerings={chosen.map(({ offering }) => offering)} inPlan />
@@ -282,6 +298,9 @@
       <div class="note">{@render warnings(chosen)}</div>
     {/if}
 
+    {#if stale}
+      <p class="note">上次課表僅供對照，尚未套用新條件。</p>
+    {:else}
     <section id="export" class="export" tabindex="-1">
       <div>
         <h3>匯出行事曆 · 方案 {index + 1}</h3>
@@ -314,8 +333,9 @@
       </div>
       <button type="button" class="primary" disabled={!file.events.length} onclick={save}>下載 ICS</button>
     </section>
+    {/if}
     {#if result.plans.length > 1}
-      <a class="skip" href="#plan-results">回到方案選擇 ↑</a>
+      <a class="skip" href={hasError ? '#previous-results' : '#plan-results'}>回到方案選擇 ↑</a>
       <details id="plan-compare" class="compare" tabindex="-1" bind:open={comparing}>
         <summary>比較這 {result.plans.length} 份的差異與班次，可改排列方式</summary>
         <PlanOrder id="order-results" bind:value={order} avoidEarly={request.avoidEarly} help={orderHelp} />
@@ -369,11 +389,14 @@
 </section>
 
 <style>
-  #plan-results { margin-block-start: var(--space-6); }
+  .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .previous { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; justify-content: space-between; }
+  .previous p { margin: 0; }
+  #plan-results, #previous-results { margin-block-start: var(--space-6); }
   .summary { color: var(--ink-2); font-weight: 600; }
   .options { display: flex; flex-wrap: wrap; gap: var(--space-1); }
   .options button { flex: 1 1 3.35rem; min-inline-size: min(100%, 3.35rem); grid-template-columns: minmax(0, 1fr); max-inline-size: 12rem; display: grid; align-content: start; justify-items: center; padding: var(--space-1) 0; font-size: var(--t-base); line-height: 1.4; }
-  .option-hint { max-inline-size: 100%; font-size: var(--t-xs); text-wrap: balance; }
+  .option-priority, .option-hint { max-inline-size: 100%; font-size: var(--t-xs); text-wrap: balance; }
   .options button[aria-pressed='true'] { background: var(--brand); color: var(--on-brand); }
   .facts { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   [aria-pressed='true'] .facts { color: inherit; }

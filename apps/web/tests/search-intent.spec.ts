@@ -245,7 +245,7 @@ test('a suggested search can combine the school, weekday and alternate title spe
       q: '線性代數', school: 'nthu', term: '115-1', day: '2', credits: '3'
     });
   }
-  for (const suffix of ['&day=3', '&school=ntnu', '+週三', '+師大', '&credits=5']) {
+  for (const suffix of ['&day=3', '&school=ntnu', '+週三', '&credits=5']) {
     await page.goto('/?term=115-1&q=清大+線代+週二' + suffix);
     await expect(page.getByRole('navigation', { name: '搜尋建議' }).locator('.found')).toHaveCount(0);
   }
@@ -309,7 +309,9 @@ test('suggestions combine weekday, credits and school while preserving explicit 
   const preview = page.getByRole('region', { name: '建議班次' });
   await expect(preview.getByRole('article')).toContainText('10:10–11:00');
   await expect(preview.getByRole('button', { name: /加入候選/ })).toBeVisible();
-  await preview.getByRole('link', { name: /套用建議/ }).click();
+  const apply = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+  await expect(apply).toHaveAccessibleDescription('套用建議，查看全部班次');
+  await apply.click();
   await expect(page).toHaveURL(/day=2/);
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
     q: '線性代數', school: 'nthu', term: '115-1', day: '2', credits: '3'
@@ -422,7 +424,12 @@ test('a suggested section regains focus after visiting a course or the shortlist
 
 test('editing a suggested search takes the reader straight to their original words', async ({ page }) => {
   await page.goto('/?q=線代&term=all', { waitUntil: 'networkidle' });
-  const edit = page.getByRole('link', { name: '修改原搜尋' });
+  await expect(page.getByRole('searchbox')).toBeInViewport({ ratio: 1 });
+  const preview = page.getByRole('region', { name: '建議班次' });
+  const apply = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+  await expect(apply).toBeInViewport({ ratio: 1 });
+  await expect(apply).toHaveAccessibleDescription('套用建議，查看全部班次');
+  const edit = preview.getByRole('link', { name: '修改原搜尋' });
   await expect(edit).toBeInViewport();
   await edit.click();
   await expect(page.getByRole('searchbox')).toBeFocused();
@@ -451,4 +458,42 @@ test('only the newest saved result repeats the shortlist shortcut', async ({ pag
   await expect(rows.locator('.saved-actions')).toHaveCount(1);
   await rows.nth(3).getByRole('button', { name: /^移出候選/ }).click();
   await expect(rows.nth(1).locator('.saved-actions')).toBeVisible();
+});
+
+test('full-width codes and weekday spellings preserve the original input until applied', async ({ page }) => {
+  for (const [query, expected] of [['ＤＥＭＯ２０１', 'DEMO201'], ['線代 星期二', '線性代數・週二'], ['禮拜二 線代', '線性代數・週二']]) {
+    await page.goto('/?term=115-1&q=' + encodeURIComponent(query));
+    await expect(page.getByRole('searchbox')).toHaveValue(query);
+    const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+    await expect(link).toHaveAccessibleName(expected + ' 1 班');
+    await link.click();
+    await expect(page.locator('.results-list article')).toContainText('線性代數');
+    if (query.includes('二')) expect(new URL(page.url()).searchParams.get('day')).toBe('2');
+  }
+});
+
+test('two schools offer distinct verified links and never override a selected school', async ({ page }) => {
+  const query = '/?q=資料結構+師大+交大&term=115-1';
+  await page.goto(query);
+  const links = page.locator('nav.empty-examples .found');
+  await expect(links).toHaveCount(2);
+  for (const [index, slug] of ['ntnu', 'nycu'].entries()) {
+    const target = new URL((await links.nth(index).getAttribute('href'))!, page.url());
+    expect(Object.fromEntries(target.searchParams)).toEqual({ q: '資料結構', term: '115-1', school: slug });
+  }
+  await page.goto('/?q=資料結構+交大+師大&term=115-1');
+  await expect(links.first()).toHaveAttribute('href', /school=nycu/);
+  await page.goto(query + '&school=nthu');
+  await expect(links).toHaveCount(0);
+});
+
+test('a section suffix limits previews but the full course link discloses its wider scope', async ({ page }) => {
+  for (const suffix of ['01', '99']) {
+    await page.goto('/?q=DEMO201+' + suffix + '&term=115-1&school=nthu');
+    await expect(page.getByRole('searchbox')).toHaveValue('DEMO201 ' + suffix);
+    const nav = page.getByRole('navigation', { name: '搜尋建議' });
+    await expect(nav).toContainText('查詢未限定班次 ' + suffix);
+    await expect(nav.getByRole('link')).toHaveAccessibleName('DEMO201 1 班');
+    await expect(page.locator('.preview article')).toHaveCount(suffix === '01' ? 1 : 0);
+  }
 });

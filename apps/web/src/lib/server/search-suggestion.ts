@@ -31,13 +31,22 @@ function titleVariants(text: string) {
 }
 
 export function searchSuggestions(query: string, school: string, schools: School[], day?: number, credits?: number, instructor?: string) {
-  const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day, units = credits, teacher = instructor) =>
-    ({ query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher });
+  // Preserve the submitted spelling. Only the proposed link may normalize full-width ASCII.
+  const original = query;
+  query = query.replace(/[Ａ-Ｚａ-ｚ０-９－]/gu, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day, units = credits, teacher = instructor, classCode = '') =>
+    ({ query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher, classCode });
   const code = /^([a-z]{1,10})[\s-]+(\d{2,12})$/i.exec(query);
   if (code) return [proposal(code[1].toUpperCase() + code[2], '試試連寫課號')];
 
+  const section = /^([a-z]{1,10}\d{2,12})[\s-]+([a-z]?\d{1,4})$/i.exec(query);
+  if (section) return [proposal(section[1].toUpperCase(), '依課號查詢', '', school, day, credits, instructor, section[2])];
+
   const words = query.replace(/\s+(?=[（(][一二三四五六七八九十][）)]$)/u, '').split(/\s+/);
-  if (words.length === 1) return titleVariants(query).map((title) => proposal(title, '試試完整名稱'));
+  if (words.length === 1) {
+    if (query !== original) return [proposal(query, '試試半形關鍵字')];
+    return titleVariants(query).map((title) => proposal(title, '試試完整名稱'));
+  }
 
   const tokens = words.map(normalize);
   const matches = schools.flatMap(({ slug, name }) => {
@@ -45,18 +54,27 @@ export function searchSuggestions(query: string, school: string, schools: School
     const names = [slug, full, full.replace(/^國立/, ''), ...(schoolAliases.get(slug) ?? [])];
     return tokens.flatMap((word, index) => names.includes(word) ? [{ slug, name, index }] : []);
   });
-  // Never override explicit filters or guess between multiple schools or weekdays.
+  // A pair of distinct, unambiguous schools can be offered as two separate
+  // searches. An explicit school or weekday filter always takes precedence.
   const match = matches[0];
-  if (matches.length > 1 || (match && school && school !== match.slug)) return [];
-  const days = words.filter((word) => courseDays.includes(word));
-  const weekday = days.length ? courseDays.indexOf(days[0]) + 1 : day;
+  if (matches.length > 2 || matches.some((m) => school && school !== m.slug)) return [];
+  if (matches.length === 2 && (matches[1].index === match.index || matches[1].slug === match.slug)) return [];
+  const days = words.flatMap((word, index) => {
+    const name = word.replace(/^(?:星期|禮拜|周)([一二三四五六日天])$/u, '週$1').replace(/^週天$/u, '週日');
+    return courseDays.includes(name) ? [{ index, day: courseDays.indexOf(name) + 1 }] : [];
+  });
+  const weekday = days[0]?.day ?? day;
   if (days.length > 1 || (day !== undefined && day !== weekday)) return [];
   const creditWords = words.filter((word) => /^\d+(?:\.\d+)?學分$/u.test(word));
   const units = creditWords.length ? Number(creditWords[0].slice(0, -2)) : credits;
   if (creditWords.length > 1 || (credits !== undefined && credits !== units)) return [];
   if (match || days.length || creditWords.length) {
-    const title = words.filter((word, i) => i !== match?.index && word !== days[0] && word !== creditWords[0]).join(' ');
+    const title = words.filter((word, i) => !matches.some((m) => m.index === i) && i !== days[0]?.index && word !== creditWords[0]).join(' ');
     if (!title) return [];
+    if (matches.length === 2) {
+      return matches.sort((a, b) => a.index - b.index)
+        .map((m) => proposal(courseNames.get(title) ?? title, '分校查看符合的班次', m.name, m.slug, weekday, units));
+    }
     const label = creditWords.length ? '依課名與條件查詢' : match && days.length ? '分開搜尋課名、學校與星期' : match ? '分開搜尋課名與學校' : '把星期設為上課日';
     const expanded = courseNames.get(title);
     const names = expanded ? [expanded] : [title, ...titleVariants(title)];
