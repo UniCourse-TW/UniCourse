@@ -35,9 +35,13 @@ async function targetProblems(page: Page) {
       targets.forEach(({ el, name, box }, index) => {
         if (box.height < 43.9 || box.width < 43.9) problems.push(`${name}: ${box.width}×${box.height}`);
         if (box.top < frame.top - .5 || box.bottom > frame.bottom + .5 || box.left < frame.left || box.right > frame.right) problems.push(`${name}: outside its result`);
+        // With six expanded meetings at 200%, the row can be taller than the viewport.
+        // Keep the original boxes for overlap checks, but hit-test each control on screen.
+        if (frame.height > innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const hitBox = el.getBoundingClientRect();
         // The middle of each edge: the button's rounded corners are not part of it.
-        const middle = [box.left + box.width / 2, box.top + box.height / 2];
-        for (const [x, y] of [[box.left + 3, middle[1]], [box.right - 3, middle[1]], [middle[0], box.top + 3], [middle[0], box.bottom - 3]]) {
+        const middle = [hitBox.left + hitBox.width / 2, hitBox.top + hitBox.height / 2];
+        for (const [x, y] of [[hitBox.left + 3, middle[1]], [hitBox.right - 3, middle[1]], [middle[0], hitBox.top + 3], [middle[0], hitBox.bottom - 3]]) {
           const hit = document.elementFromPoint(x, y);
           if (!hit || !(el === hit || el.contains(hit))) problems.push(`${name}: covered by ${hit?.className}`);
         }
