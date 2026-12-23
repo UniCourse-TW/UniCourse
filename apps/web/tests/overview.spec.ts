@@ -305,3 +305,20 @@ test('tabbing through the header follows each visible row from left to right', a
     }
   }
 });
+
+test('the directory recognises the same school abbreviations as the landscape', async ({ page }) => {
+  for (const [q, school] of [['清大', '國立清華大學'], ['交大', '國立陽明交通大學'], ['台師大', '國立臺灣師範大學'], ['NTHU', '國立清華大學']]) {
+    await page.goto('/schools?q=' + encodeURIComponent(q));
+    await expect(page.getByRole('table').getByRole('link', { name: school, exact: true })).toBeVisible();
+  }
+});
+
+test('courses without published enrollment have no ranks or empty trend tables', async ({ page }) => {
+  await page.goto('/?rank_school=ntnu#ranking');
+  const section = page.locator('#ranking');
+  await expect(section.getByRole('heading', { name: '開課紀錄' })).toBeVisible();
+  await expect(section).toContainText('未公布修課人數，不列名次');
+  await expect(section.locator('.rank-number, .mobile-latest')).toHaveCount(0);
+  await expect(section.getByText('查看各期修課人數')).toHaveCount(0);
+  await expect(section.getByRole('link', { name: '資料結構' })).toBeVisible();
+});

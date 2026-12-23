@@ -756,7 +756,9 @@
   /* The same width at which the site header stops being sticky, and with it its own 候選 link. */
   @media (max-width: 39rem) {
     .page-pin.single { display: flex; }
-    .pin-saved.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); margin-inline-start: auto; padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
+    /* Keep both shortcuts away from the right-hand column of save buttons as rows scroll underneath. */
+    .pin-context { order: 1; text-align: end; }
+    .pin-saved.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
     .pin-saved svg { flex: none; inline-size: 1.15em; block-size: 1.15em; }
     .pin-saved + .mobile-jump.text-action { margin-inline-start: 0; }
   }

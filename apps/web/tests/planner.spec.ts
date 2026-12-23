@@ -422,7 +422,10 @@ test('anonymous planning restores conditions and the selected schedule, and expo
 
 test('another term with unknown times cannot claim a conflict-free or downloadable schedule', async ({ page }) => {
   const offerings = await shortlist(page);
-  await page.getByLabel('排課學期').selectOption('114-2');
+  const term = page.getByLabel('排課學期');
+  await expect(term).toHaveAccessibleDescription(/只匯出已核實/);
+  await term.selectOption('114-2');
+  await expect(term).toHaveAccessibleDescription(/114-2 可試排.*無法匯出/);
   const result = await solve(page);
   expect(result.candidates).toHaveLength(2);
   expect(result.plans.length).toBeGreaterThan(0);

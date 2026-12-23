@@ -82,6 +82,18 @@ function pick<T extends string>(value: string | null, allowed: readonly T[]): T 
 // The MOE list spells 臺; most people type 台.
 const normalize = (value: string) => value.toLowerCase().replaceAll('台', '臺');
 
+/** Match both official school names and familiar abbreviations such as 清大 or 北科. */
+export function matchesSchoolName(name: string, query: string) {
+  const needle = normalize(query).replace(/\s+/g, '');
+  if (!needle) return false;
+  let index = 0;
+  for (const char of normalize(name)) {
+    if (char === needle[index]) index += 1;
+    if (index === needle.length) return true;
+  }
+  return false;
+}
+
 export function parseFilters(params: URLSearchParams) {
   return {
     system: pick(params.get('system'), systems),
@@ -98,7 +110,7 @@ export function matches(institution: Institution, filters: Filters) {
   if (filters.status && directoryStatus(institution) !== filters.status) return false;
   if (!filters.q) return true;
   const needle = normalize(filters.q);
-  return [institution.name, institution.code, institution.nameEn, institution.slug].some(
+  return matchesSchoolName(institution.name, needle) || [institution.code, institution.nameEn, institution.slug].some(
     (field) => !!field && normalize(field).includes(needle)
   );
 }

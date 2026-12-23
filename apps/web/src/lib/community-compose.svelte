@@ -156,8 +156,11 @@
     details?.querySelector('summary')?.focus();
   }
 
-  function onToggle() {
-    open = details?.open ?? false;
+  function openDrawer(event: MouseEvent) {
+    // A quick Esc then Enter can coalesce the native details toggle events in WebKit.
+    // Open the modal immediately. Without JS the summary still works on its own.
+    event.preventDefault();
+    open = true;
   }
 
   // Navigation from 寫心得 can change the prefill without remounting the drawer.
@@ -224,8 +227,8 @@
   });
 </script>
 
-<details class="compose" bind:this={details} {open} ontoggle={onToggle}>
-  <summary class="cm-btn"><span aria-hidden="true">＋</span> 發表文章</summary>
+<details class="compose" bind:this={details} {open}>
+  <summary class="cm-btn" onclick={openDrawer}><span aria-hidden="true">＋</span> 發表文章</summary>
   <dialog open bind:this={dialog} aria-labelledby="{id}-title" oncancel={close}>
   <a class="backdrop" href={closeHref} onclick={close} tabindex="-1" aria-hidden="true"></a>
   <section class="drawer" aria-labelledby="{id}-title">

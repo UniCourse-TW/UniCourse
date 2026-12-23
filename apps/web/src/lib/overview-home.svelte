@@ -72,16 +72,22 @@
     });
   });
   type RankedCourse = (typeof rows)[number];
-  const columns: TableColumn<RankedCourse>[] = [
+  let hasEnrollment = $derived(rows.some((course) => course.enrolledTotal != null));
+  let hasCapacity = $derived(rows.some((course) => course.enrolledTotal == null && course.capacityTotal != null));
+  let unranked = $derived(rows.length > 0 && !hasEnrollment);
+  let rankingTitle = $derived(unranked ? (hasCapacity ? '累計開課名額' : '開課紀錄')
+    : overview.diverse ? '累計修課人數排行｜跨校精選' : '累計修課人數排行');
+  let columns = $derived<TableColumn<RankedCourse>[]>([
     { id: 'rank', label: '名次', numeric: true, width: '4.5rem' },
     { id: 'course', label: '課程', width: '28%' },
     { id: 'school', label: '學校' },
     { id: 'terms', label: '學期數', numeric: true, width: '4.5rem' },
-    { id: 'enrollment', label: '累計修課人次', numeric: true, width: '13rem' },
+    { id: 'enrollment', label: unranked ? '累計名額（名）' : hasCapacity ? '累計人次／名額' : '累計修課人次', numeric: true, width: '13rem' },
     { id: 'latest', label: '最近公布（人）', numeric: true, width: '8rem' },
     { id: 'change', label: '較前次公布（人）', numeric: true, width: '9rem' }
-  ];
-  let maximum = $derived(Math.max(0, ...rows.map((course) => metricValue(course) ?? 0)));
+  ].filter(({ id }) => !unranked || ['course', 'school', 'terms', 'enrollment'].includes(id)));
+  // Mixed lists show seats as text only. A seat count never sets the scale for enrollment.
+  let maximum = $derived(Math.max(0, ...rows.map((course) => (unranked ? course.capacityTotal : course.enrolledTotal) ?? 0)));
   let compactRanking = $derived(overview.diverse && !overview.expanded && rows.length > 5);
   let defaultTerm = $derived(overview.defaultTerm ?? terms[0]);
   let recentPeriod = $derived(coveragePeriod(overview.recentTerms));
@@ -166,7 +172,7 @@
   <div class="snapshot-heading">
     <SectionHeader id="snapshot-title" title="目前收錄" />
     {#if period}<p class="snapshot-period"><span class="ui-tabular">{period}</span> 學期{#if hasDemo} <Badge label="含示範資料" tone="demo" />{/if}</p>{/if}
-    <a class="summary-jump" href="#ranking">看累計修課排行 ↓</a>
+    <a class="summary-jump" href="#ranking">{unranked ? rankingTitle : '看累計修課排行'} ↓</a>
   </div>
   <StatRow>
     <StatTile label="開課班次" value={overview.totals?.offerings ?? null} note="可搜尋的班次" />
@@ -184,9 +190,10 @@
 
 {#snippet metric(course: RankedCourse)}
   {@const value = metricValue(course)}
-  {#if value !== null}
+  {#if !unranked && course.enrolledTotal == null && value !== null}
+    <span class="capacity-label">名額 {displayValue(value)} 名</span>
+  {:else if value !== null}
     <span class="metric" data-estimate={course.enrolledTotal == null}>
-      {#if course.enrolledTotal == null}<span class="capacity-label">名額</span>{/if}
       <BarCell {value} max={maximum} emphasis={course.enrolledTotal != null} />
     </span>
   {:else}
@@ -204,7 +211,9 @@
 {/snippet}
 
 <section class="home-section" id="ranking" aria-labelledby="ranking-title" aria-busy={rankingPending}>
-  <SectionHeader id="ranking-title" title={overview.diverse ? '累計修課人數排行｜跨校精選' : '累計修課人數排行'} description={overview.diverse && recentPeriod
+  <SectionHeader id="ranking-title" title={rankingTitle} description={unranked
+    ? '這些課程未公布修課人數，不列名次。' + (hasCapacity ? '名額是各學期開放名額的總和。' : '名額也尚未公布。')
+    : overview.diverse && recentPeriod
     ? `每校最多 2 門，優先列出 ${recentPeriod} 有開課的課程，再按累計人次排序。`
     : '依同校同課號跨學期加總的修課人次排序。'}>
     {#snippet actions()}
@@ -225,7 +234,11 @@
     </nav>{/if}
     <details class="ranking-method">
       <summary>ⓘ <span>計算方式</span></summary>
-      <p>各校收錄期數與公布程度不同，開設多年或多班的課更容易上榜。{#if leadingSchool && !overview.rankSchool && !overview.diverse}本榜以{leadingSchool[0]}（{displayValue(leadingSchool[1])} 門）最多。{/if}{#if overview.diverse}從累計人次前 100 門中，每校最多取 2 門。本榜有 {displayValue(rows.length)} 門課、{displayValue(rankedSchools)} 校。{/if}各課最多顯示最近 10 個開課學期的數值。任一學期只收錄部分班次時，略過增減比較。排行目前{overview.includeNonAcademic ? '納入' : '排除'}零學分及行政活動。只公布名額的課另列在有修課人數的課之後。</p>
+      {#if unranked}
+        <p>同校同課號跨學期彙整，僅計已公布的數字。未公布不視為零。</p>
+      {:else}
+        <p>各校收錄期數與公布程度不同，開設多年或多班的課更容易上榜。{#if leadingSchool && !overview.rankSchool && !overview.diverse}本榜以{leadingSchool[0]}（{displayValue(leadingSchool[1])} 門）最多。{/if}{#if overview.diverse}從累計人次前 100 門中，每校最多取 2 門。本榜有 {displayValue(rows.length)} 門課、{displayValue(rankedSchools)} 校。{/if}各課最多顯示最近 10 個開課學期的數值。任一學期只收錄部分班次時，略過增減比較。排行目前{overview.includeNonAcademic ? '納入' : '排除'}零學分及行政活動。只公布名額的課另列在有修課人數的課之後。</p>
+      {/if}
       <label class="rank-toggle"><input form="ranking-filters" type="checkbox" name="include_non_academic" value="true" checked={overview.includeNonAcademic} onchange={(event) => event.currentTarget.form?.requestSubmit()} />納入零學分及行政活動</label>
       <noscript><button type="submit" form="ranking-filters" class="button secondary">套用計算方式</button></noscript>
     </details>
@@ -239,9 +252,9 @@
       {#snippet action()}<a class="button secondary" href="/schools">看各校收錄狀態</a>{/snippet}
     </EmptyState>
   {:else}
-    <p class="metadata rank-chart-key">累計條 0–{displayValue(maximum)} 人次。{#if hasPartialTrend}＊＝{partialTermLabel}。{/if}—＝未公布或無法比較。</p>
+    <p class="metadata rank-chart-key">{#if maximum > 0}累計條 0–{displayValue(maximum)} {unranked ? '名' : '人次'}。{/if}{#if hasCapacity && hasEnrollment}名額另標，不列入人次排行。{/if}{#if hasEnrollment && hasPartialTrend}＊＝{partialTermLabel}。{/if}—＝未公布或無法比較。</p>
     <div class="desktop-ranking">
-      <DataTable caption="累計修課人次與最近公布人數" {columns} {rows}
+      <DataTable caption={unranked ? rankingTitle : '累計修課人次與最近公布人數'} {columns} {rows}
         rowKey={(course) => course.latestOfferingId} rowHeaderColumn="course" minWidth="42rem" maxHeight="none" scrollHint={false} showCaption={false}>
         {#snippet cell(course, column)}
           {#if column.id === 'rank'}<span class="rank-number">{displayValue(course.rank)}</span>
@@ -264,10 +277,10 @@
     </div>
     <div class="rank-frame">
       {#snippet mobileRows(courses: RankedCourse[], start: number)}
-      <ol class="mobile-ranking" start={start} aria-label={start === 1 ? '累計修課人數排行' : '累計修課人數排行（續）'} role="list">
+      <ol class="mobile-ranking" start={start} aria-label={start === 1 ? rankingTitle : rankingTitle + '（續）'} role="list">
         {#each courses as course (course.latestOfferingId)}
           <li>
-            <span class="rank-number" aria-label={course.rank === null ? '不列名次' : `第 ${course.rank} 名`}>{displayValue(course.rank)}</span>
+            {#if !unranked}<span class="rank-number" aria-label={course.rank === null ? '不列名次' : `第 ${course.rank} 名`}>{displayValue(course.rank)}</span>{/if}
             <div class="mobile-course">{@render courseTitle(course)}</div>
             <div class="rank-meta">
               <span>{course.schoolName}</span><code>{course.courseCode}</code><span>{course.terms} 學期</span>
@@ -277,14 +290,16 @@
             <div class="mobile-figures ui-tabular">
               <span class="mobile-total">
                 {#if metricValue(course) !== null}
-                  <span><small>{course.enrolledTotal == null ? '名額' : '累計'}</small> <strong>{displayValue(metricValue(course))}</strong> <small>人次</small></span>
-                  <span class="mobile-metric" aria-hidden="true">{@render metric(course)}</span>
+                  <span><small>{course.enrolledTotal == null ? '名額' : '累計'}</small> <strong>{displayValue(metricValue(course))}</strong> <small>{course.enrolledTotal == null ? '名' : '人次'}</small></span>
+                  {#if unranked || course.enrolledTotal != null}<span class="mobile-metric" aria-hidden="true">{@render metric(course)}</span>{/if}
                 {:else}<small class="unpublished">人數與名額未公布</small>{/if}
               </span>
-              <span class="mobile-latest">
-                <span><small>{course.latest?.term ?? '最近公布'}</small> {@render latestValue(course)}{#if course.latest} <small>人</small>{/if}</span>
-                {#if course.change !== null && course.previous}<small>較 {course.previous.term} {@render changeValue(course)}</small>{/if}
-              </span>
+              {#if hasEnrollment}
+                <span class="mobile-latest">
+                  <span><small>{course.latest?.term ?? '最近公布'}</small> {@render latestValue(course)}{#if course.latest} <small>人</small>{/if}</span>
+                  {#if course.change !== null && course.previous}<small>較 {course.previous.term} {@render changeValue(course)}</small>{/if}
+                </span>
+              {/if}
             </div>
           </li>
         {/each}
@@ -298,7 +313,7 @@
         </details>
       {/if}
       <div class="rank-footer">
-        <OverviewRankingValues courses={rows} terms={trendTerms} />
+        {#if hasEnrollment}<OverviewRankingValues courses={rows.filter((course) => course.enrolledTotal != null)} terms={trendTerms} />{/if}
         {#if rows.length >= 10 || overview.expanded}
           <a class="button text-action" href={rankHref}>{overview.expanded ? '顯示前 10 筆' : overview.diverse ? '多看各校課程' : '查看前 50 筆'} <span aria-hidden="true">→</span></a>
         {/if}
@@ -453,6 +468,9 @@
     .more-ranking { display: block; border-block-start: 1px solid var(--line); }
     .more-ranking summary { width: fit-content; min-height: var(--target-min); padding-inline: var(--space-3); align-content: center; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; cursor: pointer; }
     .more-ranking[open] .show-ranking, .more-ranking:not([open]) .hide-ranking { display: none; }
+    .mobile-ranking li:not(:has(.rank-number)) { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
+    .mobile-ranking li:not(:has(.rank-number)) .mobile-course { grid-column: 2; }
+    .mobile-figures:not(:has(.mobile-latest)) { grid-template-columns: 1fr; }
     .mobile-ranking .rank-number { justify-self: end; font-size: var(--t-base); }
     .mobile-course { font-size: var(--t-md); font-weight: 650; line-height: var(--leading-tight); }
     .mobile-course { padding-block: var(--space-1); }
@@ -465,7 +483,7 @@
     .rank-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; column-gap: var(--space-2); overflow-wrap: anywhere; line-height: 1.35; }
     .rank-meta code { font-family: var(--font-mono); }
     .mobile-metric { display: block; width: 3.25rem; margin-block-start: .3rem; }
-    .mobile-metric :global(.bar-cell > .ui-tabular), .mobile-metric .capacity-label { display: none; }
+    .mobile-metric :global(.bar-cell > .ui-tabular) { display: none; }
     .mobile-metric .metric :global(.bar-cell) { --bar-cell-track-size: 100%; width: 100%; }
     .mobile-metric .metric :global(.track) { block-size: 4px; }
     .coverage-schools { --heatstrip-cell-size: min(10px, calc((100vw - 10.5rem) / var(--coverage-year-count) - 1px)); --heatstrip-gap: 1px; --heatstrip-empty-line: var(--muted); }

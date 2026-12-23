@@ -51,7 +51,7 @@
 <header>
   <a href="/shortlist">← 候選清單</a>
   <h1>清交智慧排課</h1>
-  <p>最多產生五份同學期週課表，可匯出行事曆。不代表選課成功。</p>
+  <p>最多產生五份同學期週課表。試排不代表選課成功。</p>
   {#if data.latest}
     <p class="latest">本站最新匯入學期
       {#each data.latest as { school, term }}

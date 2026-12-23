@@ -2,10 +2,10 @@
   import { onMount, tick, untrack } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { navigating, page } from '$app/state';
-  import { ISSUES_URL, directoryStatusLabels, systemLabels, systems } from '$lib/institutions';
+  import { ISSUES_URL, directoryStatusLabels, matchesSchoolName, systemLabels, systems } from '$lib/institutions';
   import {
     categories, categoryLabels, indexPolicy, indexPolicyLabels, INDEXED_PTT_BOARDS, institutions, institutionsByCode, isSchoolSite, kindLabels,
-    loginLabel, matchesSchoolName, operatorLabels, siteStatuses, sites as allSites, statusLabels, type SchoolSection, type Site
+    loginLabel, operatorLabels, siteStatuses, sites as allSites, statusLabels, type SchoolSection, type Site
   } from '$lib/landscape-data';
   import SitesList from '$lib/landscape-sites.svelte';
   import DataTable from '$lib/ui/DataTable.svelte';

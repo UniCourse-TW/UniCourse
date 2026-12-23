@@ -189,7 +189,7 @@
     <fieldset disabled={!ready || pending}>
       <div class="bar">
         <label class="term">排課學期
-          <select value={term} onchange={(e) => switchTerm(e.currentTarget.value)}>
+          <select aria-describedby="calendar-scope" value={term} onchange={(e) => switchTerm(e.currentTarget.value)}>
             {#each terms as option}<option value={option}>{option} 學期（{offerings.filter((o) => o.term === option).length} 班）</option>{/each}
           </select>
         </label>
@@ -202,6 +202,14 @@
           {/if}
         </nav>
       </div>
+      <!-- Published scope in docs/planner-sources.md. Only API-provided dates enter the export. -->
+      <p class="help" role="status" id="calendar-scope">
+        {#if term === '115-1' || term === '115-2'}
+          行事曆只匯出已核實的上課日期，時間或週次待確認的部分會略過。
+        {:else}
+          {term} 可試排，尚無核實校曆，無法匯出行事曆。目前支援 115-1、115-2。
+        {/if}
+      </p>
       {#if changed}<p class="note">候選清單有異動。新班次已納入，已移除的班次不再必留，請確認後重新產生課表。</p>{/if}
 
       <div class="editor">

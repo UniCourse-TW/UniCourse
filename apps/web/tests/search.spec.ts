@@ -5,6 +5,13 @@ test('focusing a partly scrolled-off save button clears the pinned result header
   await page.goto('/?term=all', { waitUntil: 'networkidle' });
   const save = page.locator('.result .shortlist-toggle button').nth(3);
   await save.evaluate((button) => window.scrollBy(0, button.getBoundingClientRect().top + 18));
+  // A tap at the centre of a partially obscured button must never jump to another page.
+  if (await page.locator('.pin-saved').isVisible()) {
+    expect(await save.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('a')?.href;
+    })).toBeUndefined();
+  }
   await save.focus();
   await expect(save).toBeFocused();
   await expect.poll(() => save.evaluate((button) => {
