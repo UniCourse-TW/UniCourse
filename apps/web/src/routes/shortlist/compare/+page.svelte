@@ -576,7 +576,7 @@
   {#each week.days as day, n (day.day)}
     <tr class="week-row">
       <th scope="row">
-        {#if n === 0}<span class="week-label">{row.label}{#each matches(row) as group (group)}<span class="match-tag">{group} 相同</span>{/each}</span>{:else}<span class="sr-only">{row.label} </span>{/if}
+        {#if n === 0}<span class="week-label">{row.label}{#if same(row)}<span class="same-tag">全部相同</span>{/if}{#each matches(row) as group (group)}<span class="match-tag">{group} 相同</span>{/each}</span>{:else}<span class="sr-only">{row.label} </span>{/if}
         <strong class="day-name">{weekday(day.day)}</strong>
         {#each dayNotes(day) as note (note)}<span class="day-note">{note}</span>{/each}
       </th>
@@ -990,7 +990,7 @@
         <thead><tr role="row"><td></td>{#each items as item, index (item.offering.id)}<th role="columnheader" scope="col"><span class="letter tiny" aria-hidden="true">{letters[index]}</span><span class="cell-name" aria-hidden="true">{tags[index]}</span><span class="sr-only">{letters[index]} {offeringLabel(item.offering)}</span></th>{/each}</tr></thead>
         <tbody>
           {#if together.length}
-            <tr role="row" class="together"><th role="rowheader" scope="row">{#if week.days.length}<a href="#p-schedule" aria-label="看各日時段">時段 <span aria-hidden="true">↓</span></a>{:else}時段{/if}</th><td role="cell" colspan={items.length}>
+            <tr role="row" class="together"><th role="rowheader" scope="row">{#if week.days.length}<a href="#p-schedule">時段<span class="sr-only">，看各日時段</span> <span aria-hidden="true">↓</span></a>{:else}時段{/if}</th><td role="cell" colspan={items.length}>
               {#each together as { tone, text } (text)}<span class={tone}>{text}</span>{/each}
             </td></tr>
           {/if}
@@ -1302,7 +1302,7 @@
     .together .warn { padding-inline: var(--space-1); border-radius: var(--radius-control); }
     .together .open { font-weight: 600; }
     .together .warn::before { content: '⚠ '; color: var(--warn); }
-    .together a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
+    .together a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
     .enhanced .key { position: static; z-index: auto; margin-block-start: calc(-1 * var(--space-3)); box-shadow: none; }
     /* No height of its own, so nothing below moves when it appears or opens. */
     .key-bar { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: block; block-size: 0; visibility: hidden; }

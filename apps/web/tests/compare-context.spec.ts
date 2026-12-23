@@ -210,7 +210,7 @@ test('comparison links on a phone are at least 44 px both ways', async ({ page }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
   await page.getByText('查看評價與校方資料').click();
-  const links = page.locator('.phone :is(.teacher, .cand-school a, .cand-title, .links a, .sub-link):visible');
+  const links = page.locator('.phone :is(.teacher, .together a, .cand-school a, .cand-title, .links a, .sub-link):visible');
   expect(await links.count()).toBeGreaterThan(10);
   const small = await links.evaluateAll((nodes) => nodes.map((node) => {
     const { width, height } = node.getBoundingClientRect();
@@ -507,6 +507,10 @@ test('two sections that share every time keep the times their clash points at', 
     await expect(page.locator('#p-schedule')).toBeInViewport();
     await expect(page.locator('#p-schedule')).toContainText('10:10–11:00');
   }
+  // The wide table keeps the row in the differences view too, and says why nothing in it differs.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const week = page.getByRole('region', { name: '班次比較表' }).locator('.week-row').first();
+  await expect(week.getByRole('rowheader')).toContainText('全部相同');
 });
 
 test('a section alone in its term is said not to be compared beside a finding about the others', async ({ page }) => {
@@ -515,5 +519,5 @@ test('a section alone in its term is said not to be compared beside a finding ab
   const id = (term: string, title: string, school = 'nthu') => courses.find((course) => course.term === term && course.title === title && course.school === school)!.id;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl([id('115-1', '線性代數'), id('115-1', '藝術與人文導論'), id('114-2', '線性代數')]), { waitUntil: 'networkidle' });
-  await expect(page.locator('.together span')).toHaveText(['B 時間待確認', 'C 為不同學期，未比對']);
+  await expect(page.locator('.together td span')).toHaveText(['B 時間待確認', 'C 為不同學期，未比對']);
 });
