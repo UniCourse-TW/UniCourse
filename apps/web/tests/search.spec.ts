@@ -611,3 +611,22 @@ test('returning to a teacher link does not recenter the partly visible course ca
     expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(1);
   }
 });
+
+test('a direct home visit resumes the newest successful search and its reading position in the same tab', async ({ page }) => {
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  await page.locator('.result [data-offering]').first().click();
+  await page.waitForURL(/courses\/\d+/);
+  await page.goto('/?term=all&sort=title', { waitUntil: 'networkidle' });
+  const current = page.url();
+  const y = await page.evaluate(() => {
+    window.scrollTo(0, 620);
+    return window.scrollY;
+  });
+  expect(y).toBeGreaterThan(0);
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const link = page.getByRole('link', { name: '接續上次搜尋' });
+  await expect(link).toHaveAttribute('href', '/?term=all&sort=title');
+  await link.click();
+  await expect(page).toHaveURL(current);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+});

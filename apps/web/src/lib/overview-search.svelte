@@ -194,14 +194,15 @@
   // Leaving the results for a course, teacher or the shortlist: remember the search, the scroll position
   // and the opened result (or the reading position), so「回到搜尋結果」 elsewhere comes back here (search-return.ts).
   beforeNavigate(({ to }) => {
-    if (!to || !result || (to.url.pathname === '/' && to.url.search)) return;
-    const opened = /^\/courses\/(\d+)$/.exec(to.url.pathname)?.[1];
+    // Full document navigation has no destination here. It still leaves a reading position in this tab.
+    if (!result || (to?.url.pathname === '/' && to.url.search)) return;
+    const opened = /^\/courses\/(\d+)$/.exec(to?.url.pathname ?? '')?.[1];
     rememberSearch({
       href: page.url.pathname + page.url.search, query: filters.query, page: search.page,
       scope: [schoolName && schoolShort(schoolName), filters.term !== 'all' && filters.term, filters.department,
         ...extraLabels.map(({ label }) => label), !result.total && '0 班次'].filter(Boolean).join('・'),
       scrollY: Math.round(window.scrollY),
-      instructorPath: to.url.pathname.startsWith('/instructors/') ? to.url.pathname : undefined,
+      instructorPath: to?.url.pathname.startsWith('/instructors/') ? to.url.pathname : undefined,
       anchor: opened && courses.some((course) => course.id === opened) ? opened : readingAnchor()
     });
   });
