@@ -1296,9 +1296,18 @@ test('a two-section desktop list keeps term links clear of the comparison contro
   await page.context().addCookies([{ name: 'uc_shortlist', value: `${current}.${older}`, domain: '127.0.0.1', path: '/' }]);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
-  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
-  await expect(page.locator('.compare-end')).toBeInViewport({ ratio: 1 });
   const bar = page.locator('.compare-top');
+  const toEnd = () => page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+  // One comparison action at the end of the page, never two and never half behind the header.
+  await toEnd();
+  await expect(page.locator('.compare-end')).toBeHidden();
+  const compareAll = bar.getByRole('link', { name: '跨學期比較全部 2 班' });
+  await expect(compareAll).toBeInViewport({ ratio: 1 });
+  expect(await uncovered(compareAll)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await toEnd();
+  await expect(page.locator('.compare-end')).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   for (const link of await planLinks(page).all()) {
     await link.scrollIntoViewIfNeeded();
     await link.focus();

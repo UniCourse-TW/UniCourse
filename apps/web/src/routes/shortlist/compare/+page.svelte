@@ -880,8 +880,9 @@
         <!-- svelte-ignore a11y_no_static_element_interactions (Escape closes the panel its own button opens.) -->
         <div class="key-bar" class:shown={keyAway} bind:this={bar} onkeydown={closeKey}>
           <div class="key-panel">
-            <button type="button" aria-expanded={keyOpen} aria-label={`${keyOpen ? '收合' : '展開'}班次全名`} bind:offsetHeight={barHeight} onclick={() => keyOpen = !keyOpen}>
+            <button type="button" aria-expanded={keyOpen} bind:offsetHeight={barHeight} onclick={() => keyOpen = !keyOpen}>
               {#each tags as name, index (index)}<span class="bar-item"><span class="letter tiny">{letters[index]}</span><span class="bar-name">{name}</span></span>{/each}
+              <span class="sr-only">{keyOpen ? '收合' : '展開'}班次全名</span>
               <span class="bar-more" aria-hidden="true">{keyOpen ? '▴' : '▾'}</span>
             </button>
             {#if keyOpen}
@@ -896,8 +897,8 @@
         </div>
       {/if}
       <!-- The names in full, once. Without JavaScript they stay pinned; otherwise the one-line bar below takes over,
-           so the letters are never left unexplained. Large text names every value instead (see the styles). -->
-      <ul class="key" aria-label="班次代號" {@attach watchKey}>
+           so the letters are never left unexplained. Names half under that bar cannot be tapped by mistake. Large text names every value instead (see the styles). -->
+      <ul class="key" aria-label="班次代號" inert={keyAway} {@attach watchKey}>
         {#each items as item, index (item.offering.id)}
           {@const id = item.offering.id}
           <li>

@@ -117,6 +117,9 @@ test('the pinned phone key opens a course and comes back to the same comparison 
   expect((await page.locator('.key-bar .key-panel').boundingBox())!.height).toBeLessThan(50);
   // Real taps: the automation driver would scroll the pinned line into view first.
   await expect(names).toBeInViewport({ ratio: 1 });
+  // Its name keeps the letters and short names on screen, and a covered full name takes no tap.
+  await expect(names).toHaveAccessibleName(/^A .+ B .+ 展開班次全名$/);
+  await expect(page.locator('.key')).toHaveAttribute('inert', '');
   const line = (await names.boundingBox())!;
   await page.touchscreen.tap(line.x + line.width / 2, line.y + line.height / 2);
   await expect(link).toBeInViewport({ ratio: 1 });
