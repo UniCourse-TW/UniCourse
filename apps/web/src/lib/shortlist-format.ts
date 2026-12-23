@@ -103,7 +103,10 @@ export function legendNames(offerings: Pick<Offering, 'title' | 'schoolName' | '
   return offerings.map((offering) => {
     const chars = Array.from(offering.title);
     const title = chars.length > 6 ? `${chars.slice(0, 5).join('')}…` : offering.title;
-    const where = [schools ? schoolShort(offering.schoolName) : '', terms ? offering.term : '', offering.classCode ?? (titles ? '' : offering.courseCode)]
+    const sameLabel = offerings.some((other) => other !== offering && other.title === offering.title
+      && other.schoolName === offering.schoolName && other.term === offering.term && other.classCode === offering.classCode);
+    const code = sameLabel ? sectionCode(offering) : offering.classCode ?? (titles ? '' : offering.courseCode);
+    const where = [schools ? schoolShort(offering.schoolName) : '', terms ? offering.term : '', code]
       .filter(Boolean).join(' ');
     return [titles || !where ? title : '', where].filter(Boolean).join(' ');
   });

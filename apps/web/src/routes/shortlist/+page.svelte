@@ -7,7 +7,7 @@
   import { compareTerms } from '$lib/course-history';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SectionSummary from '$lib/section-summary.svelte';
-  import { clashTags, offeringLabel, schoolShort, seatScale } from '$lib/shortlist-format';
+  import { clashTags, offeringLabel, schoolShort, seatScale, sectionCode } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -78,7 +78,7 @@
       const twin = items.some(({ offering: other }) => other.id !== id && other.title === offering.title
         && other.term === offering.term && other.school === offering.school);
       return [[manySchools ? schoolShort(offering.schoolName) : '', offering.title, groups.length > 1 ? offering.term : '',
-        twin && offering.classCode ? `班次 ${offering.classCode}` : ''].filter(Boolean).join(' ')];
+        twin ? sectionCode(offering) : ''].filter(Boolean).join(' ')];
     });
   });
   let compareTop = $state<HTMLFormElement>();
@@ -391,7 +391,7 @@
           </ul>
         </section>
       {/each}
-      {#if items.length > 2}
+      {#if items.length >= 2}
         <!-- Where the compare action above is not pinned, a list longer than a screen ends with it again. -->
         <div class="compare-end" role="group" aria-label="清單末端的比較">
           <p class="hint" id="compare-end-hint">{#if enhanced}{@render pickedCount()}{:else}勾選 2–{COMPARE_LIMIT} 班{/if}</p>

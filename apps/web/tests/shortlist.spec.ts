@@ -100,7 +100,7 @@ test('saves sections from search, compares them and returns to the same search',
   // Tick the older one too (only the newest term is pre-ticked) and compare.
   await expect(page.locator('#compare-hint')).toContainText('再選 1 班');
   await page.getByRole('checkbox', { name: /114-2/ }).check();
-  await page.getByRole('button', { name: '比較所選 2 班' }).click();
+  await page.locator('.compare-end').getByRole('button', { name: '比較所選 2 班' }).click();
   await expect(page).toHaveURL(/\/shortlist\/compare\?ids=\d+\.\d+$/);
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 2 個班次' })).toBeVisible();
   const notes = page.getByRole('region', { name: /資料口徑不同的地方/ });
@@ -1031,13 +1031,14 @@ test('a two-section list from different terms compares directly while keeping ex
   const { current, older } = await linearIds(page);
   await page.context().addCookies([{ name: 'uc_shortlist', value: `${older}.${current}`, domain: '127.0.0.1', path: '/' }]);
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
-  await page.getByRole('link', { name: '跨學期比較全部 2 班' }).click();
+  await page.locator('.compare-end').getByRole('link', { name: '跨學期比較全部 2 班' }).click();
   await expect(page).toHaveURL(`/shortlist/compare?ids=${current}.${older}`);
   await page.getByRole('link', { name: /回候選清單換班/ }).click();
   await expect(page.locator('.pick input:checked')).toHaveCount(2);
   await page.getByRole('checkbox', { name: /114-2/ }).uncheck();
   await expect(page.getByRole('link', { name: /跨學期比較全部/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '比較所選 1 班' })).toBeDisabled();
+  await expect(page.locator('.compare-top').getByRole('button', { name: '比較所選 1 班' })).toBeDisabled();
+  await expect(page.locator('.compare-end').getByRole('button', { name: '比較所選 1 班' })).toBeDisabled();
 });
 
 test('compact shortlist keeps choices, times and seat counts and can restore all details', async ({ page }) => {

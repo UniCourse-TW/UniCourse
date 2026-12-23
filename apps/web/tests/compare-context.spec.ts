@@ -34,6 +34,17 @@ test('return fields rebuild a comparison address only from offering IDs', () => 
   ]) expect(read(query), query).toBeNull();
 });
 
+test('comparison labels distinguish identical class numbers and absent numbers by course code', () => {
+  for (const classCode of ['01', null]) {
+    const sections = ['A101', 'B101'].map((courseCode) => ({
+      title: '微積分', schoolName: '國立清華大學', term: '115-1', classCode, courseCode
+    }));
+    const [a, b] = legendNames(sections);
+    expect(a).toContain('A101');
+    expect(b).toContain('B101');
+  }
+});
+
 test('the phone names the shared course and school once above the short section labels', async ({ page }) => {
   const calculus = { title: '微積分', schoolName: '國立清華大學', courseCode: 'MATH', term: '115-1' };
   expect(legendNames(['05', '02'].map((classCode) => ({ ...calculus, classCode })))).toEqual(['05', '02']);
