@@ -28,8 +28,8 @@
   /** Later pages stay in the list they were opened from. */
   let pagesUrl = $derived(new URL(changeQuery(new URL('#directory', page.url), (params) => { if (!filtered) params.set('view', data.view); }), page.url));
   const viewHref = (view: 'imported' | 'all') => changeQuery(directoryUrl, (params) => {
-    if (view === 'all') params.set('view', 'all');
-    else params.delete('view');
+    // Always named: with an order or size in the address, no view means the whole directory.
+    params.set('view', view);
   });
   /** Clearing the filters keeps the chosen order and page size, and stays at the list. */
   let clearHref = $derived(changeQuery(directoryUrl, (params) => { for (const name of Object.keys(filters)) params.delete(name); }));

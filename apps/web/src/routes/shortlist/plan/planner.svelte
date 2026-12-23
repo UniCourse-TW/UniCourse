@@ -94,7 +94,10 @@
   /** A changed preference opens its best plan among those already found, without a new search. */
   async function openPreferred() {
     await tick();
-    if (result?.plans.length) index = arrange(result.plans, order, current)[0];
+    // The open plan always belongs to the last timetable found, also while its conditions are being edited.
+    if (feasible?.result.plans.length) index = arrange(feasible.result.plans, order, current)[0];
+    // A retry after a failure follows the new preference too, not the plan that was open before it.
+    if (failed) failed = { ...failed, restore: undefined };
   }
   /** Phones start with the list folded into its count: most plans include everything. */
   let listOpen = $state(true);

@@ -154,7 +154,7 @@ test('every jump on a phone keeps the four letters named above the row it opens'
     // Teachers and the other deciding facts are side by side on the first screen, under the key.
     const glance = page.getByRole('table', { name: '重點對照' });
     await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
-    await expect(glance.getByRole('rowheader')).toHaveText(['教師', '上課日', '滿額率', '學分', '必選修']);
+    await expect(glance.getByRole('rowheader')).toHaveText(['時段', '教師', '上課日', '滿額率', '學分', '必選修']);
     await expect(glance.getByRole('row', { name: /^教師/ }).getByRole('cell')).toHaveCount(4);
     const menu = page.getByRole('navigation', { name: '跳到比較項目' });
     for (const [label, target] of [['教師', '#p-teacher'], ['修課人數／名額', '#p-seats'], ['歷年', '#p-course'], ['評價', '#p-reviews'], ['班次資訊與操作', '#compare-sections']]) {
@@ -451,4 +451,20 @@ test.describe('without JavaScript', () => {
     await expect(page.locator(`#teacher-${ids[1]}`)).toBeInViewport();
     await expect(page.getByRole('link', { name: '顯示全部' })).toHaveAttribute('href', compareUrl(ids));
   });
+});
+
+test('the glance table separates a clash, an open question and times it cannot read', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search?term=115-1&limit=50`);
+  const { courses } = await response.json() as { courses: { id: string; school: string; title: string; schedule: unknown[] | null; scheduleText: string | null }[] };
+  const id = (school: string, title: string) => courses.find((course) => course.school === school && course.title === title)!.id;
+  const ids = [id('nthu', '線性代數'), id('nthu', '藝術與人文導論'), id('ntnu', '資料結構')];
+  await page.setViewportSize({ width: 390, height: 844 });
+  const glance = page.getByRole('table', { name: '重點對照' });
+  const row = (label: string) => glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).getByRole('cell');
+  for (const suffix of ['', '&diff=1']) {
+    await page.goto(compareUrl(ids) + suffix, { waitUntil: 'networkidle' });
+    await expect(row('時段')).toHaveText(['未見重疊', '待確認', '待確認']);
+    // 「未定」 is published, so only the section without any time says 「未公布」.
+    await expect(row('上課日')).toHaveText(['二、四', '見下方', '未公布']);
+  }
 });

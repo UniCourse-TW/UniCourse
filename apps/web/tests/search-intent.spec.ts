@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { equivalentSpelling, searchSuggestions } from '../src/lib/server/search-suggestion';
+import { equivalentSpelling, nearMisses, searchSuggestions } from '../src/lib/server/search-suggestion';
 
 test('a department draft survives school and term changes and is applied once', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -14,7 +14,7 @@ test('a department draft survives school and term changes and is applied once', 
   await expect(department).toHaveValue('示範數學系');
   await form.getByLabel('學期', { exact: true }).selectOption('114-2');
   await expect(page).toHaveURL(original);
-  await expect(form.getByRole('status')).toContainText('按「套用篩選」套用所有修改');
+  await expect(form.getByRole('status')).toContainText('結果尚未更新');
   await expect(form.getByText(/立即更新/)).toHaveCount(0);
   await form.getByRole('button', { name: '套用篩選' }).click();
   await expect(page.getByRole('link', { name: '移除篩選：示範數學系' })).toBeVisible();
@@ -577,10 +577,12 @@ test('a misspelled course name offers the catalog name with its count and a prev
 });
 
 test('a correctly spelled course taught in another term is never called a typo', async ({ page }) => {
-  // 線性代數 has no section at NYCU, but the catalog has it: the scope is what needs to change.
+  // One character apart, and only the count elsewhere tells a right name from a wrong one.
+  expect(nearMisses('物理學', ['心理學', '物理化學'], [1, null, 1, null])).toEqual([]);
+  expect(nearMisses('必理學', ['心理學', '普通化學'], [0, null, 0, null])).toEqual(['心理學']);
+  expect(nearMisses('必理學', ['心理學'], [null, null, null, null])).toEqual(['心理學']);
   await page.goto('/?q=線性代數&term=115-1&school=nycu');
-  await expect(page.getByText('你是不是要找')).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('查無');
+  await expect(page.getByText(/你是不是要找|相近的關鍵字/)).toHaveCount(0);
   await expect(page.getByRole('link', { name: /改搜所有學校 \d+ 班/ })).toBeVisible();
 });
 

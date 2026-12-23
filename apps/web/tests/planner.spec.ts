@@ -1191,3 +1191,63 @@ test('a reserved time outside class hours stays on the wide timetable', async ({
   expect(reserved.height / lesson.height).toBeCloseTo(120 / 50, 1);
   await expect(page.locator('.week .hours span').last()).toHaveText('21:00');
 });
+
+test('a changed preference opens its plan on a kept timetable and after a failed retry', async ({ page }) => {
+  let fail = false;
+  await openPair(page, ([a, b]) => [
+    { offeringIds: [a], credits: 2, score: 98, uncertain: false, explanations: [] },
+    { offeringIds: [a, b], credits: 6, score: 90, uncertain: false, explanations: [] }
+  ]);
+  await page.route('**/shortlist/plan/solve', (route) => fail
+    ? route.fulfill({ status: 503, json: { code: 'unavailable', message: '暫時無法使用' } }) : route.fallback());
+  await solve(page);
+  const opened = page.locator('#plan-detail');
+  await expect(opened).toContainText('方案 2 ·');
+  // The conditions changed, so this is the previous timetable: its preference still works.
+  await page.getByLabel('最低學分', { exact: true }).fill('1');
+  await expect(page.getByText('這是上次條件的課表')).toBeVisible();
+  await page.locator('#plan-compare > summary').click();
+  await page.locator('#plan-results').getByLabel('依時間評分').check();
+  await expect(opened).toContainText('方案 1 ·');
+  await page.getByRole('button', { name: '還原上次條件' }).click();
+  await expect(opened).toContainText('方案 1 ·');
+  // A failed refresh remembers the open plan, until another preference is chosen.
+  await page.locator('#plan-settings').getByLabel('高學分優先').check();
+  await expect(opened).toContainText('方案 2 ·');
+  fail = true;
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('暫時無法使用');
+  await page.locator('#plan-settings').getByLabel('依時間評分').check();
+  fail = false;
+  await page.getByRole('button', { name: '再試一次' }).click();
+  await expect(opened).toContainText('方案 1 ·');
+});
+
+test('several short gaps in one place never cover the time of the next class', async ({ page }) => {
+  const [a, b] = await openPair(page, () => []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const slot = { day: 1, campus: null, location: null, weeks: [] };
+  const candidate = { uncertain: false, partialDates: false, warnings: [] };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: {
+    complete: true, examined: 1, reasons: [],
+    candidates: [
+      { ...candidate, id: a.id, school: a.school, courseCode: a.courseCode, slots: [
+        { ...slot, start: 480, end: 600, dates: ['2026-09-07'] }, { ...slot, start: 610, end: 720, dates: ['2026-09-14'] }] },
+      { ...candidate, id: b.id, school: b.school, courseCode: b.courseCode, slots: [{ ...slot, start: 730, end: 780, dates: ['2026-09-07', '2026-09-14'] }] }
+    ],
+    plans: [{ offeringIds: [a.id, b.id], credits: 6, score: 98, uncertain: false, explanations: [] }]
+  } satisfies PlanResponse }));
+  await solve(page);
+  const merged = page.locator('.week .several .merged');
+  await expect(merged).toHaveText('間隔 10–130 分鐘');
+  await expect(merged).toBeVisible();
+  const time = (await page.locator('.week article').last().locator('strong').boundingBox())!;
+  const pill = (await merged.boundingBox())!;
+  const overlap = Math.min(time.x + time.width, pill.x + pill.width) - Math.max(time.x, pill.x);
+  expect(overlap <= 0 || pill.y + pill.height <= time.y + 1).toBe(true);
+  // Each gap keeps its own times and dates for screen readers, and in the daily list on phones.
+  await expect(page.locator('.week .several .interval')).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(merged).toBeHidden();
+  await expect(page.locator('.week .several .interval').first()).toContainText('10:00–12:10');
+});

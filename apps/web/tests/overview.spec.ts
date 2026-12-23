@@ -183,10 +183,19 @@ test('derives directory coverage from crawler status and imported offerings', as
     await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
   }
   await page.getByRole('columnheader').getByRole('link', { name: '學校' }).click();
+  await expect(page).toHaveURL(/sort=name&order=asc.*view=all/);
+  await expect(page.getByRole('table', { name: /大專校院收錄狀態/ }).locator('tbody tr')).toHaveCount(Math.min(20, institutions.length));
+  // And back: an order in the address does not trap the reader in either list.
+  await scope.getByRole('link', { name: /可查課程/ }).click();
+  await expect(page).toHaveURL(/view=imported/);
+  await expect(page.getByRole('table', { name: /大專校院收錄狀態/ }).locator('tbody tr')).toHaveCount(liveCount);
+  await scope.getByRole('link', { name: /全部學校/ }).click();
   await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
   await page.goto('/');
   await page.getByRole('link', { name: /查看全部 \d+ 所學校/ }).click();
   await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
+  // The filter panel below is opened by a click, so the page has to be ready for it.
+  await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { level: 1, name: '各校收錄狀態' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: '學校' })).toHaveAttribute(
     'aria-current',

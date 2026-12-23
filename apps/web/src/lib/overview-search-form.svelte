@@ -165,7 +165,7 @@
     <!-- Same shape in every state: keyword, school, term, then 搜尋 in the same place; one helper line under them. -->
     {@render searchButton()}
     {#if pendingFilters}
-      <p class="draft-note form-note" role="status">結果尚未更新。按「{advancedOpen ? '套用篩選' : '搜尋'}」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
+      <p class="draft-note form-note" role="status">結果尚未更新，送出後才會套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
     {:else if departmentHint || keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId || departmentHint)} id={hintId}>{departmentHint || keywordHint}{#if empty && ready && filters?.query && !departmentHint}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
     {/if}

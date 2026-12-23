@@ -4,23 +4,8 @@ import { safeNext } from '$lib/community-paths';
 import { coverage, hasImportedOfferings } from '$lib/institutions';
 import { overviewSearchHref, searchExamples, searchPageSize, searchSorts, type OverviewSearchFilters } from '$lib/overview-paths';
 import { catalog } from '$lib/server/catalog';
-import { equivalentSpelling, searchSuggestions } from '$lib/server/search-suggestion';
+import { equivalentSpelling, nearMisses, searchSuggestions } from '$lib/server/search-suggestion';
 import type { Actions, PageServerLoad } from './$types';
-
-function editDistance(left: string, right: string) {
-  const leftChars = Array.from(left.normalize('NFC').toLowerCase());
-  const rightChars = Array.from(right.normalize('NFC').toLowerCase());
-  if (Math.abs(leftChars.length - rightChars.length) > 2) return Infinity;
-  let previous = Array.from({ length: rightChars.length + 1 }, (_, index) => index);
-  for (const [index, char] of leftChars.entries()) {
-    const next = [index + 1];
-    for (const [offset, other] of rightChars.entries()) {
-      next.push(Math.min(next[offset] + 1, previous[offset + 1] + 1, previous[offset] + Number(char !== other)));
-    }
-    previous = next;
-  }
-  return previous[rightChars.length];
-}
 
 /** 「微積分（一）」 and 「微積分 二」 are the same course name for a misspelling. */
 const courseName = (title: string) => title.replace(/\s*[（(][^（()）]*[）)]\s*$/u, '').replace(/\s+[一二三四五六]$/u, '');
@@ -186,14 +171,9 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   }).catch(() => null))) : [];
   const candidates = new Set(nearby.flatMap((response) => (response?.data?.courses ?? []).flatMap(({ title, titleEn, courseCode, instructors }) =>
     codePrefix ? [courseCode] : [title, courseName(title), ...(titleEn ? [titleEn] : []), ...instructors])));
-  let suggestions = [...candidates].map((text) => ({ text, distance: editDistance(codePrefix ?? query, text) }))
-    .filter(({ distance }) => distance <= (chars.length < 7 ? 1 : 2))
-    .sort((left, right) => left.distance - right.distance).slice(0, 5).map(({ text }) => text);
-
   const [allTerms, allSchools, everywhere, withoutExtra] = await widerCounts;
-  // Found in another term or school: the words are right, and only the scope needs to change.
-  const spelledRight = [allTerms, allSchools, everywhere, withoutExtra].some((count) => count != null && count > 0);
-  if (!codePrefix && suggestions.length && !spelledRight) {
+  let suggestions = nearMisses(codePrefix ?? query, candidates, codePrefix ? [] : [allTerms, allSchools, everywhere, withoutExtra], query);
+  if (!codePrefix && suggestions.length) {
     // A likely misspelling gets the same counted links and preview as any other suggestion.
     const corrected = await Promise.all(suggestions.slice(0, 3).map((text) => verifySuggestion({
       query: text, label: '你是不是要找', school, schoolName: '', day: extra.day, credits: extra.credits, instructor: extra.instructor, classCode: ''

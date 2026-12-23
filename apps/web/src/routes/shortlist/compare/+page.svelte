@@ -163,21 +163,47 @@
 
   /** The facts most choices turn on, one short value each. Full times, rooms and counts follow below. */
   let glance = $derived.by(() => {
+    const cell = (text: string | null | undefined) => ({ text: text || '未公布', missing: !text, warn: false });
     const clashing = new Set(week.days.flatMap(({ overlaps }) => overlaps.flatMap(({ pair }) => pair)));
     for (const note of notes) if (note.kind === 'schedule_overlap') for (const id of note.offeringIds) clashing.add(items.findIndex(({ offering }) => offering.id === id));
-    const known = (text: string | null | undefined) => ({ text: text || '未公布', missing: !text, warn: false });
+    // Not a clash and not clear of one: no readable time, or an unverified clock on a day another section of the term meets.
+    const open = new Set(week.unlisted.map(({ index }) => index));
+    // The question is about the pair, so both sides carry it.
+    for (const { meetings } of week.days) for (const { index, pending } of meetings) {
+      if (!pending) continue;
+      for (const other of meetings) {
+        if (other.index !== index && items[other.index].offering.term === items[index].offering.term) open.add(index).add(other.index);
+      }
+    }
+    const days = items.map((_, index) => {
+      const listed = week.days.filter(({ meetings }) => meetings.some((meeting) => meeting.index === index)).map(({ day }) => weekday(day).replace('週', ''));
+      // Published words without a readable weekday are not 「未公布」: they are printed in full below.
+      if (week.unlisted.some((entry) => entry.index === index && entry.text)) listed.push('見下方');
+      return listed.join('、');
+    });
     const rows = [
-      { label: '教師', cells: items.map(({ offering: { instructors } }) => known(instructors.length > 1 ? `${instructors[0]}等 ${instructors.length} 位` : instructors[0])) },
-      { label: '上課日', cells: items.map((_, index) => known(week.days.filter(({ meetings }) => meetings.some((meeting) => meeting.index === index)).map(({ day }) => weekday(day).replace('週', '')).join('、'))) },
-      { label: '滿額率', cells: items.map(({ seats }) => {
+      { key: 'teacher', label: '教師', cells: items.map(({ offering: { instructors } }) => cell(instructors.length > 1 ? `${instructors[0]}等 ${instructors.length} 位` : instructors[0])) },
+      { key: 'days', label: '上課日', cells: days.map(cell) },
+      { key: 'seats', label: '滿額率', cells: items.map(({ seats }) => {
         const ratio = fillRatio(seats.enrolled, seats.capacity);
-        return { ...known(ratio == null ? null : `${Math.round(ratio * 100)}%`), warn: ratio != null && ratio >= nearlyFull };
+        if (ratio == null && seats.enrolled != null && seats.capacity != null && !seats.enrolled) return { ...cell('無法計算'), missing: true };
+        return { ...cell(ratio == null ? null : `${Math.round(ratio * 100)}%`), warn: ratio != null && ratio >= nearlyFull };
       }) },
-      { label: '學分', cells: items.map(({ offering }) => known(offering.credits == null ? null : displayValue(offering.credits))) },
-      { label: '必選修', cells: items.map(({ offering }) => known(requirement(offering))) }
+      { key: 'credits', label: '學分', cells: items.map(({ offering }) => cell(offering.credits == null ? null : displayValue(offering.credits))) },
+      { key: 'requirement', label: '必選修', cells: items.map(({ offering }) => cell(requirement(offering))) }
     ];
-    if (clashing.size) rows.unshift({ label: '時段', cells: items.map((_, index) => ({ text: clashing.has(index) ? '有重疊' : '—', missing: !clashing.has(index), warn: clashing.has(index) })) });
-    return differencesOnly ? rows.filter(({ cells }) => new Set(cells.map(({ text }) => text)).size > 1) : rows;
+    if (clashing.size || open.size) rows.unshift({ key: 'clash', label: '時段', cells: items.map((_, index) => {
+      const clash = clashing.has(index);
+      return { text: clash ? '有重疊' : open.has(index) ? '待確認' : '未見重疊', missing: !clash, warn: clash };
+    }) });
+    if (!differencesOnly) return rows;
+    // The same test as the rows below, on the full values: two shortened names can look alike.
+    return rows.filter(({ key }) => {
+      if (key === 'clash') return true;
+      if (key === 'days') return new Set(days).size > 1;
+      const row = groups[0].rows.find((candidate) => candidate.key === key);
+      return !row || !same(row);
+    });
   });
 
   function comparisonSlots({ offering }: CompareItem) {

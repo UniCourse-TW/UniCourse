@@ -104,3 +104,31 @@ export function searchSuggestions(query: string, school: string, schools: School
     proposal(courseNames.get(word) ?? word, '同時符合關鍵字與教師', '', school, day, credits, keywords[1 - index])) : [];
   return [...pairs, ...keywords.map((word) => proposal(word, '分開查詢關鍵字'))];
 }
+
+function editDistance(left: string, right: string) {
+  const leftChars = Array.from(left.normalize('NFC').toLowerCase());
+  const rightChars = Array.from(right.normalize('NFC').toLowerCase());
+  if (Math.abs(leftChars.length - rightChars.length) > 2) return Infinity;
+  let previous = Array.from({ length: rightChars.length + 1 }, (_, index) => index);
+  for (const [index, char] of leftChars.entries()) {
+    const next = [index + 1];
+    for (const [offset, other] of rightChars.entries()) {
+      next.push(Math.min(next[offset] + 1, previous[offset + 1] + 1, previous[offset] + Number(char !== other)));
+    }
+    previous = next;
+  }
+  return previous[rightChars.length];
+}
+
+/**
+ * Catalog words close enough to be what was meant, nearest first. `elsewhere` counts the same query in wider scopes:
+ * found in another term or school, its spelling is right and only the scope needs to change.
+ */
+export function nearMisses(query: string, candidates: Iterable<string>, elsewhere: (number | null)[], typed = query) {
+  if (elsewhere.some((count) => count != null && count > 0)) return [];
+  // A longer entry, counted as typed, may hold one more slip.
+  const limit = Array.from(typed).length < 7 ? 1 : 2;
+  return [...new Set(candidates)].map((text) => ({ text, distance: editDistance(query, text) }))
+    .filter(({ distance }) => distance <= limit)
+    .sort((left, right) => left.distance - right.distance).slice(0, 5).map(({ text }) => text);
+}
