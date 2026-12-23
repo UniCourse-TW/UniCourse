@@ -502,3 +502,21 @@ test('a section suffix limits previews but the full course link discloses its wi
     await expect(page.locator('.preview article')).toHaveCount(suffix === '01' ? 1 : 0);
   }
 });
+
+test('phone results keep grouping accessible and name the applied query while editing', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/?q=線性代數&term=all', { waitUntil: 'networkidle' });
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveAccessibleName('搜尋「線性代數」');
+  const group = page.locator('details[name=result-display]:not(.facet-menu) > summary');
+  await expect(group).toBeVisible();
+  expect((await group.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await group.click();
+  await expect(page.getByRole('combobox', { name: '分組方式' })).toBeVisible();
+  await group.click();
+  await page.getByRole('searchbox').fill('微積分');
+  await expect(heading.locator('span')).toHaveCSS('position', 'static');
+  await expect(heading).toHaveText('搜尋「線性代數」');
+  await expect(page.getByRole('searchbox')).toHaveValue('微積分');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

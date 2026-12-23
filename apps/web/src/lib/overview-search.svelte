@@ -279,11 +279,11 @@
 <header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
   <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
     title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : suggested ? `搜尋建議「${filters.query}」` : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
-    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span>「{filters.query}」</span>{/if}</h1>
+    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:repeat={!pendingFilters && enhanced}>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
       {#if enhanced && (courses.length > 1 || compact)}
-        <button class="density" aria-pressed={compact} onclick={toggleCompact}>{compact ? '精簡顯示 · 看完整' : '精簡顯示'}</button>
+        <button class="density" aria-pressed={compact} onclick={toggleCompact}>{#if compact}<span class="repeat">精簡顯示 · </span>看完整{:else}精簡顯示{/if}</button>
       {/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
@@ -509,7 +509,7 @@
       </nav>
     </div>
   {:else}
-    <div class="result-top">
+    <div class="result-top" class:short-sort={filters.query && filters.sort === 'relevance' && groupMode === 'none'}>
       <div class="result-summary">
         {#if pending}
           <p class="range pending"><span class="spinner" aria-hidden="true"></span>正在搜尋…下方仍是上一批結果</p>
@@ -524,7 +524,7 @@
         onchange={(event) => applyMenu(event.currentTarget)} />
       <noscript><button class="button secondary" form="course-search">套用排序</button></noscript>
       <details name="result-display" bind:this={displayMenu} {@attach detailsPopover}>
-        <summary>班次分組</summary>
+        <summary><span class="repeat">班次</span>分組</summary>
         <div class="display-options">
           <label class="result-sort">分組方式 <select form="course-search" name="group" onchange={(event) => applyMenu(event.currentTarget)}>
             <option value="" selected={groupMode === 'none'}>不分組</option>
@@ -537,7 +537,7 @@
       {#if facetEntries.length > 1}
         {#key `${href}|${result.offset}`}
           <details class="facet-menu" name="result-display" {@attach detailsPopover}>
-            <summary>本頁{facetLabel} <span class="ui-tabular">{facetEntries.length} {facetKind === 'school' ? '校' : '期'}</span></summary>
+            <summary>本頁<span class="repeat">{facetLabel}</span> <span class="ui-tabular">{facetEntries.length} {facetKind === 'school' ? '校' : '期'}</span></summary>
             <div class="display-options">
               <p>班次數只計本頁。{pendingFilters ? `選取${facetLabel}後，按「搜尋」套用所有修改。` : `選取${facetLabel}可篩選全部結果。`}</p>
               {@render facets()}
@@ -819,6 +819,10 @@
   }
   @media (max-width: 37rem) {
     h1 { font-size: var(--t-2xl); }
+    /* The input shows the search. Restore its heading text when the input becomes an unsent draft. */
+    .repeat { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .result-top > details > summary { min-inline-size: var(--target-min); }
+    .result-top.short-sort > :global(.field) { flex: 1 1 max(6.75rem, 128px); min-inline-size: min(100%, max(6.75rem, 128px)); }
     :global(html[data-large-text]) .has-results { flex-wrap: wrap; gap: 0; }
     .toolbar { margin-block-start: var(--space-2); }
     .applied-word { display: none; }
