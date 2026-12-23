@@ -93,10 +93,14 @@
 
   // The previous timetable is for comparison only. Save and export only an exact request match.
   let signature = $derived(JSON.stringify(request));
-  let completed = $state.raw<{ signature: string; request: PlanRequest; total: number; result: PlanResponse }>();
+  type Run = { signature: string; request: PlanRequest; total: number; result: PlanResponse };
+  let feasible = $state.raw<Run>();
+  let noPlans = $state.raw<Run>();
+  // An empty answer explains the current conditions without replacing the last selected timetable.
+  let completed = $derived(noPlans?.signature === signature ? noPlans : feasible);
   let failed = $state.raw<{ signature: string; error: string; restore?: string[] }>();
   let result = $derived(completed?.signature === signature ? completed.result : undefined);
-  let previous = $derived(completed && !result && completed.result.plans.length ? completed : undefined);
+  let previous = $derived(feasible?.signature !== signature ? feasible : undefined);
   let error = $derived(failed?.signature === signature ? failed.error : undefined);
   let retrySelection = $derived(failed?.signature === signature ? failed.restore : undefined);
   let index = $state(0);
@@ -162,7 +166,8 @@
     order = 'rank';
     excluded = [];
     required = [];
-    completed = undefined;
+    feasible = undefined;
+    noPlans = undefined;
     failed = undefined;
     changed = false;
   }
@@ -173,6 +178,7 @@
     settings = { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable: structuredClone(unavailable) };
     required = [...requiredIds];
     excluded = ids.filter((id) => !offeringIds.includes(id));
+    noPlans = undefined;
     failed = undefined;
     resetCount++;
     await tick();
@@ -191,7 +197,8 @@
     changed = false;
     failed = undefined;
     // A same-request refresh uses the existing selection on retry, not an obsolete result.
-    if (!previous) completed = undefined;
+    if (!previous) feasible = undefined;
+    noPlans = undefined;
     const sent = signature;
     const total = creditGuide.total;
     controller = new AbortController();
@@ -205,10 +212,15 @@
         failed = { signature: sent, restore, error: message || '排課服務暫時無法使用，請稍後再試。' };
       } else {
         const result: PlanResponse = await response.json();
-        const previous = restore ? result.plans.findIndex(({ offeringIds }) =>
-          offeringIds.length === restore.length && offeringIds.every((id) => restore.includes(id))) : -1;
-        index = previous >= 0 ? previous : arrange(result.plans, order)[0] ?? 0;
-        completed = { signature: sent, request: JSON.parse(sent), total, result };
+        const run = { signature: sent, request: JSON.parse(sent), total, result };
+        if (result.plans.length) {
+          const matched = restore ? result.plans.findIndex(({ offeringIds }) =>
+            offeringIds.length === restore.length && offeringIds.every((id) => restore.includes(id))) : -1;
+          index = matched >= 0 ? matched : arrange(result.plans, order)[0] ?? 0;
+          feasible = run;
+        } else {
+          noPlans = run;
+        }
       }
     } catch {
       if (controller.signal.aborted) return;
@@ -240,7 +252,7 @@
           <a class="to-generate" href="#sections">選擇班次 ↓</a>
           <a class="to-generate" href="#generate">產生課表 ↓</a>
           {#if result || previous || error}
-            <a href="#plan-results">{error ? '查看排課錯誤' : previous ? '查看上次課表' : '查看排課結果'} ↓</a>
+            <a href="#plan-results">{error ? '查看排課錯誤' : result ? '查看排課結果' : '查看上次課表'} ↓</a>
           {/if}
         </nav>
       </div>
@@ -385,7 +397,7 @@
   {/if}
   {#if completed && (result || previous)}
     <Results result={completed.result} request={completed.request} {current} {term} creditGuide={{ total: completed.total }}
-      stale={Boolean(previous)} {pending} {restorePrevious} hasError={Boolean(error)}
+      stale={!result} {pending} restorePrevious={previous ? restorePrevious : undefined} hasError={Boolean(error)}
       {exportable} {showMore} {retryWithMinimum} bind:index bind:order />
   {/if}
 </div>

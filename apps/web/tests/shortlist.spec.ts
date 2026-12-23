@@ -1322,3 +1322,25 @@ test('sections of any school can be compared while the planner scope counts only
   for (const { title } of [supported, other]) await expect(page.locator('.picked li').filter({ hasText: title })).not.toHaveCount(0);
   await expect(page.locator('.compare-top').getByRole('button', { name: '比較所選 2 班' })).toBeEnabled();
 });
+
+test('replacement choices distinguish identical sections without published class codes', async ({ page }) => {
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await page.evaluate(async ({ svelte, swap }) => {
+    const { mount } = await import(svelte);
+    const { default: SwapPick } = await import(swap);
+    const base = { title: '微積分', schoolName: '國立陽明交通大學', term: '115-1', courseCode: 'MA100', classCode: null };
+    const picked = ['11', '12', '13', '14'].map((id, index) =>
+      ({ ...base, id, courseCode: index < 2 ? base.courseCode : 'MA' + id }));
+    mount(SwapPick, { target: document.querySelector('main'), props: {
+      offering: { ...base, title: '線性代數', id: '15' }, picked,
+      onswap: (id: string) => document.body.dataset.replaced = id, oncancel: () => {}
+    } });
+  }, { svelte: '/@id/svelte', swap: '/src/routes/shortlist/swap-pick.svelte' });
+  const choices = page.locator('.swap li button');
+  await expect(choices).toHaveCount(4);
+  await expect(choices.nth(0)).toHaveAccessibleName(/MA100.*ID 11/);
+  await expect(choices.nth(1)).toHaveAccessibleName(/MA100.*ID 12/);
+  await expect(choices.nth(2)).not.toContainText('ID');
+  await choices.nth(1).click();
+  await expect(page.locator('body')).toHaveAttribute('data-replaced', '12');
+});

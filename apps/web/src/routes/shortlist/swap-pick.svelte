@@ -25,7 +25,9 @@
   <p id={`swap-${offering.id}`}><strong>已選滿 {picked.length} 班</strong>，要用〈{offering.title}〉換掉哪一班？</p>
   <ul>
     {#each picked as other (other.id)}
-      <li><button type="button" onclick={() => onswap(other.id)}><span class="sr-only">換掉 </span><span>{offeringLabel(other)} <span class="code">{other.courseCode}</span></span></button></li>
+      {@const label = offeringLabel(other)}
+      {@const ambiguous = picked.some((item) => item.id !== other.id && item.courseCode === other.courseCode && offeringLabel(item) === label)}
+      <li><button type="button" onclick={() => onswap(other.id)}><span class="sr-only">換掉 </span><span>{label} <span class="code">{other.courseCode}{ambiguous ? ` · ID ${other.id}` : ''}</span></span></button></li>
     {/each}
   </ul>
   <button type="button" class="cancel" onclick={oncancel}>取消，維持原本 {picked.length} 班</button>

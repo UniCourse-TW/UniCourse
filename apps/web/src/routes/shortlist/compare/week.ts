@@ -44,11 +44,20 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
         continue;
       }
       const { day, location } = slot;
-      const { periods, clocks } = periodTimes(offering.school, offering.term, slot.periods);
+      const { periods, times, clocks } = periodTimes(offering.school, offering.term, slot.periods);
+      // In mixed slots keep verified periods in the comparison, and flag only the unknown codes.
+      const mixed = crossSchool && !clocks && times.some(Boolean);
+      if (mixed) {
+        byDay.set(day, [...(byDay.get(day) ?? []), {
+          index, main: times.filter(Boolean).join('、'), pending: false,
+          periods: periods.filter((_, at) => times[at]), location
+        }]);
+      }
+      const remaining = mixed ? periods.filter((_, at) => !times[at]) : periods;
       const pending = !clocks && (crossSchool || offering.school === 'nthu' || offering.school === 'nycu');
       const main = pending ? '起訖時間未確認' : clocks ?? periodText(offering.school, periods);
       byDay.set(day, [...(byDay.get(day) ?? []), {
-        index, main, pending, periods: clocks || pending ? periods : [], location
+        index, main, pending, periods: clocks || pending ? remaining : [], location
       }]);
     }
   });

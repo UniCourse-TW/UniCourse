@@ -168,3 +168,16 @@ test('cross-school overlaps use only verified same-term minutes, keeping the bre
   ]);
   expect(days[1].overlaps).toEqual([]);
 });
+
+test('a mixed meeting keeps its known overlap and flags only the unverified periods', () => {
+  const [day] = compareWeek([
+    section('nthu', [[3, ['2', 'X'], '示範館']]),
+    section('nycu', [[3, ['2']]])
+  ], true).days;
+  expect(day.overlaps).toEqual([{ pair: [0, 1], time: '09:00–09:50' }]);
+  expect(day.meetings.filter((meeting) => meeting.pending)).toEqual([
+    expect.objectContaining({ index: 0, periods: ['X'], location: '示範館' })
+  ]);
+  expect(day.unverified).toEqual([]);
+  expect(day.shifted).toEqual([]);
+});

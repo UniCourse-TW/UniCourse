@@ -1041,3 +1041,28 @@ test('previous results do not cross terms or survive a reload with unsolved chan
   await page.getByLabel('排課學期').selectOption('114-2');
   await expect(page.locator('#plan-results, #previous-results')).toHaveCount(0);
 });
+
+test('an empty recalculation can restore the last feasible timetable and selection', async ({ page }) => {
+  await shortlist(page);
+  await solve(page);
+  await page.getByRole('button', { name: /^方案 2/ }).click();
+  const title = await page.locator('#plan-detail').innerText();
+  const min = page.getByLabel('最低學分', { exact: true });
+  for (const limit of ['12', '20']) {
+    await min.fill(limit);
+    expect((await solve(page)).plans).toHaveLength(0);
+    await expect(page.locator('#plan-results')).toContainText('找不到符合條件的課表');
+    await expect(page.locator('#export')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '還原上次條件' })).toBeVisible();
+  }
+  await page.getByRole('button', { name: '還原上次條件' }).click();
+  await expect(min).toHaveValue('0');
+  await expect(page.locator('#plan-detail')).toHaveText(title);
+  await expect(page.locator('#plan-results')).toBeFocused();
+  await expect(page.locator('#export')).toBeVisible();
+  await min.fill('20');
+  await solve(page);
+  await page.getByRole('button', { name: '重設條件' }).click();
+  await expect(page.getByRole('button', { name: '還原上次條件' })).toHaveCount(0);
+  await expect(page.locator('#plan-results')).toHaveCount(0);
+});

@@ -127,7 +127,7 @@ export function meetings({ school, schedule, scheduleText }: Source): (Slot | st
 export function periodTimes(school: string | undefined, term: string, codes: string[]) {
   const periods = chronological([...new Set(codes)], (p) => rank(school, p));
   const times = periods.map((p) => clock(school, term, p));
-  return { periods, clocks: times.every(Boolean) ? times.join('、') : null };
+  return { periods, times, clocks: times.every(Boolean) ? times.join('、') : null };
 }
 
 /** Only published timetables for the given semester may supply a clock time. */

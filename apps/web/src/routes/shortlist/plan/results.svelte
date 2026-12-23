@@ -11,7 +11,7 @@
     result: PlanResponse;
     stale: boolean;
     pending: boolean;
-    restorePrevious: () => void;
+    restorePrevious?: () => void;
     hasError: boolean;
     request: PlanRequest;
     current: Offering[];
@@ -223,6 +223,9 @@
 
   {#if !plan}
     <div class="relax">
+      {#if restorePrevious}
+        <button type="button" disabled={pending} onclick={restorePrevious}>還原上次條件</button>
+      {/if}
       {#if result.suggestedMinCredits != null}
         {@const target = result.suggestedMinCredits}
         <button type="button" onclick={() => retryWithMinimum(target)}>最低改為 {target} 學分並重排</button>
