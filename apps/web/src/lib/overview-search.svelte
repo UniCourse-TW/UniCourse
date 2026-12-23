@@ -834,7 +834,7 @@
   }
   @media (max-width: 37rem) {
     h1 { font-size: var(--t-2xl); }
-    .has-results h1 { display: block; }
+    .has-results h1 { display: block; line-clamp: none; }
     .has-results h1 span { font-size: var(--t-base); }
     .repeat { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .result-top > details > summary { min-inline-size: var(--target-min); }
