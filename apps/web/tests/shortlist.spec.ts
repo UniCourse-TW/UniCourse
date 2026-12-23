@@ -1306,6 +1306,23 @@ test('long selected titles leave the desktop shortlist and all four swap choices
   }
 });
 
+test('a two-section desktop list keeps term links clear of the comparison controls', async ({ page }) => {
+  const { current, older } = await linearIds(page);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: `${current}.${older}`, domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+  await expect(page.locator('.compare-end')).toBeInViewport({ ratio: 1 });
+  const bar = page.locator('.compare-top');
+  for (const link of await planLinks(page).all()) {
+    await link.scrollIntoViewIfNeeded();
+    await link.focus();
+    expect(await uncovered(link)).toBe(true);
+    const controls = (await bar.boundingBox())!;
+    expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(controls.y + controls.height);
+  }
+});
+
 test('on a desktop the pinned compare row leaves focused controls visible, and large text unpins it', async ({ page }) => {
   const ids = await currentIds(page, 6);
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);

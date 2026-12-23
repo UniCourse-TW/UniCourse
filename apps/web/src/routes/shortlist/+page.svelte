@@ -302,7 +302,7 @@
   {/if}
 
   {#if items.length}
-    <div class="compare-form" class:live={enhanced}>
+    <div class="compare-form" class:pinnable={enhanced && items.length > 2}>
       <!-- Both things to do with the list, side by side. The checkboxes below join this form through `form=`,
            so each item can keep its own remove form. -->
       <form id="compare-form" class="compare-top" action="/shortlist/compare" method="GET" aria-label="班次比較與排課" tabindex="-1" onsubmit={compare} bind:this={compareTop}>
@@ -497,11 +497,11 @@
   .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* Room to spare: both actions stay in reach on one line, and need no second copy after the list. */
+  /* Pin only on longer lists. A pinned row can cover the first term link at the end of a two-section list. */
   @media (min-width: 40.01rem) and (min-height: 30.01rem) {
     :global(html:not([data-large-text])) .compare-top { padding-block: var(--space-1); border-block-end: 1px solid var(--line); }
-    :global(html:not([data-large-text])) .live .compare-top { position: sticky; inset-block-start: var(--shell-height); z-index: 4; background: var(--bg); }
-    :global(html:not([data-large-text])) .live .compare-end { display: none; }
+    :global(html:not([data-large-text])) .pinnable .compare-top { position: sticky; inset-block-start: var(--shell-height); z-index: 4; background: var(--bg); }
+    :global(html:not([data-large-text])) .pinnable .compare-end { display: none; }
     /* Clear the pinned row, even when it wraps onto a second line. */
     :global(html:not([data-large-text])) .item, :global(html:not([data-large-text])) :is(.item, .tools, .term-head) :global(:focus) { scroll-margin-block-start: 6.5rem; }
   }
