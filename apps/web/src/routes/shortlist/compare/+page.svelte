@@ -224,7 +224,7 @@
         { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.length ? `${item.offering.school}|${item.offering.instructors.join('、')}` : '—' },
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
-        { key: 'schedule', label: '上課時間地點', hint: crossSchool ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const slots = comparisonSlots(item); return slots.length ? `${item.offering.school}|${JSON.stringify(slots)}` : '—'; } },
+        { key: 'schedule', label: '上課時間地點', hint: crossSchool || week.days.some((day) => day.meetings.some((meeting) => meeting.periods.length)) ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const slots = comparisonSlots(item); return slots.length ? `${item.offering.school}|${JSON.stringify(slots)}` : '—'; } },
         { key: 'seats', label: '修課人數／名額', hint: scaleMax ? `長條滿格＝${scaleMax} 人${hasTick ? '・刻線＝名額' : ''}` : undefined, chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },

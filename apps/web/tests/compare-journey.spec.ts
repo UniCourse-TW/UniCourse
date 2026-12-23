@@ -45,13 +45,14 @@ test('one period code with two verified clocks is reported as different, never a
   expect(compareWeek([noon[0], section('nycu', [[2, ['n']]], '115-2')], true).days[0].shifted).toEqual([]);
 });
 
-test('sections of one school keep its own period text, and unreadable or missing times stay listed', () => {
+test('sections of one school show both the verified clock and period codes, and unreadable or missing times stay listed', () => {
   const raw = (scheduleText: string | null) => ({ school: 'nthu', term: '115-1', schedule: null, scheduleText }) as WeekOffering;
   const own = compareWeek([section('nthu', [[1, ['a', 'b']], [3, ['3', '4']]]), raw('M3M4 示範館102'), raw('未定'), raw(null)], false);
   expect(own.days.map(({ day, meetings }) => [day, meetings.map(({ index, main, pending }) => [index, main, pending])])).toEqual([
-    [1, [[0, '18:30–19:20、19:30–20:20', false], [1, '第 3、4 節', false]]],
-    [3, [[0, '第 3、4 節', false]]]
+    [1, [[0, '18:30–19:20、19:30–20:20', false], [1, '10:10–11:00、11:10–12:00', false]]],
+    [3, [[0, '10:10–11:00、11:10–12:00', false]]]
   ]);
+  expect(own.days[1].meetings[0].periods).toEqual(['3', '4']);
   expect(own.unlisted).toEqual([{ index: 2, text: '未定' }, { index: 3, text: null }]);
   expect(compareWeek([raw('週三 第 3 節（隔週）'), section('nycu', [[3, ['3']]])], true).unlisted)
     .toEqual([{ index: 0, text: '週三 第 3 節（隔週）（起訖時間未確認）' }]);

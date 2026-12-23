@@ -6,11 +6,11 @@ export type WeekOffering = Pick<Offering, 'school' | 'term' | 'schedule' | 'sche
 /** One meeting of the section at `index` (its column in the comparison). */
 export interface Meeting {
   index: number;
-  /** What the reader compares first: clock times across schools, or the school's own period text within one. */
+  /** Show verified clock times even when comparing sections of the same school. */
   main: string;
-  /** Across schools only: the clock times are not verified, and `main` says so. */
+  /** The clock times are not verified, and `main` says so. */
   pending: boolean;
-  /** Across schools only: the school's own period codes, in order. */
+  /** Period codes to display alongside the clock or verification notice. */
   periods: string[];
   location?: string;
 }
@@ -44,9 +44,9 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
       const { day, location } = slot;
       const { periods, clocks } = periodTimes(offering.school, offering.term, slot.periods);
       const pending = !clocks && (crossSchool || offering.school === 'nthu' || offering.school === 'nycu');
-      const main = pending ? '起訖時間未確認' : crossSchool && clocks ? clocks : periodText(offering.school, periods);
+      const main = pending ? '起訖時間未確認' : clocks ?? periodText(offering.school, periods);
       byDay.set(day, [...(byDay.get(day) ?? []), {
-        index, main, pending, periods: crossSchool || pending ? periods : [], location
+        index, main, pending, periods: clocks || pending ? periods : [], location
       }]);
     }
   });
