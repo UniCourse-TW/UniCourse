@@ -19,10 +19,10 @@
   <span class="title" id={`${id}-label`}>先看哪種方案</span>
   <p class="help" id={`${id}-help`}>{help}</p>
   <div class="options">
-    <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} />
-      <span>{avoidEarly ? '少早八、少天數' : '上課天數少'} <small>沿用原本評分</small></span></label>
     <label class="tick"><input type="radio" name={id} value="credits" bind:group={value} />
       <span>高學分優先 <small>依學分由高到低</small></span></label>
+    <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} />
+      <span>{avoidEarly ? '少早八、少天數' : '上課天數少'} <small>依時間評分</small></span></label>
   </div>
 </div>
 

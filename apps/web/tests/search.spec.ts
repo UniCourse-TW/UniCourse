@@ -40,18 +40,18 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
   await expect(page.getByRole('article')).toHaveCount(2);
   await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('relevance');
   await page.waitForLoadState('networkidle');
-  const distribution = page.getByText('本頁學校 2 校', { exact: true });
+  const display = page.getByText('分組與學校', { exact: true });
   const schoolChips = page.getByRole('navigation', { name: '依學校縮小範圍' });
   await expect(schoolChips).toHaveCount(0);
-  await page.getByText('班次分組', { exact: true }).click();
+  await display.click();
   await page.getByRole('combobox', { name: '分組方式' }).selectOption('title');
   await expect(page).toHaveURL(/[?&]group=title(?:&|$)/);
   const grouped = page.getByRole('region', { name: '資料結構' });
   await expect(grouped.getByText('本頁 2 校、2 班')).toBeVisible();
   await expect(grouped.getByRole('article')).toHaveCount(2);
   await expect(schoolChips).toHaveCount(0);
-  await distribution.click();
-  await expect(page.getByText(/班次數只計本頁/).filter({ visible: true })).toBeVisible();
+  await display.click();
+  await expect(page.getByText(/選取後篩選全部結果/)).toBeVisible();
   await schoolChips.getByRole('link', { name: '國立臺灣師範大學 1 班' }).click();
   await expect(page).toHaveURL(/[?&]school=ntnu(&|$)/);
   await expect(page.getByRole('link', { name: '資料結構' })).toHaveCount(1);
@@ -84,17 +84,18 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   // School and term are chosen above, so the card leaves them to the heading line and its link name.
   await expect(page.getByRole('group', { name: '已套用的篩選' })).toContainText(/國立清華大學.*115-1 學期/);
   await expect(card.getByRole('link', { name: /國立清華大學 115-1/ })).toBeVisible();
-  await expect(card.getByText(/週二 第 3、4 節（10:10–11:00、11:10–12:00）\s+· 示範館 101/)).toBeVisible();
-  await expect(card.getByText('（共 2 時段）')).toBeVisible();
-  // The second meeting is on the result too, in short form.
-  await expect(card.getByText(/週四 第 3 節（10:10–11:00）\s+· 同地點/)).toBeVisible();
+  await expect(card.getByText(/週二 第 3、4 節（10:10–11:00、11:10–12:00）/)).toBeVisible();
+  // The second meeting is on the result too, and the room they share is said once.
+  await expect(card.getByText(/週四 第 3 節（10:10–11:00）/)).toBeVisible();
+  await expect(card.getByText('示範館 101', { exact: true })).toHaveCount(1);
   await expect(card.getByText(/班次 01/)).toBeVisible();
-  // Seats read 「修課 / 名額 人」 with the fill rate; the bar has a tick for the quota.
+  // Seats read 「修課 / 名額 人」 with the fill rate; a full bar is a full class, so it needs no key.
   await expect(card.locator('.seat-figure').getByText(/^58 \/ 60 人$/)).toBeVisible();
-  await expect(card.locator('.seat-figure .meter .tick')).toHaveCount(1);
-  // The scale key is not pinned any more, so phones get it in words too (bars share a scale across pages).
-  await expect(page.getByText('長條滿格＝60 人（全部結果）', { exact: true })).toBeVisible();
-  await expect(page.getByText('刻線＝名額', { exact: true }).filter({ visible: true })).toBeVisible();
+  const share = await card.locator('.seat-figure .meter').evaluate((bar) =>
+    bar.querySelector('.fill')!.getBoundingClientRect().width / bar.getBoundingClientRect().width);
+  expect(share).toBeCloseTo(58 / 60);
+  await expect(page.getByText(/滿格|刻線/)).toHaveCount(0);
+  await expect(page.getByText('名額為匯入時資料，非即時', { exact: true })).toBeVisible();
 
   // fixtures/nthu-114-2.json has a 線性代數 offering too, so each term filter shows a different set.
   await term.selectOption('all');
@@ -176,7 +177,7 @@ test('uses one result list with a sticky column header and keeps all parts insid
   expect(Math.abs((headerBox?.x ?? 0) - (seatBox?.x ?? 999))).toBeLessThan(4);
   // Per-row labels are spoken, not shown, under the header.
   await expect(page.getByRole('article').first().getByText('時間地點', { exact: true })).toHaveCSS('clip-path', 'inset(50%)');
-  await expect(page.getByText('刻線＝名額')).toBeInViewport();
+  await expect(page.getByText('名額為匯入時資料，非即時')).toBeInViewport();
   // Sorting from the header row: 修課／名額 sorts by enrolment (largest first) and says so.
   await expect(seatsHeader).toHaveAccessibleName(/切換為修課人數高到低/);
   await expect(seatsHeader).not.toHaveAttribute('aria-current', 'true');
@@ -185,7 +186,7 @@ test('uses one result list with a sticky column header and keeps all parts insid
   await expect(header.getByRole('link', { name: /^修課／名額\s*・修課人數高到低\s*（目前排序）$/ })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('enrolled');
   await expect(page.getByRole('article').first()).toContainText('58 / 60');
-  await page.getByText('班次分組', { exact: true }).filter({ visible: true }).click();
+  await page.getByText(/^分組/).filter({ visible: true }).first().click();
   await page.getByRole('combobox', { name: '分組方式' }).selectOption('term');
   await expect(page.getByRole('heading', { level: 2, name: /^114-2 學期/ })).toContainText('本頁 1 班');
   await header.getByRole('link', { name: /^課程/ }).click();
@@ -240,7 +241,7 @@ test('keeps global filters on pagination redirects and offers applicable empty-s
   await expect(results.getByText(/全部學期都查無符合的班次/)).toBeVisible();
   await expect(results.getByRole('link', { name: /保留關鍵字，清除篩選|查全部學期|改搜所有學校/ })).toHaveCount(0);
   await page.goto('/?q=線性代數錯&term=all');
-  await results.getByRole('link', { name: '線性代數', exact: true }).click();
+  await results.getByRole('link', { name: '線性代數 2 班', exact: true }).click();
   await expect(results.getByRole('article')).toHaveCount(2);
   await expect(results.getByRole('link', { name: /^線性代數/ })).toHaveCount(2);
 });
@@ -552,9 +553,9 @@ test('a school facet cannot silently submit a draft on the next menu change', as
   await filters.click();
   await form.getByRole('searchbox').fill('線性');
   await form.getByLabel('學分', { exact: true }).fill('6');
-  await page.locator('.facet-menu summary').click();
+  await page.locator('details[name=result-display] > summary').click();
   const applied = page.url();
-  const facet = page.locator('.facet-menu a').first();
+  const facet = page.locator('.quick-filters a').first();
   const school = new URL((await facet.getAttribute('href'))!, applied).searchParams.get('school');
   expect(school).toBeTruthy();
   await facet.click();

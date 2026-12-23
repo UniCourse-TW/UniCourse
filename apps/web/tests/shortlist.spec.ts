@@ -167,7 +167,7 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await expect(page.locator('.phone .p-same')).toContainText('王示範');
   await page.getByText('查看完整歷年圖與逐期數值').click();
   await expect(page.locator('#p-trend .bars')).toBeVisible();
-  await expect(page.locator('#p-seats')).toContainText('刻線＝名額');
+  await expect(page.locator('#p-seats')).toContainText('非即時名額');
 });
 
 test('removes with undo, and explains an empty or single comparison', async ({ page }) => {
@@ -515,14 +515,14 @@ test('four columns fit the document and table frame with pinned headers at table
   }
 });
 
-test('seat charts get equal space and use the same scale with narrow and inline labels', async ({ page }) => {
+test('seat figures get equal space and each bar shows the share of its own quota', async ({ page }) => {
   const ids = await unevenIds(page);
   await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
   for (const [width, largeText] of [[320, false], [390, true], [390, false]] as const) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate((large) => document.documentElement.toggleAttribute('data-large-text', large), largeText);
     const seats = page.locator('#p-seats');
-    // Only DEMO201 publishes a quota. Even shorter labels without a meter must get the same track space.
+    // Only DEMO201 publishes a quota. Labels without a bar must still get the same space.
     const figures = await seats.locator('.seat-figure').evaluateAll((nodes) => nodes.map((node) => {
       const { x, width } = node.getBoundingClientRect();
       return [x, width];
@@ -530,40 +530,25 @@ test('seat charts get equal space and use the same scale with narrow and inline 
     expect(figures).toHaveLength(3);
     expect(figures[1]).toEqual(figures[0]);
     expect(figures[2]).toEqual(figures[0]);
-    // Both the unpublished quota and the zero supplied with a real headcount have no tick.
-    const withoutQuota = seats.locator('.meter:not(:has(.tick))');
-    await expect(withoutQuota.locator('.fill')).toHaveCount(2);
-    for (const [index, enrolled] of [72, 80].entries()) {
-      const fraction = await withoutQuota.nth(index).evaluate((node) =>
-        node.querySelector('.fill')!.getBoundingClientRect().width / node.getBoundingClientRect().width);
-      expect(fraction).toBeCloseTo(enrolled / 80);
-    }
-    const meter = seats.locator('.meter:has(.tick)');
-    const scale = await meter.evaluate((node) => {
-      const track = node.getBoundingClientRect();
-      const fill = node.querySelector('.fill')!.getBoundingClientRect();
-      const tick = node.querySelector('.tick')!.getBoundingClientRect();
-      return [fill.width / track.width, (tick.x + tick.width / 2 - track.x) / track.width];
-    });
-    expect(scale[0]).toBeCloseTo(58 / 80);
-    expect(scale[1]).toBeCloseTo(60 / 80);
+    // A headcount without a quota (or with the zero supplied beside a real headcount) has no share to draw.
+    await expect(seats.locator('.meter')).toHaveCount(1);
+    const share = await seats.locator('.meter').evaluate((node) =>
+      node.querySelector('.fill')!.getBoundingClientRect().width / node.getBoundingClientRect().width);
+    expect(share).toBeCloseTo(58 / 60);
   }
 });
 
-test('headcounts alone explain the common scale and hatching on both pages without a quota tick', async ({ page }) => {
+test('headcounts without a published quota show their numbers and no bar on either page', async ({ page }) => {
   const [, second, third] = await unevenIds(page);
   const saved = [second, third].join('.');
   await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
   await page.goto('/shortlist');
-  await expect(page.locator('.scale')).toBeHidden();
-  await page.getByText('人數說明', { exact: true }).click();
-  await expect(page.locator('.scale')).toBeVisible();
-  await expect(page.locator('.scale')).toHaveText('修課人數長條滿格＝80 人・斜紋＝名額未公布');
-  await expect(page.locator('.item .meter.unknown-quota .fill')).toHaveCount(2);
+  await expect(page.locator('.item .seat-figure .nums')).toHaveText([/^\d+ \/ 未公布$/, /^\d+ \/ 未公布$/]);
+  await expect(page.locator('.item .meter')).toHaveCount(0);
   await page.goto(`/shortlist/compare?ids=${saved}`);
-  await expect(page.locator('#p-seats .row-hint')).toHaveText('長條滿格＝80 人・斜紋＝名額未公布');
-  await expect(page.locator('#p-seats .meter.unknown-quota .fill')).toHaveCount(2);
-  await expect(page.locator('#p-seats .tick')).toHaveCount(0);
+  await expect(page.locator('#p-seats .nums')).toHaveCount(2);
+  await expect(page.locator('#p-seats .meter')).toHaveCount(0);
+  await expect(page.locator('#p-seats .row-hint')).toHaveText('匯入時資料，非即時名額');
 });
 
 test('adjacent sections share a desktop history plot but retain distinct latest-term actions', async ({ page }) => {
@@ -1094,7 +1079,7 @@ test('compact shortlist keeps choices, times and seat counts and can restore all
   expect(await picked()).toEqual(chosen);
   expect(await rows.locator('.seats').allTextContents()).toEqual(seats);
   await expect(rows.locator('.when').first()).toContainText('上課時間');
-  await toggle.click();
+  await page.getByRole('button', { name: '完整顯示' }).click();
   expect(await rows.locator('.when dd').allTextContents()).toEqual(full);
 });
 
@@ -1407,7 +1392,7 @@ test('a phone shows the first section early, with hours, unknowns and both actio
     // Periods and published hours stay, and unconfirmed hours and missing facts say so.
     await expect(first.locator('.when')).toContainText('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
     await expect(first.locator('.when')).toContainText('示範館 101');
-    await expect(page.locator(`#item-${older} .when`)).toContainText('起訖時間未確認');
+    await expect(page.locator(`#item-${older} .when`)).toContainText('鐘點未確認');
     const unknown = page.locator('.item').filter({ has: page.locator('.teachers .missing') }).first();
     await expect(unknown.locator('.teachers')).toHaveText(/教師\s*未公布/);
     expect((await unknown.locator('.teachers dt').boundingBox())!.width).toBeGreaterThan(20);

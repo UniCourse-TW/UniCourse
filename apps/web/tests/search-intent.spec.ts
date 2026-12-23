@@ -69,9 +69,10 @@ for (const [query, facet, value, label] of [
     await form.getByRole('button', { name: '篩選', exact: true }).click();
     await form.getByLabel('開課單位').fill('示範數學系');
     await form.getByLabel('學分', { exact: true }).fill('3');
-    await page.locator('.facet-menu summary').click();
-    await expect(page.locator('.facet-menu')).toContainText('按「搜尋」套用所有修改');
-    await page.locator(`.facet-menu a[href*="${facet}=${value}"]`).click();
+    const display = page.locator('details[name=result-display]');
+    await display.locator('summary').click();
+    await expect(display).toContainText('按「搜尋」套用所有修改');
+    await display.locator(`a[href*="${facet}=${value}"]`).click();
     await expect(form.getByLabel(label, { exact: true })).toHaveValue(value);
     await expect(form.getByLabel(label, { exact: true })).toBeFocused();
     await expect(form.getByLabel('開課單位')).toHaveValue('示範數學系');
@@ -164,7 +165,7 @@ test('a missed course code or two keywords offer counted choices without submitt
   await expect(links.first()).toHaveAccessibleName('線性代數・教師 王示範 1 班');
   const preview = page.getByRole('region', { name: '建議班次' });
   await expect(preview.getByRole('article')).toContainText('王示範');
-  await expect(preview.locator('.scale-full')).toHaveText('長條滿格＝60 人（預覽班次）');
+  await expect(preview.getByText('名額為匯入時資料，非即時。')).toBeVisible();
   await expect(links.nth(1)).toHaveAccessibleName('線性代數 1 班');
   await expect(links.last()).toHaveAccessibleName(/王示範 [1-9]\d* 班/);
   await expect(page.getByRole('searchbox')).toHaveValue('線性代數 王示範');
@@ -198,7 +199,8 @@ test('compact search results retain section links and restore details after a re
   await page.goBack();
   await expect(control).toHaveAttribute('aria-pressed', 'true');
   await expect(first.locator('[data-offering]')).toBeFocused();
-  await control.click();
+  await page.getByRole('button', { name: '完整顯示' }).click();
+  await expect(control).toHaveAttribute('aria-pressed', 'false');
   await expect(first.locator('.dept')).toBeVisible();
 });
 
@@ -529,7 +531,7 @@ test('phone results keep grouping accessible and name the applied query while ed
   await page.goto('/?q=線性代數&term=all', { waitUntil: 'networkidle' });
   const heading = page.getByRole('heading', { level: 1 });
   await expect(heading).toHaveAccessibleName('搜尋「線性代數」');
-  const group = page.locator('details[name=result-display]:not(.facet-menu) > summary');
+  const group = page.locator('details[name=result-display] > summary');
   await expect(group).toBeVisible();
   expect((await group.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await group.click();
@@ -554,4 +556,22 @@ test('a long single-result query stays readable when the phone input clips it', 
   await expect(heading).toHaveText('搜尋「' + query + '」');
   expect(await heading.evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('a misspelled course name offers the catalog name with its count and a preview', async ({ page }) => {
+  await page.goto('/?q=線性袋數&term=115-1');
+  const suggestion = page.getByRole('navigation', { name: '搜尋建議' });
+  await expect(suggestion).toContainText('你是不是要找');
+  await expect(suggestion.getByRole('link').first()).toHaveAccessibleName(/^線性代數 \d+ 班$/);
+  await expect(page.getByRole('region', { name: '建議班次' }).getByRole('article').first()).toContainText('線性代數');
+  // The input stays as typed until a link is chosen.
+  await expect(page.getByRole('searchbox')).toHaveValue('線性袋數');
+  // One wrong character in the middle of a three-character name, whose catalog titles carry a part number.
+  await page.goto('/?q=微績分&term=all');
+  await expect(suggestion.getByRole('link').first()).toHaveAccessibleName(/^微積分 [1-9]\d* 班$/);
+  await suggestion.getByRole('link').first().click();
+  await expect(page.locator('.results-list article').first()).toContainText('微積分');
+  // Nothing close: no invented correction.
+  await page.goto('/?q=量子烹飪學&term=all');
+  await expect(page.getByText('你是不是要找')).toHaveCount(0);
 });

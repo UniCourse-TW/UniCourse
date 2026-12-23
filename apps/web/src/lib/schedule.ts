@@ -134,20 +134,26 @@ export function periodTimes(school: string | undefined, term: string, codes: str
 export function scheduleSlots(source: Source, compareTerm?: string, compact = false): ScheduleSlot[] {
   const { school, term } = source;
   return meetings(source).map((slot) => {
-    if (typeof slot === 'string') return { time: compareTerm ? `${slot}（起訖時間未確認）` : slot };
+    if (typeof slot === 'string') return { time: compareTerm ? `${slot}（鐘點未確認）` : slot };
     const day = weekday(slot.day);
-    const timetable = compareTerm ?? (school === 'nycu' || school === 'nthu' ? term : undefined);
+    const timetable = compareTerm ?? term;
     const { periods, clocks, times } = periodTimes(school, timetable ?? '', slot.periods);
     if (compact && !clocks) {
       const labels = periods.map((code, i) => times[i] ? `${code} 節 ${times[i]}` : `${code} 節鐘點未確認`);
       const time = times.some(Boolean) ? labels.join('、') : `第 ${periods.join('、')} 節（鐘點未確認）`;
       return { time: `${day} ${time}`, location: slot.location };
     }
-    if (timetable) {
-      return { time: `${day} 第 ${periods.join('、')} 節（${clocks ?? '起訖時間未確認'}）`, location: slot.location };
-    }
-    return { time: `${day} ${periodText(school, periods)}`, location: slot.location };
+    // Without a term there is no timetable to check against: keep the noon and evening clocks each school publishes.
+    if (!timetable) return { time: `${day} ${periodText(school, periods)}`, location: slot.location };
+    // The same words on every page and width: a period without a verified clock always says so.
+    return { time: `${day} 第 ${periods.join('、')} 節（${clocks ?? '鐘點未確認'}）`, location: slot.location };
   });
+}
+
+/** The room shared by every one of several meetings, so a list can say it once. */
+export function sharedRoom(slots: ScheduleSlot[]) {
+  const [first, ...others] = slots;
+  return others.length && others.every(({ location }) => location === first.location) ? first.location ?? null : null;
 }
 
 /** `scheduleSlots` as one line each: 「週二 第 3、4 節 · 示範館 101」. */

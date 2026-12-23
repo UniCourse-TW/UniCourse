@@ -1,5 +1,5 @@
 import type { Offering } from '@unicourse/api-client';
-import { meetings, periodText, periodTimes, unverifiedMatches } from '$lib/schedule';
+import { meetings, periodTimes, unverifiedMatches } from '$lib/schedule';
 
 export type WeekOffering = Pick<Offering, 'school' | 'term' | 'schedule' | 'scheduleText'>;
 
@@ -40,7 +40,7 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
     if (!slots.length) unlisted.push({ index, text: null });
     for (const slot of slots) {
       if (typeof slot === 'string') {
-        unlisted.push({ index, text: crossSchool ? `${slot}（起訖時間未確認）` : slot });
+        unlisted.push({ index, text: crossSchool ? `${slot}（鐘點未確認）` : slot });
         continue;
       }
       const { day, location } = slot;
@@ -54,10 +54,10 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
         }]);
       }
       const remaining = mixed ? periods.filter((_, at) => !times[at]) : periods;
-      const pending = !clocks && (crossSchool || offering.school === 'nthu' || offering.school === 'nycu');
-      const main = pending ? '起訖時間未確認' : clocks ?? periodText(offering.school, periods);
+      const pending = !clocks;
+      const main = clocks ?? '鐘點未確認';
       byDay.set(day, [...(byDay.get(day) ?? []), {
-        index, main, pending, periods: clocks || pending ? remaining : [], location
+        index, main, pending, periods: remaining, location
       }]);
     }
   });

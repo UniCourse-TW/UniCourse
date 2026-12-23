@@ -171,6 +171,12 @@ test('derives directory coverage from crawler status and imported offerings', as
   const pendingCount = institutions.filter((school: School) => ['live', 'partial'].includes(school.status) && (!school.offerings || !school.terms.length)).length;
 
   await page.goto('/schools', { waitUntil: 'networkidle' });
+  // Schools with courses to search come first; the whole directory is one link away and any filter searches it.
+  const scope = page.getByRole('navigation', { name: '名錄範圍' });
+  await expect(scope.getByRole('link', { name: `可查課程 ${liveCount} 所` })).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('table', { name: /大專校院收錄狀態/ }).locator('tbody tr')).toHaveCount(liveCount);
+  await scope.getByRole('link', { name: `全部學校 ${institutions.length} 所` }).click();
+  await expect(page).toHaveURL('/schools?view=all#directory');
   await expect(page.getByRole('heading', { level: 1, name: '各校收錄狀態' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: '學校' })).toHaveAttribute(
     'aria-current',
@@ -218,7 +224,7 @@ test('derives directory coverage from crawler status and imported offerings', as
   if (institutions.length > 20) {
     await expect(page.getByRole('link', { name: '前往分頁 ↓' })).toHaveAttribute('href', '#directory-pages');
     await page.getByRole('navigation', { name: '學校名錄分頁' }).getByRole('link', { name: '下一頁' }).click();
-    await expect(page).toHaveURL(/\?page=2/);
+    await expect(page).toHaveURL(/[?&]page=2/);
     await expect(rows).toHaveCount(Math.min(20, institutions.length - 20));
     await page.waitForLoadState('networkidle');
     await openShortcuts();

@@ -25,6 +25,12 @@
   ]);
   let depthFilter = $derived(depth.find(({ id }) => id === filters.depth));
   let directoryUrl = $derived(new URL(changeQuery(new URL('#directory', page.url), (params) => params.delete('page')), page.url));
+  /** Later pages stay in the list they were opened from. */
+  let pagesUrl = $derived(new URL(changeQuery(new URL('#directory', page.url), (params) => { if (!filtered) params.set('view', data.view); }), page.url));
+  const viewHref = (view: 'imported' | 'all') => changeQuery(directoryUrl, (params) => {
+    if (view === 'all') params.set('view', 'all');
+    else params.delete('view');
+  });
   /** Clearing the filters keeps the chosen order and page size, and stays at the list. */
   let clearHref = $derived(changeQuery(directoryUrl, (params) => { for (const name of Object.keys(filters)) params.delete(name); }));
   let applied = $derived([
@@ -213,6 +219,7 @@
       {#if filters.system}<input type="hidden" name="system" value={filters.system} />{/if}
       {#if filters.depth}<input type="hidden" name="depth" value={filters.depth} />{/if}
       {#if filters.source}<input type="hidden" name="source" value={filters.source} />{/if}
+      {#if !filtered && data.view === 'all'}<input type="hidden" name="view" value="all" />{/if}
       <label class="browse-field">搜尋學校{#key filters.q}<input name="q" type="search" maxlength="100" defaultValue={filters.q} placeholder="輸入校名或代碼" />{/key}</label>
       <button class="browse-button browse-primary" type="submit">搜尋</button>
       <details class="advanced-filters" open={Boolean(filters.ownership || filters.status)}>
@@ -253,10 +260,17 @@
     {/if}
 
     {#if data.rows.length}
+      {#if !filtered && data.coverage.schools && data.coverage.schools < data.total}
+        <nav class="system-filters" aria-label="名錄範圍">
+          <a href={viewHref('imported')} aria-current={data.view === 'imported' ? 'true' : undefined}>可查課程 {displayValue(data.coverage.schools)} 所</a>
+          <a href={viewHref('all')} aria-current={data.view === 'all' ? 'true' : undefined}>全部學校 {displayValue(data.total)} 所</a>
+        </nav>
+      {/if}
       <div class="table-meta">
-        <p class="browse-note">{filtered ? '符合條件' : '共'} {displayValue(data.shown)} 所 · 顯示 {data.start + 1}–{data.end} 所{#if uniformStatus} · 本頁皆{directoryStatusLabels[uniformStatus]}{/if}</p>
+        <p class="browse-note">{filtered ? '符合條件' : '共'} {displayValue(data.shown)} 所{#if data.totalPages > 1} · 顯示 {data.start + 1}–{data.end} 所{/if}{#if uniformStatus} · 本頁皆{directoryStatusLabels[uniformStatus]}{/if}</p>
         {#if data.totalPages > 1}<a class="page-jump" href="#directory-pages">前往分頁 ↓</a>{/if}
       </div>
+      <div class="table-key">
       {#if data.years.length && importedRows.length}
         <div class="legend browse-note" aria-label="學年覆蓋圖例">
           <strong>學年覆蓋</strong>
@@ -266,10 +280,11 @@
         </div>
       {/if}
       <div class="table-notes">
-        {#if data.maxOfferings && importedRows.length}<p class="browse-note" id="directory-scale">班次條採線性比例，滿格 {displayValue(data.maxOfferings)} 班。</p>{/if}
+        {#if data.maxOfferings && importedRows.length}<p class="browse-note" id="directory-scale">班次條滿格 {displayValue(data.maxOfferings)} 班</p>{/if}
         {#if commonTerm || commonDay}
           <p class="browse-note common-meta">本頁已收錄學校{#if commonTerm}多收錄至 {commonTerm}{/if}{#if commonTerm && commonDay}，{/if}{#if commonDay}多於 {commonDay} 更新（臺北時間）{/if}。</p>
         {/if}
+      </div>
       </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (The named table region is horizontally scrollable.) -->
       <div class="directory-frame" role="region" aria-label="大專校院收錄狀態（表格）" tabindex="0">
@@ -355,7 +370,7 @@
       </div>
       <p id="resource-network" class="browse-note">— 表示尚無可查班次。<span>已收錄學校依來源更新，校方每日、教育部課程資源網每週。資源網未提供上課時間、教室及名額。</span></p>
       {#if data.totalPages > 1}
-        <div id="directory-pages"><Pagination url={new URL('#directory', page.url)} page={data.page} totalPages={data.totalPages} label="學校名錄分頁" numbered /></div>
+        <div id="directory-pages"><Pagination url={pagesUrl} page={data.page} totalPages={data.totalPages} label="學校名錄分頁" numbered /></div>
       {/if}
     {:else if filtered}
       <EmptyState title="沒有符合條件的學校" description="試試簡稱、學校代碼，或放寬篩選條件。">
@@ -401,6 +416,7 @@
   small { color: var(--muted); font-size: var(--t-sm); font-weight: normal; }
   .table-notes:empty, .page-jump, .common-meta { display: none; }
   .nowrap { white-space: nowrap; }
+  .table-key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); }
   .table-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
   .legend, .legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; font-size: var(--t-sm); }
   .legend { --heatstrip-empty-line: var(--muted); margin-block: .18rem .35rem; --heatstrip-cell-size: 10px; }

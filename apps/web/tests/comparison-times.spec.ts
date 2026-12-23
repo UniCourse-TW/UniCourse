@@ -8,9 +8,9 @@ test('cross-school clocks retain period codes, breaks and unverified terms', () 
   expect(time('nthu', ['4', '3'])).toBe('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
   expect(time('nthu', ['n'])).toContain('12:10–13:00');
   expect(time('nycu', ['n'], '115-2')).toContain('12:20–13:10');
-  expect(time('ntnu', ['3'])).toContain('起訖時間未確認');
-  expect(time('nycu', ['3', 'X'])).toContain('起訖時間未確認');
-  expect(time('nthu', ['3'], '114-2')).toContain('起訖時間未確認');
+  expect(time('ntnu', ['3'])).toContain('鐘點未確認');
+  expect(time('nycu', ['3', 'X'])).toContain('鐘點未確認');
+  expect(time('nthu', ['3'], '114-2')).toContain('鐘點未確認');
 });
 
 test('the comparison shows verified times alongside sections from another school', async ({ page }) => {

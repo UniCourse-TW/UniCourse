@@ -12,7 +12,6 @@
   import OfflineList from './offline-list.svelte';
   import SectionSummary from './section-summary.svelte';
   import ShortlistToggle from './shortlist-toggle.svelte';
-  import { reportedCapacity } from './schools-offerings';
   import ErrorState from './ui/ErrorState.svelte';
   import EmptyState from './ui/EmptyState.svelte';
   import FilterChip from './ui/FilterChip.svelte';
@@ -43,16 +42,6 @@
   /** Surface the catalog default explicitly so it is easy to widen the search. */
   let termDefault = $derived(filters.term !== 'all' && !page.url.searchParams.get('term'));
   let courses = $derived(result?.courses ?? []);
-  let measuredCourses = $derived(courses.length ? courses : search.preview);
-  let enrollmentMax = $derived(Math.max(1, result?.seatScale ?? 0, ...measuredCourses.flatMap((course) =>
-    [course.enrolled ?? 0, reportedCapacity(course) ?? 0])));
-  let hasEnrollment = $derived(measuredCourses.some((course) => course.enrolled != null));
-  let hasCapacity = $derived(measuredCourses.some((course) => reportedCapacity(course) != null));
-  let missingQuota = $derived(measuredCourses.some((course) => course.enrolled != null && reportedCapacity(course) == null));
-  let hasOverCapacity = $derived(measuredCourses.some((course) => {
-    const capacity = reportedCapacity(course);
-    return course.enrolled != null && capacity != null && course.enrolled > capacity;
-  }));
   let groupMode = $derived(filters.group ?? 'none');
   let groups = $derived.by(() => {
     const grouped = new Map<string, Offering[]>();
@@ -170,9 +159,9 @@
     return () => phone.removeEventListener('change', resize);
   });
 
-  function toggleCompact() {
-    preference = !compact;
-    try { sessionStorage.setItem('uc:compact-search', preference ? '1' : '0'); } catch { /* Keep it for this view. */ }
+  function setCompact(value: boolean) {
+    preference = value;
+    try { sessionStorage.setItem('uc:compact-search', value ? '1' : '0'); } catch { /* Keep it for this view. */ }
   }
 
   let displayMenu = $state<HTMLDetailsElement>();
@@ -298,9 +287,6 @@
     : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:repeat={queryFits && !pendingFilters}>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
-      {#if enhanced && (courses.length > 1 || compact)}
-        <button class="density" aria-pressed={compact} onclick={toggleCompact}>{#if compact}<span class="repeat">精簡顯示 · </span>看完整{:else}精簡顯示{/if}</button>
-      {/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
   {/if}
@@ -373,16 +359,6 @@
     {#if active}<span>・{order}</span><span class="sr-only">（目前排序）</span>
     {:else}<span aria-hidden="true">↕</span><span class="sr-only">，切換為{order}</span>{/if}
   </a>
-{/snippet}
-
-{#snippet meterKey()}
-  <p class="meter-key">
-    {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（{courses.length ? '全部結果' : '預覽班次'}）</span>{/if}
-    {#if hasEnrollment || hasCapacity}<span>匯入時資料，非即時名額</span>{/if}
-    {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
-    {#if missingQuota}<span>斜紋＝名額未公布</span>{/if}
-    {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘色段＝超額</span>{/if}
-  </p>
 {/snippet}
 
 {#snippet unavailable()}
@@ -482,10 +458,10 @@
               <h2>預覽{alternative.classCode ? `班次 ${alternative.classCode}` : ` ${search.preview.length} 班`}{alternative.instructor ? ` · ${alternative.query} · ${alternative.instructor}` : ''}</h2>
               <a class="text-action" href="#course-keyword">修改原搜尋</a>
             </div>
-            {@render meterKey()}
+            <p class="imported-note">名額為匯入時資料，非即時。</p>
             {#each search.preview as course (course.id)}
               <article>
-                <SectionSummary offering={course} scaleMax={enrollmentMax} linkLabel={which(course)} heading="h3" markLink linkTeachers>
+                <SectionSummary offering={course} linkLabel={which(course)} heading="h3" markLink linkTeachers>
                   {#snippet actions()}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/snippet}
                 </SectionSummary>
               </article>
@@ -551,7 +527,7 @@
         onchange={(event) => applyMenu(event.currentTarget)} />
       <noscript><button class="button secondary" form="course-search">套用排序</button></noscript>
       <details name="result-display" bind:this={displayMenu} {@attach detailsPopover}>
-        <summary><span class="repeat">班次</span>分組</summary>
+        <summary>分組{#if facetEntries.length > 1}與{facetLabel}{/if}</summary>
         <div class="display-options">
           <label class="result-sort">分組方式 <select form="course-search" name="group" onchange={(event) => applyMenu(event.currentTarget)}>
             <option value="" selected={groupMode === 'none'}>不分組</option>
@@ -559,34 +535,25 @@
             <option value="term" selected={filters.group === 'term'}>依學期分組</option>
           </select></label>
           <noscript><button class="button secondary" form="course-search">套用分組</button></noscript>
+          {#if facetEntries.length > 1}
+            <p><strong>本頁{facetLabel}</strong> {pendingFilters ? `選取後，按「搜尋」套用所有修改。` : `選取後篩選全部結果。`}</p>
+            {@render facets()}
+          {/if}
         </div>
       </details>
-      {#if facetEntries.length > 1}
-        {#key `${href}|${result.offset}`}
-          <details class="facet-menu" name="result-display" {@attach detailsPopover}>
-            <summary>本頁<span class="repeat">{facetLabel}</span> <span class="ui-tabular">{facetEntries.length} {facetKind === 'school' ? '校' : '期'}</span></summary>
-            <div class="display-options">
-              <p>班次數只計本頁。{pendingFilters ? `選取${facetLabel}後，按「搜尋」套用所有修改。` : `選取${facetLabel}可篩選全部結果。`}</p>
-              {@render facets()}
-            </div>
-          </details>
-        {/key}
+      {#if enhanced && (courses.length > 1 || compact)}
+        <!-- Both views are named, and the current one is marked: neither has to be guessed from the other. -->
+        <div class="density" role="group" aria-label="顯示方式">
+          <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => setCompact(true)}>精簡</button>
+          <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => setCompact(false)}>完整</button>
+        </div>
       {/if}
-      <div class="result-guide">
-        {#if longPhoneList && (hasEnrollment || hasCapacity)}
-          <details class="meter-help">
-            <summary>人數怎麼看 <span>非即時</span></summary>
-            {@render meterKey()}
-          </details>
-        {:else}
-          {@render meterKey()}
-        {/if}
-      </div>
+      <p class="imported-note" class:pinned class:paged={totalPages > 1}>名額為匯入時資料，非即時</p>
     </div>
     {#if pinned || totalPages > 1}
       <!-- Keep the shortcuts in normal flow. Saved rows repeat the path into comparison. -->
       <div class="page-pin" class:single={totalPages === 1}>
-        <span class="pin-context ui-tabular" aria-hidden="true">{[schoolName && schoolShort(schoolName), filters.term !== 'all' && filters.term, range, filters.query && `「${filters.query}」`].filter(Boolean).join('・') || `共 ${displayValue(result.total)} 班`}</span>
+        <span class="pin-context ui-tabular">{[range, '匯入時名額，非即時'].filter(Boolean).join('・')}</span>
         <a class="pin-saved text-action" href="/shortlist" aria-label={`候選 ${saved} 班，查看全部候選`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
           候選 <span class="ui-tabular">{saved}</span></a>
@@ -604,7 +571,7 @@
           <span aria-hidden="true">教師</span>
           <span aria-hidden="true">{compact ? '上課時間' : '時間地點'}</span>
           <span aria-hidden="true">學分</span>
-          <span>{@render sortLink('enrolled', '修課／名額')}{#if hasEnrollment && enrollmentMax > 1}<small class="head-scale">滿格 {displayValue(enrollmentMax)} 人</small>{/if}</span>
+          <span>{@render sortLink('enrolled', '修課／名額')}</span>
         </span>
         <span class="head-save">{#if totalPages > 1}<a class="head-page ui-tabular" href="#search-pagination" aria-label={`第 ${search.page}/${totalPages} 頁：跳到分頁`}>第 {search.page}/{totalPages} 頁 <span aria-hidden="true">↓</span></a>{:else}<span aria-hidden="true">候選</span>{/if}</span>
       </div>
@@ -629,7 +596,7 @@
     {#snippet resultItem(course: Offering, level: 'h2' | 'h3')}
       <article class="result">
         <SectionSummary {compact} offering={course} linkLabel={which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={filters.term !== 'all'}
-          scaleMax={enrollmentMax} scheduleLimit={1} linkTeachers markLink>
+          scheduleLimit={1} linkTeachers markLink>
           {#snippet titleText()}<span class="course-title" title={course.title}>{@render markMatch(course.title)}</span>{/snippet}
           {#snippet teacherText(name: string)}{@render markMatch(name)}{/snippet}
           {#snippet actions()}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/snippet}
@@ -667,9 +634,7 @@
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   h1 { margin: 0; font-size: var(--t-3xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); overflow-wrap: anywhere; text-wrap: balance; }
   /* A very long query must not push the results (or an error about it) below the fold. */
-  .key-item { white-space: nowrap; }
   .search-header h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .head-scale { display: block; margin-block: -.35rem .3rem; color: var(--muted); font-weight: 500; font-size: var(--t-xs); }
   .toolbar { container-type: inline-size; }
   /* While new results load, the old ones stay readable but clearly stale. */
   /* Stale results lose their colour, not their contrast: text stays readable while the new page loads. */
@@ -683,15 +648,18 @@
   .active-chip.default-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--control-line); color: var(--ink-2); font-weight: 550; }
   .active-filters .clear { gap: 0; }
   .clear:hover, .active-chip:hover { text-decoration: underline; }
-  .density { min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); background: transparent; border: 0; border-radius: var(--radius-control); font: inherit; font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
-  .density[aria-pressed="true"] { background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--brand-ink); }
-  .density:hover { text-decoration: underline; }
+  .density { display: inline-flex; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); overflow: clip; }
+  .density button { min-block-size: calc(var(--target-min) - 2px); min-inline-size: var(--target-min); padding-inline: var(--space-2); border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+  .density button + button { border-inline-start: 1px solid var(--control-line); }
+  .density button[aria-pressed='true'] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
+  .density button:hover { text-decoration: underline; }
+  .density button:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+  .imported-note { margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .result-top { position: relative; z-index: 5; }
   .result-top summary { min-height: var(--target-min); padding-inline: var(--space-1); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
   .result-top details[open] summary { color: var(--ink); }
   .display-options { display: grid; gap: var(--space-2); position: absolute; inset: 100% 0 auto auto; z-index: 3; width: min(24rem, 100%); max-block-size: min(26rem, 45vh); overflow: auto; padding: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-card); background: var(--panel-raised); color: var(--ink-2); font-size: var(--t-sm); }
   .display-options p { margin: 0; text-wrap: pretty; }
-  .facet-menu summary span { padding-inline: .35rem; border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); }
   .quick-chip[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
   .quick-filters { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-1); margin: 0; font-size: var(--t-sm); }
   .quick-chip { max-width: 100%; padding-inline: var(--space-2); border: 1px solid var(--line); background: var(--panel-raised); color: var(--ink-2); font-size: var(--t-sm); overflow-wrap: anywhere; text-decoration: none; }
@@ -702,21 +670,7 @@
   .result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-inline-end: auto; }
   .result-summary:empty { display: none; }
   .result-summary :global(nav) { font-size: var(--t-sm); }
-  .result-guide { flex: 1 0 100%; }
-  .result-guide .meter-help summary { white-space: normal; }
-  .meter-help summary span { font-weight: 450; color: var(--muted); margin-inline-start: var(--space-1); }
-  .meter-help[open] { padding-block-end: var(--space-2); }
-  @media (min-width: 70rem) {
-    .result-top:not(:has(.result-summary nav)) .result-guide { order: -1; flex: 0 1 auto; }
-    .result-top:not(:has(.result-summary nav)) .result-summary { order: -2; margin-inline-end: 0; }
-    .result-top:not(:has(.result-summary nav)) .result-guide { margin-inline-end: auto; }
-  }
-  .meter-key { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
-  .meter-key > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-  .meter-key .scale-full { white-space: normal; }
-  .meter-key i { block-size: 4px; inline-size: .65rem; border-radius: 2px; }
-  .meter-key .key-tick { inline-size: 1px; block-size: .65rem; background: var(--ink); }
-  .key-over { background: var(--warn); }
+  .result-top > .imported-note { order: -1; margin-inline-end: auto; }
   .range { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .range.pending { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
   .spinner { inline-size: 0.85em; block-size: 0.85em; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -772,8 +726,8 @@
   /* Results: one list of SectionSummary rows on every viewport. The list owns the column template, so the
      wide header row and each row's facts share the same tracks (SectionSummary reads --summary-cols). */
   .results-list {
-    --search-grid: minmax(0, 1.3fr) minmax(0, 3fr) 7.5rem;
-    --search-facts: minmax(0, .9fr) minmax(0, 1.8fr) minmax(0, .8fr) minmax(10.5rem, 1.1fr);
+    --search-grid: minmax(0, 1.25fr) minmax(0, 3.4fr) 5.5rem;
+    --search-facts: minmax(0, .7fr) minmax(0, 2.1fr) minmax(0, .8fr) minmax(11rem, 1.1fr);
     --search-pad: var(--space-2) var(--space-3);
     container: results / inline-size;
     border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised);
@@ -816,16 +770,17 @@
     .result :global(.section-summary .facts) { grid-area: 1 / 2; font-size: var(--t-base); }
     .result :global(.section-summary .actions) { grid-area: 1 / 3; }
     .result :global(.section-summary .title) { font-size: var(--t-base); }
+    .result :global(.section-summary .fact:not(.teachers) dd) { padding-block-start: .2rem; }
     /* The header names each column, so the per-row labels are spoken but not shown. */
     .result :global(.section-summary dt) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
   /* Large text: nothing is pinned, so the header and the key scroll with the list. */
   :global(html[data-large-text]) .list-head, :global(html[data-large-text]) .page-pin { position: static; box-shadow: none; }
   @media (max-width: 56rem) {
-    /* Above the cards the key stays on one line; the scale covers all matching pages. */
     .result-top summary { white-space: nowrap; }
     .result-summary { gap: 0 var(--space-2); flex-basis: 100%; }
     .page-pin:not(.single) { display: flex; }
+    .result-top > .imported-note.paged { display: none; }
     .page-pin { align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
     .mobile-jump.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); margin-inline-start: auto; padding-inline: var(--space-1); font-size: var(--t-sm); }
 
@@ -838,6 +793,7 @@
   /* The same width at which the site header stops being sticky, and with it its own 候選 link. */
   @media (max-width: 39rem) {
     .page-pin.single { display: flex; }
+    :global(html:not([data-large-text])) .result-top > .imported-note.pinned { display: none; }
 
     .pin-context { order: 1; text-align: end; }
     .pin-saved.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
@@ -863,7 +819,7 @@
     /* The context row carries the page range on phones. */
     .result-top { gap: 0 var(--space-2); }
     .result-summary { order: 1; flex-basis: auto; margin-inline-end: 0; }
-    .result-guide { order: 1; flex: 0 1 auto; }
+    .result-top > .imported-note { order: 1; flex-basis: 100%; }
     .result-summary:not(:has(.pending)) { display: none; }
     .result-top summary { padding-inline: 0; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }

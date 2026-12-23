@@ -93,10 +93,14 @@ test('cross-school credit reminders follow included sections and the open plan i
   await solve(page);
   expect((await sent).postDataJSON()).toMatchObject({ offeringIds: [a.id, b.id], requiredIds: [] });
   const warning = page.locator('#plan-results .note').filter({ hasText: '跨校同名' });
+  // The two-school plan has the most credits, so it opens first, with its reminder.
+  await expect(page.locator('#plan-detail')).toContainText('方案 3 · 8 學分 · 2 班 · 時間評分 98 分');
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: /^方案 1/ }).click();
   await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分 · 1 班 · 時間評分 98 分');
   await expect(warning).toHaveCount(0);
   const hints = page.locator('.option-hint');
-  await expect(page.locator('.option-priority')).toHaveText(['評分優先', '最高學分']);
+  await expect(page.locator('.option-priority')).toHaveText(['最高學分', '評分優先']);
   await expect(hints).toHaveText(['清華 03', '陽明交大 03']);
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await hints.evaluateAll((items) => items.every((el) =>
@@ -159,7 +163,7 @@ test('credit targets follow included sections and the highest returned credits o
   const goal = page.getByRole('button', { name: '至少 5.5 學分' });
   await expect(min).toHaveValue('0');
   await expect(page.getByLabel('最高學分')).toHaveValue('21');
-  await expect(min).toHaveAccessibleDescription(/單班也可能排第一/);
+  await expect(min).toHaveAccessibleDescription('');
   await expect(page.locator('.settings')).toContainText('另有 1 班學分未公布');
   await expect(goal).toBeVisible();
   const algebra = page.getByRole('checkbox', { name: /^納入 線性代數/ });
@@ -178,6 +182,9 @@ test('credit targets follow included sections and the highest returned credits o
   const results = page.locator('#plan-results');
   const top = first.plans.findIndex(({ credits }) => credits === 5.5) + 1;
   expect(top).toBeGreaterThan(1);
+  // The fullest plan opens first; the best scored one is a tap away and names what it gives up.
+  await expect(results.locator('#plan-detail')).toContainText(`方案 ${top} · 5.5 學分 · 2 班`);
+  await results.getByRole('button', { name: /^方案 1/ }).click();
   await expect(results.locator('.decide')).toContainText(`方案 ${top} 學分最高：5.5 學分 · 2 班`);
   await expect(results.locator('.decide')).toContainText(/比方案 1 多 .* 學分、多 1 班.*時間評分低 \d+ 分/);
   await expect(results.locator('.decide')).toContainText('符合條件的組合已全部列出');
@@ -268,6 +275,8 @@ test('a partial list offers a higher minimum without claiming the returned plans
   await page.getByLabel('希望避開早八').check();
   await solve(page);
   const decide = page.locator('.decide');
+  await expect(decide).toContainText('方案 2 已是這 2 份中最高的 3 學分');
+  await page.getByRole('button', { name: /^方案 1/ }).click();
   await expect(decide).toContainText('方案 2 學分最高：3 學分 · 1 班 · 時間待確認');
   await expect(decide).toContainText('比方案 1 多 1 學分。');
   await expect(page.locator('.method')).toContainText('有早八的日子再扣 10 分');
@@ -754,6 +763,7 @@ test('every plan names the deductions behind its score and why a single class ca
   await page.getByLabel('希望避開早八').check();
   await solve(page);
   const why = page.locator('#plan-results .why');
+  await page.getByRole('button', { name: /^方案 1/ }).click();
   await expect(why).toHaveText('扣 2 分：上課 1 天 × 2 分。學分不加分，最低 0 學分時單班也會列入。');
   // Two early periods on one day count once, as in the solver.
   await page.getByRole('button', { name: /^方案 2/ }).click();
@@ -801,12 +811,17 @@ test('viewing higher credits first rearranges only the returned plans and surviv
 
   // The ordering choice is available even while other conditions are closed.
   if (test.info().project.name === 'Desktop Chromium') await expect(setting).toBeInViewport();
-  await expect(page.locator('#generate')).toContainText('天數少優先');
+  // The fullest timetable opens first by default; the shortest week is one key away, and says what it means.
+  await expect(page.locator('#generate')).toContainText('高學分優先');
   await expect(setting).toBeVisible();
-  await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
-  await expect(setting).toHaveAccessibleDescription(/最多五份.*不改變搜尋、分數、方案編號與匯出/);
-  await setting.getByLabel('沿用原本評分').focus();
+  await expect(setting.getByLabel('高學分優先')).toBeChecked();
+  await expect(setting).toHaveAccessibleDescription(/最多五份.*不影響搜尋、分數、編號與匯出/);
+  await setting.getByLabel('高學分優先').focus();
   await page.keyboard.press('ArrowRight');
+  await expect(setting.getByLabel('依時間評分')).toBeChecked();
+  await expect(page.locator('#generate')).toContainText('天數少優先');
+  await expect(page.getByLabel('最低學分', { exact: true })).toHaveAccessibleDescription(/單班也可能排第一/);
+  await page.keyboard.press('ArrowLeft');
   await expect(setting.getByLabel('高學分優先')).toBeChecked();
   await expect(page.locator('#generate')).toContainText('高學分優先');
   await solve(page);
@@ -832,10 +847,10 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(page.getByRole('button', { name: /^方案 2/ })).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
   expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 2', '方案 4 · 目前顯示', '方案 3', '方案 1']);
-  await shown.getByLabel('沿用原本評分').check();
+  await shown.getByLabel('依時間評分').check();
   expect(await names()).toEqual(ranked);
   await expect(fourth).toHaveAttribute('aria-pressed', 'true');
-  await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
+  await expect(setting.getByLabel('依時間評分')).toBeChecked();
   await shown.getByLabel('高學分優先').check();
   await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 時間評分 94 分/ })).toBeVisible();
   await expect(page.locator('.plans li.current')).toContainText('時間評分 94 分');
@@ -856,7 +871,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(page.getByRole('heading', { name: '找不到符合條件的課表' })).toBeVisible();
   await expect(shown).toHaveCount(0);
   await page.getByRole('button', { name: '重設條件' }).click();
-  await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
+  await expect(setting.getByLabel('高學分優先')).toBeChecked();
 });
 
 test('sections left out of planning are listed with their course and reason', async ({ page }) => {
@@ -947,9 +962,6 @@ test('two sections that clash are offered as a trial, and the bar links make no 
   await expect(page.locator('.settings')).toContainText(`最多共 ${total} 學分，尚未排除衝堂`);
   const bar = page.locator('#generate');
   await expect(bar.getByRole('link', { name: '調整學分 0–21', exact: true })).toHaveAttribute('href', '#min-credits');
-  const prioritize = page.getByRole('button', { name: '先看高學分', exact: true });
-  await prioritize.click();
-  await expect(prioritize).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#plan-settings').getByLabel('高學分優先')).toBeChecked();
   await expect(page.getByLabel('最低學分', { exact: true })).toHaveValue('0');
   await page.getByRole('button', { name: `至少兩班 · 試排至少 ${total} 學分`, exact: true }).click();

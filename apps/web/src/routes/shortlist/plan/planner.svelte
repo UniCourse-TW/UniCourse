@@ -5,7 +5,7 @@
   import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
   import { credits } from '$lib/format';
   import { offeringLabel, schoolShort, sectionCode, teachers } from '$lib/shortlist-format';
-  import { meetingLabels } from '../offerings';
+  import { meetingSummary } from '../offerings';
   import Blocks from './blocks.svelte';
   import { clock, weekdays } from './calendar';
   import CreditNotice from './credit-notice.svelte';
@@ -30,7 +30,8 @@
   let ids = $derived(current.map((o) => o.id));
   let settings = $state(defaults());
   // Stored with the draft but kept out of the request: changing it never needs a new search.
-  let order = $state<Order>('rank');
+  // The fullest timetable opens first: a one-section plan often scores best, but it is rarely what was asked for.
+  let order = $state<Order>('credits');
   let excluded = $state<string[]>([]);
   let required = $state<string[]>([]);
   let request = $derived<PlanRequest>({
@@ -79,13 +80,13 @@
     const times = unavailable.slice(0, 3).map(({ day, start, end }) =>
       weekdays[day - 1] + (start === 0 && end === 1440 ? '全天' : ` ${clock(start)}–${clock(end)}`));
     return [
-      order === 'credits' && '高學分優先',
+      order === 'rank' && '天數少優先',
       avoidEarly && '盡量避開早八',
       valid ? `跨校緩衝 ${travelMinutes} 分鐘` : '跨校緩衝須填 0–240 分鐘',
       times.length ? `不可上課 ${times.join('、')}${unavailable.length > 3 ? `等 ${unavailable.length} 段` : ''}` : '未設不可上課時段'
     ].filter(Boolean);
   });
-  let customized = $derived(order !== 'rank' || settings.avoidEarly || settings.travelMinutes !== defaults().travelMinutes || settings.unavailable.length > 0);
+  let customized = $derived(order !== 'credits' || settings.avoidEarly || settings.travelMinutes !== defaults().travelMinutes || settings.unavailable.length > 0);
 
   function showMore() {
     more.open = true;
@@ -120,7 +121,7 @@
     const kept = drafts.get(term);
     reset();
     if (kept) {
-      if (kept.order === 'credits') order = 'credits';
+      if (kept.order === 'rank') order = 'rank';
       const { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable, offeringIds, requiredIds } = kept.request;
       settings = { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable: unavailable.map(({ day, start, end }) => ({ day, start, end })) };
       required = requiredIds.filter((id) => ids.includes(id));
@@ -163,7 +164,7 @@
   function reset() {
     resetCount++;
     settings = defaults();
-    order = 'rank';
+    order = 'credits';
     excluded = [];
     required = [];
     feasible = undefined;
@@ -265,14 +266,14 @@
         <section class="panel settings" aria-labelledby="credit-range">
           <h2 id="credit-range">想排幾學分？</h2>
           <div class="limits">
-            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
+            <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 && order === 'rank' ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
             <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
           </div>
           {#if inverted}
             <p role="alert" id="credit-error">最低學分不能超過最高學分。</p>
           {/if}
           <p class="help">
-            {#if settings.minCredits === 0}<span id="credit-help">最低 0 學分時，{order === 'credits' ? '找到的方案仍可能都是單班' : '單班也可能排第一'}。</span>{/if}
+            {#if settings.minCredits === 0 && order === 'rank'}<span id="credit-help">最低 0 學分時，單班也可能排第一。</span>{/if}
             {#if !empty}每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}{/if}
           </p>
           <div class="targets" role="group" aria-label="快速設定學分目標">
@@ -283,9 +284,6 @@
             {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
               {@const target = creditGuide.pair}
               <button type="button" onclick={() => setTarget(target)}>至少兩班 · 試排至少 {target} 學分</button>
-            {/if}
-            {#if creditGuide.pair && settings.minCredits === 0}
-              <button type="button" aria-pressed={order === 'credits'} onclick={() => order = order === 'credits' ? 'rank' : 'credits'}>先看高學分</button>
             {/if}
             {#if creditGuide.total >= 18}
               <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>
@@ -314,13 +312,14 @@
               {@const included = request.offeringIds.includes(o.id)}
               {@const pinned = request.requiredIds.includes(o.id)}
               {@const label = `${offeringLabel(o)} 課號 ${o.courseCode}`}
-              {@const meetings = meetingLabels(o)}
+              {@const meetings = meetingSummary(o)}
               <li class:pinned class:excluded={!included}>
                 <div class="course">
                   <a href={`/courses/${o.id}`} aria-label={label}>{o.title}</a>
                   {#if !included}<span class="muted">未納入</span>{/if}
                   <p>{schoolShort(o.schoolName)} · {sectionCode(o)} · {credits(o.credits) ?? '學分未公布'}</p>
-                  <p>{teachers(o) ?? '教師未公布'} · {meetings.length ? meetings.join('；') : '時間待確認'}</p>
+                  <p>{teachers(o) ?? '教師未公布'}</p>
+                  <p>{meetings || '時間待確認'}</p>
                 </div>
                 <div class="switches">
                   <label class="tick"><input type="checkbox" aria-label={`納入 ${label}`} checked={included}
@@ -351,7 +350,7 @@
         </section>
 
         <section class="panel more" aria-label="更多條件">
-          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
+          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只改變最多五份方案的排列，不影響搜尋、分數、編號與匯出。" />
           <!-- An invalid field in a closed panel cannot take focus, and the browser would then refuse to submit without a word. -->
           <details bind:this={more} oninvalidcapture={showMore}>
             <summary><strong>更多條件</strong> <span class="active ui-tabular">{active.join(' · ')}</span></summary>

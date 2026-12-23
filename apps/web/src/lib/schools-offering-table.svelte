@@ -2,7 +2,8 @@
   import type { Offering, RatingStats } from '@unicourse/api-client';
   import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref } from '$lib/overview-paths';
-  import { scheduleSlots } from '$lib/schedule';
+  import ClockText from '$lib/clock-text.svelte';
+  import { scheduleSlots, sharedRoom } from '$lib/schedule';
   import { nearlyFull } from '$lib/course-history';
   import SeatFigure from '$lib/seat-figure.svelte';
   import { reportedCapacity } from '$lib/schools-offerings';
@@ -52,15 +53,6 @@
   let mostlyUnpublishedCapacity = $derived(
     offerings.length >= 4 && offerings.filter((row) => reportedCapacity(row) === null).length > offerings.length * .75
   );
-  let scaleMax = $derived(Math.max(1, ...offerings.flatMap((row) => [row.enrolled ?? 0, reportedCapacity(row) ?? 0])));
-  let hasCapacity = $derived(offerings.some((row) => reportedCapacity(row) != null));
-  let hasMeter = $derived(hasCapacity || offerings.some((row) => row.enrolled != null));
-  let missingCount = $derived(offerings.some((row) => row.enrolled == null && reportedCapacity(row) != null));
-  let missingQuota = $derived(offerings.some((row) => row.enrolled != null && reportedCapacity(row) == null));
-  let hasExcess = $derived(offerings.some((row) => {
-    const capacity = reportedCapacity(row);
-    return row.enrolled != null && capacity != null && row.enrolled > capacity;
-  }));
   const credits = (row: Offering) => row.credits == null ? null : `${row.credits} 學分`;
   const category = (row: Offering) => requirement({ ...row, requirementText: null }) ?? requirement(row);
   const sourceCode = (row: Offering) => row.sourceId !== row.courseCode && row.sourceId !== row.classCode ? row.sourceId : null;
@@ -126,7 +118,7 @@
 {#snippet enrollment(row: Offering)}
   {@const capacity = reportedCapacity(row)}
   <span class="enrollment">
-    <SeatFigure enrolled={row.enrolled} {capacity} {scaleMax} />
+    <SeatFigure enrolled={row.enrolled} {capacity} />
     {#if capacity != null && row.enrolled != null && capacity > row.enrolled && row.enrolled >= capacity * nearlyFull}
       <small class="publication-note">匯入時餘 {displayValue(capacity - row.enrolled)} 名</small>
     {/if}
@@ -148,17 +140,17 @@
   {/if}
 {/snippet}
 
-{#snippet schedule(row: Offering, compact = false)}
+{#snippet schedule(row: Offering)}
   {@const slots = scheduleSlots(row)}
-  {@const room = compact && slots.length > 1 && slots.every(({ location }) => location === slots[0].location) ? slots[0].location : null}
+  {@const room = sharedRoom(slots)}
   {#if room}
     <div class="same-room">
-      <div>{#each slots as { time }, index (index)}<span class="slot">{time}</span>{/each}</div>
+      <div>{#each slots as { time }, index (index)}<span class="slot"><ClockText text={time} /></span>{/each}</div>
       <span>{room}</span>
     </div>
   {:else}
     {#each slots as { time, location }, index (index)}
-      <span class="slot">{time}{#if location} · {location}{/if}</span>
+      <span class="slot"><ClockText text={time} />{#if location} · {location}{/if}</span>
     {:else}<span class="publication-note">時地未公布</span>{/each}
   {/if}
 {/snippet}
@@ -166,12 +158,7 @@
 {#if mostlyUnpublishedCapacity}<p class="browse-note">本頁多數班次的名額未公布。</p>{/if}
 {#if mode === 'department'}
   <p class="browse-note seat-key">
-    <span>修課／名額（匯入時）</span>
-    {#if hasMeter}<span>本頁滿格 {displayValue(scaleMax)} 人</span>{/if}
-    {#if hasCapacity}<span>刻線＝名額</span>{/if}
-    {#if hasExcess}<span>橘色段＝超額</span>{/if}
-    {#if missingCount}<span>虛線＝人數未公布</span>{/if}
-    {#if missingQuota}<span>斜紋＝名額未公布</span>{/if}
+    <span>修課／名額為匯入時資料，非即時</span>
     {#if offerings.some(({ credits }) => credits === 0)}<span>0 學分依校方資料</span>{/if}
   </p>
   {#if hasSourceCodes}
@@ -289,7 +276,7 @@
     {#if sourceCode(row)}
       <span class="source-code">選課代碼 <span class="ui-tabular">{sourceCode(row)}</span></span>
     {/if}
-    <div class="meeting">{@render schedule(row, true)}</div>
+    <div class="meeting">{@render schedule(row)}</div>
     <div class="card-actions">
       {#if saveable}<div class="card-save"><ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" /></div>{/if}
     </div>

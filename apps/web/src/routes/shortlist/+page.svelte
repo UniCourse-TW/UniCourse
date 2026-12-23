@@ -7,7 +7,7 @@
   import { compareTerms } from '$lib/course-history';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SectionSummary from '$lib/section-summary.svelte';
-  import { clashTags, offeringLabel, seatScale } from '$lib/shortlist-format';
+  import { clashTags, offeringLabel } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
@@ -24,7 +24,6 @@
   let { data, form }: PageProps = $props();
   let shortlist = $derived(data.shortlist);
   let items = $derived(data.items);
-  let { max: scaleMax, legend: seatLegend } = $derived(seatScale(items));
   let missing = $derived(shortlist.ids.filter((id) => !items.some(({ offering }) => offering.id === id)));
   let signedIn = $derived(Boolean(data.user));
   /** Newest term first; within a term, the order the items were saved (newest first). */
@@ -333,15 +332,6 @@
         {#if pickedOfferings.length}
           <PickedList picked={pickedOfferings} saved={items.map(({ offering }) => offering)} preset={selection === null} {enhanced} onremove={untick} />
         {/if}
-        {#if scaleMax}
-          <details class="scale-note">
-            <summary>人數說明</summary>
-            <p class="scale">修課人數{seatLegend}</p>
-          </details>
-        {/if}
-        {#if enhanced && (items.length > 3 || compact)}
-          <button type="button" class="button compact-toggle" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
-        {/if}
         {#if items.length === 1}<a class="review" href="/#course-search">再找一班</a>{/if}
         {#if enhanced && remaining.length && !quickCompare.length}
           <button type="button" class="review" onclick={() => applyPicks([...chosen, ...remaining.map(({ id }) => id)])}>
@@ -356,6 +346,14 @@
           {#if enhanced}<button type="button" class="review" onclick={() => applyPicks(null)}>恢復預選</button>
           {:else}<a class="review" href="/shortlist">恢復預選</a>{/if}
         {/if}
+        <p class="imported-note">名額為匯入時資料，非即時</p>
+        {#if enhanced && (items.length > 3 || compact)}
+          <!-- The same control as the search results: both views named, the current one marked. -->
+          <div class="density" role="group" aria-label="顯示方式">
+            <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => compact = true}>精簡</button>
+            <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => compact = false}>完整</button>
+          </div>
+        {/if}
       </div>
       {#each groups as [term, list], index (term)}
         {@const plannable = planTerms[index].count}
@@ -366,6 +364,12 @@
               <a class="term-plan ui-tabular" href={`/shortlist/plan?term=${encodeURIComponent(term)}`}>試排 <span class="sr-only">{term}</span>{' '}{plannable} 班 <span aria-hidden="true">→</span></a>
             {/if}
           </div>
+          <div class="list-frame">
+          <!-- Wide screens: one row of column names per term instead of four labels in every row. -->
+          <div class="list-head" aria-hidden="true">
+            <span class="head-course">課程</span>
+            <span class="head-facts"><span>教師</span><span>{compact ? '上課時間' : '時間地點'}</span><span>學分</span><span>修課／名額</span></span>
+          </div>
           <ul>
             {#each list as item (item.offering.id)}
               {@const offering = item.offering}
@@ -375,7 +379,7 @@
               {@const next = neighbour(offering.id)}
               {@const clashes = clashTags(data.clashes, offering.id, nameOf, offering.school)}
               <li class="item" tabindex="-1" id={`item-${offering.id}`}>
-                <SectionSummary {offering} {scaleMax} {compact} linkLabel={label} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
+                <SectionSummary {offering} {compact} linkLabel={label} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
                       <!-- At the cap, ticking another box first asks (in its own row) which ticked section it replaces. -->
@@ -409,6 +413,7 @@
               </li>
             {/each}
           </ul>
+          </div>
         </section>
       {/each}
       {#if items.length >= 2}
@@ -421,6 +426,7 @@
       {/if}
       <p class="stored">
         {@render storedIn()}
+        <span class="phone-note">名額為匯入時資料，非即時</span>
         {#if shortlist.source === 'local'}
           <span>清除瀏覽資料或換裝置後就看不到。</span><a href={loginHref('/shortlist')}>登入並存到帳號</a>
         {/if}
@@ -441,12 +447,15 @@
   .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
   .tools { display: flex; flex-wrap: wrap; align-items: start; gap: 0 var(--space-4); font-size: var(--t-sm); }
-  .tools .button { padding-inline: var(--space-2); }
-  .compact-toggle[aria-pressed='true'] { background: var(--brand-wash); border-color: var(--brand); }
-  .compact-toggle[aria-pressed='true']::before { content: '✓' / ''; }
-  .scale-note summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 650; cursor: pointer; }
-  .scale-note summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
-  .scale { margin: 0 0 var(--space-2); color: var(--ink-2); }
+  .imported-note { align-self: center; margin: 0 0 0 auto; color: var(--muted); }
+  .density { display: inline-flex; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); overflow: clip; }
+  .density button { min-block-size: calc(var(--target-min) - 2px); min-inline-size: var(--target-min); padding-inline: var(--space-2); border: 0; background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; }
+  .density button + button { border-inline-start: 1px solid var(--control-line); }
+  .density button[aria-pressed='true'] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
+  .density button:hover { text-decoration: underline; }
+  .density button:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+  .list-head, .phone-note { display: none; }
+  .item :global(.tags) { color: var(--ink-2); font-size: var(--t-sm); }
   .notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); font-size: var(--t-base); }
   .notice.error { border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel-raised)); color: var(--ink); }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
@@ -516,11 +525,38 @@
     .act { flex: 1 1 8rem; flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
     .act .button { padding-inline: var(--space-2); }
     .hint { font-size: var(--t-sm); }
-    .tools { gap: 0 var(--space-2); }
+    .tools { align-items: center; gap: 0 var(--space-2); }
+    .imported-note { display: none; }
+    .phone-note { display: inline; }
+    .density { margin-inline-start: auto; }
     .compare-end { column-gap: var(--space-2); }
     .compare-end .hint { flex: 1 1 auto; }
     .item { padding-inline-end: var(--space-2); }
     .item :global(.title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }
+  }
+  /* Wide: the sections of a term are one table, with the same columns as the search results. */
+  .list-frame { container: saved / inline-size; }
+  @container saved (min-width: 60rem) {
+    .list-head, .item :global(.section-summary) {
+      --saved-grid: minmax(0, 1.25fr) minmax(0, 3.4fr) 3.5rem;
+      --summary-cols: minmax(0, .7fr) minmax(0, 2.1fr) minmax(0, .8fr) minmax(11rem, 1.1fr);
+      gap: 0 var(--space-3);
+    }
+    .list-head { display: grid; grid-template-columns: var(--saved-grid); align-items: center; min-block-size: 2.25rem; padding-inline: calc(var(--space-1) + var(--target-min) + var(--space-3)) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: var(--table-head); color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+    .head-facts { display: grid; grid-template-columns: var(--summary-cols); gap: 0 var(--space-4); }
+    .term-group ul { gap: 0; border: 1px solid var(--line); border-block-start: 0; border-radius: 0 0 var(--radius-panel) var(--radius-panel); overflow: clip; }
+    .item { border: 0; border-radius: 0; }
+    .item + .item { border-block-start: 1px solid var(--line); }
+    .item:has(.pick input:checked) { background: color-mix(in srgb, var(--brand-wash) 45%, var(--panel-raised)); }
+    .item :global(.section-summary) { grid-template-columns: var(--target-min) var(--saved-grid); align-items: start; }
+    .item :global(.section-summary .lead) { grid-area: 1 / 1; }
+    .item :global(.section-summary .head) { grid-area: 1 / 2; }
+    .item :global(.section-summary .facts) { grid-area: 1 / 3; padding: 0; }
+    .item :global(.section-summary .actions) { grid-area: 1 / 4; }
+    .item :global(.section-summary .extra) { grid-column: 2 / -1; }
+    .item :global(.section-summary .title) { font-size: var(--t-base); }
+    .item :global(.section-summary .fact:not(.teachers) dd) { padding-block-start: .2rem; }
+    .item :global(.section-summary dt) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
   /* The way back shares the title's line while both fit; it stays first in the reading and focus order. */
   @media (max-width: 40rem) {
@@ -539,6 +575,7 @@
     :global(html:not([data-large-text])) .item :global(:is(.teachers, .when, .credits).named) { grid-template-columns: minmax(0, 1fr); }
     :global(html:not([data-large-text])) .item :global(:is(.teachers, .when, .credits).named dt) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     :global(html:not([data-large-text])) .item :global(.part.room) { display: inline-block; margin-inline-start: var(--space-2); }
+    :global(html:not([data-large-text])) .item :global(.part.room:first-child) { margin-inline-start: 0; }
     /* One teacher's tap target reaches over the plain text around it instead of opening up the line; a name that
     wraps still gets all its lines. */
     :global(html:not([data-large-text])) .item :global(.teachers:not(.many) a.name) { --reach: calc((var(--target-min) - 1.45em) / 2); position: relative; z-index: 1; padding-block: var(--reach); margin-block: calc(-1 * var(--reach)); }

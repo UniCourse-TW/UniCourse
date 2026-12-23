@@ -27,7 +27,7 @@ test('the week keeps verified and unverified clocks apart on the day they share'
   expect(days.map(({ day }) => day)).toEqual([3, 5]);
   expect(days[0].meetings).toEqual([
     { index: 0, main: '10:10–11:00、11:10–12:00', pending: false, periods: ['3', '4'], location: '示範館 101' },
-    { index: 1, main: '起訖時間未確認', pending: true, periods: ['3', '4'], location: undefined },
+    { index: 1, main: '鐘點未確認', pending: true, periods: ['3', '4'], location: undefined },
     { index: 2, main: '15:30–16:20、16:30–17:20', pending: false, periods: ['7', '8'], location: undefined }
   ]);
   expect(days[0].unverified).toEqual([{ pair: [0, 1], pending: [1] }]);
@@ -56,7 +56,7 @@ test('sections of one school show both the verified clock and period codes, and 
   expect(own.days[1].meetings[0].periods).toEqual(['3', '4']);
   expect(own.unlisted).toEqual([{ index: 2, text: '未定' }, { index: 3, text: null }]);
   expect(compareWeek([raw('週三 第 3 節（隔週）'), section('nycu', [[3, ['3']]])], true).unlisted)
-    .toEqual([{ index: 0, text: '週三 第 3 節（隔週）（起訖時間未確認）' }]);
+    .toEqual([{ index: 0, text: '週三 第 3 節（隔週）（鐘點未確認）' }]);
 });
 
 test('phone times line up by weekday, with every section accounted for', async ({ page }) => {
@@ -69,7 +69,7 @@ test('phone times line up by weekday, with every section accounted for', async (
     const monday = schedule.locator('.day').first();
     await expect(monday.locator('.meet .letter')).toHaveText(['B', 'C']);
     await expect(monday.locator('.known')).toHaveText('18:30–19:20、19:30–20:20');
-    await expect(monday.locator('.pending')).toHaveText('起訖時間未確認');
+    await expect(monday.locator('.pending')).toHaveText('鐘點未確認');
     const known = (await monday.locator('.known').boundingBox())!;
     const pending = (await monday.locator('.pending').boundingBox())!;
     expect(Math.abs(known.x - pending.x)).toBeLessThan(1);
@@ -112,7 +112,7 @@ test('the wide table gives each weekday one row and keeps every cell under its s
     await expect(rows.nth(1).locator('td')).toHaveCount(3);
     await expect(rows.first().locator('td').first()).toHaveText('無已知時段');
     await expect(rows.first().locator('td').nth(1)).toContainText('18:30–19:20、19:30–20:20');
-    await expect(rows.first().locator('td').nth(2)).toContainText('起訖時間未確認');
+    await expect(rows.first().locator('td').nth(2)).toContainText('鐘點未確認');
     const heads = await table.locator('thead .cand').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x));
     const cells = await rows.first().locator('td').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().x));
     for (const [index, x] of cells.entries()) expect(Math.abs(x - heads[index])).toBeLessThan(1);

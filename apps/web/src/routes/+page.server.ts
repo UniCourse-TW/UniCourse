@@ -22,6 +22,9 @@ function editDistance(left: string, right: string) {
   return previous[rightChars.length];
 }
 
+/** 「微積分（一）」 and 「微積分 二」 are the same course name for a misspelling. */
+const courseName = (title: string) => title.replace(/\s*[（(][^（()）]*[）)]\s*$/u, '').replace(/\s+[一二三四五六]$/u, '');
+
 export const load: PageServerLoad = async ({ fetch, url }) => {
   const client = catalog(fetch);
   const params = url.searchParams;
@@ -140,6 +143,8 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const chars = Array.from(query);
   const chunk = Math.max(2, Math.min(6, Math.floor(chars.length / 2)));
   const fragments = codePrefix ? [codePrefix] : looksLikeName ? [chars.slice(0, chunk).join('').trim(), chars.slice(-chunk).join('').trim()] : [];
+  // One wrong character in a short name breaks every two-character piece of it (微績分), so its ends are tried alone.
+  const ends = looksLikeName && !codePrefix && chars.length < 5 && /^\p{Script=Han}+$/u.test(query) ? [chars[0], chars[chars.length - 1]] : [];
   const empty = result?.data?.total === 0;
   const departmentProblem = empty && department && departments?.data && !knownDepartments.includes(department)
     ? departmentMatches.length > 1 ? 'ambiguous' : 'missing'
@@ -175,7 +180,24 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     const across = await lookup({ ...target, term: undefined }, suggestion.query);
     return across?.total ? { ...suggestion, term: 'all', total: across.total, courses: across.courses } : null;
   }
-  const choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
+  let choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
+  const nearby = empty && !choices.length && !departmentProblem ? await Promise.all([...new Set([...fragments.filter((fragment) => fragment.length >= 2), ...ends])].map((fragment) => client.GET('/api/courses/search', {
+    params: { query: { ...scope, q: fragment, sort: 'relevance' } }
+  }).catch(() => null))) : [];
+  const candidates = new Set(nearby.flatMap((response) => (response?.data?.courses ?? []).flatMap(({ title, titleEn, courseCode, instructors }) =>
+    codePrefix ? [courseCode] : [title, courseName(title), ...(titleEn ? [titleEn] : []), ...instructors])));
+  let suggestions = [...candidates].map((text) => ({ text, distance: editDistance(codePrefix ?? query, text) }))
+    .filter(({ distance }) => distance <= (chars.length < 7 ? 1 : 2))
+    .sort((left, right) => left.distance - right.distance).slice(0, 5).map(({ text }) => text);
+
+  if (!codePrefix && suggestions.length) {
+    // A likely misspelling gets the same counted links and preview as any other suggestion.
+    const corrected = await Promise.all(suggestions.slice(0, 3).map((text) => verifySuggestion({
+      query: text, label: '你是不是要找', school, schoolName: '', day: extra.day, credits: extra.credits, instructor: extra.instructor, classCode: ''
+    })));
+    choices = corrected.filter((choice) => choice !== null);
+    if (choices.length) suggestions = [];
+  }
   const alternatives = choices.map(({ courses: _courses, ...choice }) => choice);
   const first = choices[0];
   // A class number is not a catalog filter. Preview only verified sections from the returned page,
@@ -184,15 +206,6 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     ? first.courses.filter((course) => course.courseCode.toLowerCase() === first.query.toLowerCase()
       && course.classCode?.toLowerCase() === first.classCode.toLowerCase()).slice(0, 3)
     : choices.length === 1 || (first?.instructor && !choices[1]?.instructor) ? first.courses.slice(0, 3) : [];
-  const nearby = empty && !alternatives.length && !departmentProblem ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
-    params: { query: { ...scope, q: fragment, sort: 'relevance' } }
-  }).catch(() => null))) : [];
-  const candidates = new Set(nearby.flatMap((response) => (response?.data?.courses ?? []).flatMap(({ title, titleEn, courseCode, instructors }) =>
-    codePrefix ? [courseCode] : [title, ...(titleEn ? [titleEn] : []), ...instructors])));
-  const suggestions = [...candidates].map((text) => ({ text, distance: editDistance(codePrefix ?? query, text) }))
-    .filter(({ distance }) => distance <= (chars.length < 7 ? 1 : 2))
-    .sort((left, right) => left.distance - right.distance).slice(0, 5).map(({ text }) => text);
-
   const exampleQueries = empty && !alternatives.length && !departmentProblem && !suggestions.length
     ? (await Promise.all(searchExamples.filter((example) => example !== query).map(async (example) => {
         const response = await client.GET('/api/courses', { params: { query: { q: example } } }).catch(() => null);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { afterNavigate, goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
@@ -15,7 +15,7 @@
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SeatFigure from '$lib/seat-figure.svelte';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
-  import { legendNames, letters, noteText, noteTone, offeringLabel, schoolShort, seatScale } from '$lib/shortlist-format';
+  import { legendNames, letters, noteText, noteTone, offeringLabel, schoolShort } from '$lib/shortlist-format';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
@@ -80,7 +80,6 @@
   });
   // Keep separate rows for enrollment and capacity. Keep the capacity fallback for schools
   // that publish no enrollment figures, and show the comparable values for the other columns.
-  let { max: scaleMax, legend: seatLegend } = $derived(seatScale(items));
   let showCapacity = $derived(items.some(({ course }) => course.enrolledTotal == null && course.capacityTotal != null));
   /** What the charts of one metric share: every column has the same terms across and the same height. */
   function trendOf(metric: Metric) {
@@ -114,6 +113,12 @@
     if (!sharedTitle || crossSchool || terms.length > 1 || instructors.length !== 1) return name;
     return `${name} ${instructors[0]}`;
   }));
+  /** 「清華 01」: what tells the sections apart, when that alone is enough. Repeated beside values and in the pinned bar. */
+  let tags = $derived.by(() => {
+    const schools = new Set(items.map(({ offering }) => offering.school)).size > 1;
+    const short = items.map(({ offering }) => [schools && schoolShort(offering.schoolName), terms.length > 1 && offering.term, offering.classCode].filter(Boolean).join(' '));
+    return short.every(Boolean) && new Set(short).size === short.length ? short : legend;
+  });
   let sharedTitle = $derived(items.length >= 2 && items.every(({ offering }) => offering.title === items[0].offering.title)
     ? items[0].offering.title : null);
 
@@ -231,7 +236,7 @@
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
         { key: 'schedule', label: '上課時間地點', hint: crossSchool || week.days.some((day) => day.meetings.some((meeting) => meeting.periods.length)) ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const slots = comparisonSlots(item); return slots.length ? `${item.offering.school}|${JSON.stringify(slots)}` : '—'; } },
-        { key: 'seats', label: '修課人數／名額', hint: scaleMax ? seatLegend : undefined, chart: true, cell: seatsCell, value: seatsValue },
+        { key: 'seats', label: '修課人數／名額', hint: '匯入時資料，非即時名額', chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
         { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' }
@@ -336,6 +341,12 @@
       const previous = savedPosition(`key-${id}`);
       if (previous != null) scrollTo({ top: previous, behavior: 'instant' });
       else link.scrollIntoView({ block: 'center', behavior: 'instant' });
+      if (link.getBoundingClientRect().top < pinnedTop(link.closest('.key') ?? link)) {
+        // Opened from the pinned bar: the names it listed are shown again, at the same place in the comparison.
+        keyAway = keyOpen = true;
+        void tick().then(() => bar?.querySelector<HTMLElement>(`[data-key="${id}"]`)?.focus({ preventScroll: true }));
+        return;
+      }
       link.focus({ preventScroll: true });
       return;
     }
@@ -382,8 +393,40 @@
   const shortcuts = new Map([['schedule', '時間'], ['teacher', '教師'], ['credits', '學分'], ['seats', '名額']]);
   let highlights = $derived(split(groups[0].rows).shown.filter((row) => shortcuts.has(row.key)));
 
-  /** Phone: jumps stop below the pinned key, however many lines its names take. */
-  let keyHeight = $state(0);
+  /** Phone: once the full key has scrolled away, one line of letters stays pinned. Jumps stop below it. */
+  let barHeight = $state(0);
+  let keyAway = $state(false);
+  let keyOpen = $state(false);
+  let bar = $state<HTMLElement>();
+  /** Where pinned bars start: below the site header where that is pinned too. */
+  const pinnedTop = (key: Element) => parseFloat(getComputedStyle(key).top) || 0;
+  function watchKey(key: HTMLElement) {
+    let observer: IntersectionObserver | undefined;
+    // The line takes over as soon as the first names reach it, so no letter is ever left without one.
+    // The large bottom margin counts a key below the fold as present: only passing the top matters.
+    const watch = () => {
+      observer?.disconnect();
+      const top = pinnedTop(key);
+      observer = new IntersectionObserver(() => {
+        // Read now: an entry can predate the scroll that restores a returning reader's place.
+        const box = key.getBoundingClientRect();
+        keyAway = box.height > 0 && box.top < top;
+        if (!keyAway) keyOpen = false;
+      }, { rootMargin: `${-top}px 0px 1000000px 0px`, threshold: [0, 1] });
+      observer.observe(key);
+    };
+    watch();
+    addEventListener('resize', watch);
+    return () => {
+      observer?.disconnect();
+      removeEventListener('resize', watch);
+    };
+  }
+  function closeKey(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !keyOpen) return;
+    keyOpen = false;
+    bar?.querySelector('button')?.focus();
+  }
 </script>
 
 {#snippet foldedLine(rows: Row[], phone = false)}
@@ -401,7 +444,7 @@
 
 {#snippet clockText(text: string)}{#each text.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as part, i (i)}{#if i % 2}<span class="clock">{part}</span>{:else}{part}{/if}{/each}{/snippet}
 
-<!-- A verified clock and 「起訖時間未確認」 take the same place, so neither can be read as the other. -->
+<!-- A verified clock and 「鐘點未確認」 take the same place, so neither can be read as the other. -->
 {#snippet meetingBody(meeting: Meeting, tag = '')}
   <span class="when">
     {#if meeting.pending}<span class="pending">{meeting.main}</span>{:else}<span class="known">{@render clockText(meeting.main)}</span>{/if}
@@ -420,7 +463,7 @@
 {#snippet weekIdentity(index: number)}
   <span class="identity">
     <span class="letter small">{letters[index]}</span>
-    <span class="cell-name" aria-hidden="true">{legend[index]}</span>
+    <span class="cell-name" aria-hidden="true">{tags[index]}</span>
     <span class="sr-only">{offeringLabel(items[index].offering)}</span>
   </span>
 {/snippet}
@@ -518,7 +561,7 @@
 {/snippet}
 
 {#snippet seatsCell(item: CompareItem)}
-  <SeatFigure {scaleMax} enrolled={item.seats.enrolled} capacity={item.seats.capacity} />
+  <SeatFigure enrolled={item.seats.enrolled} capacity={item.seats.capacity} />
 {/snippet}
 
 {#snippet historyCell(item: CompareItem)}
@@ -644,7 +687,7 @@
             {#each group as index (index)}
               <span class="identity">
                 <span class="letter small">{letters[index]}</span>
-                <span class="cell-name" aria-hidden="true">{legend[index]}</span>
+                <span class="cell-name" aria-hidden="true">{tags[index]}</span>
                 {#if showSection}
                   {@const o = items[index].offering}
                   <span class="section-tag" aria-hidden="true">{schoolShort(o.schoolName)} {o.classCode ?? ''}</span>
@@ -832,10 +875,29 @@
       </div>
     </div>
 
-    <div class="phone" class:inline-labels={legend.some((name) => name.length > 18)} style:--key-height={enhanced ? `${keyHeight}px` : undefined}>
-      <!-- Pinned by CSS for the whole comparison, so a jump, a scroll or a page without JavaScript never
-           leaves the letters unexplained. Large text names every value instead (see the styles). -->
-      <ul class="key" aria-label="班次代號" bind:offsetHeight={keyHeight}>
+    <div class="phone" class:enhanced class:inline-labels={legend.some((name) => name.length > 18)} style:--key-height={enhanced ? `${barHeight}px` : undefined}>
+      {#if enhanced}
+        <!-- svelte-ignore a11y_no_static_element_interactions (Escape closes the panel its own button opens.) -->
+        <div class="key-bar" class:shown={keyAway} bind:this={bar} onkeydown={closeKey}>
+          <div class="key-panel">
+            <button type="button" aria-expanded={keyOpen} aria-label={`${keyOpen ? '收合' : '展開'}班次全名`} bind:offsetHeight={barHeight} onclick={() => keyOpen = !keyOpen}>
+              {#each tags as name, index (index)}<span class="bar-item"><span class="letter tiny">{letters[index]}</span><span class="bar-name">{name}</span></span>{/each}
+              <span class="bar-more" aria-hidden="true">{keyOpen ? '▴' : '▾'}</span>
+            </button>
+            {#if keyOpen}
+              <ul>
+                {#each items as item, index (item.offering.id)}
+                  {@const id = item.offering.id}
+                  <li><a data-key={id} href={`${courseLink(id)}&link=key`} onclick={() => rememberPosition(`key-${id}`, scrollY)}><span class="letter tiny">{letters[index]}</span><span>{offeringLabel(item.offering)}</span></a></li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        </div>
+      {/if}
+      <!-- The names in full, once. Without JavaScript they stay pinned; otherwise the one-line bar below takes over,
+           so the letters are never left unexplained. Large text names every value instead (see the styles). -->
+      <ul class="key" aria-label="班次代號" {@attach watchKey}>
         {#each items as item, index (item.offering.id)}
           {@const id = item.offering.id}
           <li>
@@ -1063,7 +1125,7 @@
   .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
   .save-hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .desktop .save-hint { margin-block-end: var(--space-3); }
-  .phone, .p-jump, .shared-title, .back > .on-phone { display: none; }
+  .phone, .p-jump, .shared-title, .key-bar, .back > .on-phone { display: none; }
   @media (pointer: coarse) {
     .grid :is(.teacher, .links a, .sub-link, .cand-title, .cand-school a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   }
@@ -1075,7 +1137,7 @@
     .desktop { display: none; }
     .shared-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: var(--space-1) 0 0; }
     .shared-title span { color: var(--ink-2); font-size: var(--t-sm); }
-    .phone { display: grid; gap: var(--space-3); }
+    .phone { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
     .notes { padding: 0 var(--space-2); }
     .notes ul { padding-block: var(--space-1); }
     .p-cell dd { word-break: normal; overflow-wrap: anywhere; }
@@ -1128,6 +1190,18 @@
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 600; line-height: 1.4; list-style: none; }
+    .enhanced .key { position: static; margin-block-start: calc(-1 * var(--space-3)); box-shadow: none; }
+    /* No height of its own, so nothing below moves when it appears or opens. */
+    .key-bar { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: block; block-size: 0; visibility: hidden; }
+    .key-bar.shown { visibility: visible; }
+    .key-panel { border: 1px solid var(--line); border-block-start: 0; border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); }
+    .key-panel button { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; min-block-size: var(--target-min); padding: 0 var(--space-2); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+    .key-panel button:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+    .bar-item { display: flex; flex: 1 1 0; align-items: center; gap: var(--space-1); min-inline-size: 0; }
+    .bar-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-more { flex: none; color: var(--brand-ink); }
+    .key-panel ul { margin: 0; padding: 0 var(--space-2) var(--space-1); border-block-start: 1px solid var(--line); list-style: none; }
+    .key-panel a { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
     .key li { min-width: 0; }
     .key a { display: flex; min-block-size: var(--target-min); color: var(--brand-ink); text-underline-offset: .18em; align-items: center; gap: var(--space-1); min-width: 0; }
     .legend-name, .cell-name, .section-tag, .lines { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
@@ -1166,7 +1240,7 @@
   /* Short answers can sit beside their labels. Longer values wrap onto their own line. */
   @container comparison (max-width: 18rem) {
     /* Pinned names would cover too much of the screen at large text: every value is named in place. */
-    .key { display: none; }
+    .key, .key-bar { display: none; }
     .p-row { padding: var(--space-2); }
     .p-row dl { gap: var(--space-1); }
     .p-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
@@ -1178,7 +1252,7 @@
     .meet .identity { align-items: center; }
     :is(.p-cell, .meet) .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
   }
-  :global(html[data-large-text]) .key, .inline-labels .key { display: none; }
+  :global(html[data-large-text]) :is(.key, .key-bar), .inline-labels :is(.key, .key-bar) { display: none; }
   /* Without the key, keep each short name beside its column letter. */
   .cell-name, .section-tag { display: none; }
   @media (min-width: 23rem) {

@@ -25,7 +25,8 @@ async function keep(page: Page, key: string, label: string, rows = sections, sav
 
 function expectRoomsKept(rows: ReturnType<Page['locator']>) {
   return Promise.all([
-    expect(rows.nth(0)).toContainText('週三 第 3、4 節（10:10–11:00、11:10–12:00） · 綜合教學大樓 R312'),
+    // Both meetings are in one room, so it is said once, after the times.
+    expect(rows.nth(0).locator('.when')).toContainText(/週三 第 3、4 節（10:10–11:00、11:10–12:00）\s*週五 第 3 節（10:10–11:00）\s*綜合教學大樓 R312/),
     expect(rows.nth(0)).toContainText('示範'),
     expect(rows.nth(1)).toContainText('週一 第 7、8 節（15:30–16:20、16:30–17:20） · M12'),
     expect(rows.nth(1)).toContainText('週二 第 5 節（13:20–14:10） · 工程四館 F203'),
@@ -58,7 +59,7 @@ test('course outage shows only the exact section with the original room, date, s
   expect((await page.goto(DOWN + path))?.status()).toBe(503);
   const kept = page.locator('section.offline');
   await expect(kept.locator('li')).toHaveCount(1);
-  await expect(kept).toContainText('週三 第 3、4 節（10:10–11:00、11:10–12:00） · 綜合教學大樓 R312');
+  await expect(kept.locator('.when')).toContainText(/週三 第 3、4 節（10:10–11:00、11:10–12:00）\s*週五 第 3 節（10:10–11:00）\s*綜合教學大樓 R312/);
   await expect(kept).toContainText('示範');
   await expect(kept).not.toContainText(/李示範|不顯示搜尋詞|週四/);
   await expect(kept.locator('time')).toHaveText('12/10 12:00');

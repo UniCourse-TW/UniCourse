@@ -32,8 +32,6 @@
     compact?: boolean;
     /** Seat counts; defaults to the offering's own. `false` leaves the fact out (unknown in this context). */
     seats?: { enrolled: number | null | undefined; capacity: number | null | undefined } | false;
-    /** Bar scale shared by a list, so bar lengths compare across rows. */
-    scaleMax?: number;
     /** Visible fact labels; `false` keeps them for screen readers only (a list with a column header row). */
     labels?: boolean;
     /** Schedule lines shown in full; the other meetings follow in short form (day, periods, room if it differs). */
@@ -60,19 +58,25 @@
   }
 
   let {
-    offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, seats, scaleMax,
+    offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, seats,
     compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
   }: Props = $props();
 
   let dense = $derived(compact && !lead);
   let lines = $derived(givenLines ?? (compact ? scheduleSlots(offering, undefined, true).map(({ time }) => time) : readableScheduleLines(offering)));
-  let shown = $derived(lines.slice(0, scheduleLimit).map((line, i) => {
+  /** Every meeting in the same room, all of them on screen: the times stay together and the room is said once. */
+  let room = $derived.by(() => {
+    if (compact || lines.length < 2 || lines.length > scheduleLimit + 3) return '';
+    const places = new Set(lines.map((line) => parts(line).slice(1).join(' · ')));
+    return places.size === 1 ? [...places][0] : '';
+  });
+  let shown = $derived(room ? lines.map((line) => parts(line)[0]) : lines.slice(0, scheduleLimit).map((line, i) => {
     const [time, ...place] = parts(line);
     if (!i || !place.length) return line;
     return parts(lines[i - 1]).slice(1).join(' · ') === place.join(' · ') ? `${time} · 同地點` : line;
   }));
   /** Every further meeting still says its day and periods: a clash can sit in any of them. */
-  let rest = $derived(lines.slice(shown.length).map((line, index) => {
+  let rest = $derived(lines.slice(room ? lines.length : shown.length).map((line, index) => {
     const [time, ...room] = parts(line);
     const place = room.join(' · ');
     const before = parts(lines[shown.length + index - 1] ?? '').slice(1).join(' · ');
@@ -131,14 +135,15 @@
     </dd></div>{/if}
     <div class="fact when" class:named={timed}><dt>{compact ? '上課時間' : '時間地點'}</dt><dd>
       {#each shown as line, index (index)}<span class="line">{@render meeting(parts(line))}</span>{:else}<span class="missing">未公布</span>{/each}
-      {#each brief as pieces, index (index)}<span class="line">{@render meeting(pieces)}{#if !compact && index === brief.length - 1}<span class="more">（共 {lines.length} 時段）</span>{/if}</span>{/each}
+      {#each brief as pieces, index (index)}<span class="line">{@render meeting(pieces)}</span>{/each}
+      {#if room}<span class="line"><span class="part room">{room}</span></span>{/if}
       {#if folded.length}<details class="folded"><summary>其餘 {folded.length} 時段</summary>{#each folded as pieces, index (index)}<span class="line">{@render meeting(pieces)}</span>{/each}</details>{/if}
     </dd></div>
     {#if showCredits}<div class="fact credits" class:implied={offering.credits != null} class:named={offering.credits != null}><dt>學分</dt><dd>
       {#if offering.credits != null}<span class="ui-tabular">{credits(offering.credits)}</span>{:else}<span class="missing">未公布</span>{/if}{#if kind}<span class="sep" aria-hidden="true">・</span><span>{kind}</span>{/if}
     </dd></div>{/if}
     {#if seatData}
-      <div class="fact seats"><dt>修課／名額</dt><dd><SeatFigure enrolled={seatData.enrolled} capacity={seatData.capacity} {scaleMax} /></dd></div>
+      <div class="fact seats"><dt>修課／名額</dt><dd><SeatFigure enrolled={seatData.enrolled} capacity={seatData.capacity} /></dd></div>
     {/if}
   </dl>
   {#if extra}<div class="extra">{@render extra()}</div>{/if}
@@ -188,8 +193,7 @@
   .meeting-separator { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .part.room { display: block; color: var(--ink-2); }
   .clock { display: inline-block; max-inline-size: 100%; }
-  .more, .missing, .sep { color: var(--muted); }
-  .more { display: inline-block; font-size: var(--t-sm); }
+  .missing, .sep { color: var(--muted); }
   .folded summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
   .folded summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .extra { grid-column: 1 / -1; }
@@ -227,7 +231,7 @@
     .dense .teachers.named:not(.above-fold) { margin-block-end: calc(-1 * var(--reach)); }
     .dense dt { flex: none; line-height: inherit; }
     .dense .facts .named dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    /* One track length for the whole list, so bars still compare between results. */
+    /* One track length for the whole list, so shares compare between results. */
     .section-summary.dense .facts > .seats { display: grid; flex-basis: 100%; grid-template-columns: auto minmax(0, 1fr); }
     .dense .when .line { display: block; }
     .dense .when .line + .line::before { content: none; }

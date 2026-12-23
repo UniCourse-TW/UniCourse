@@ -58,7 +58,7 @@ test.describe('without JavaScript', () => {
     await page.goto(department);
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
-      await expect(page.getByText('修課／名額（匯入時）')).toBeVisible();
+      await expect(page.getByText('修課／名額為匯入時資料，非即時')).toBeVisible();
       const link = page.getByRole('link', { name: /^查校方名額：線性代數/ });
       await expect(link).toContainText('查校方名額');
       await expect(link).toHaveAttribute('rel', 'external');

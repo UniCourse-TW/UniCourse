@@ -16,7 +16,7 @@ test('an empty search says how many sections each wider scope would find', async
 
 test('floating menus close with Escape, which returns focus, and with a press outside', async ({ page }) => {
   await page.goto('/?term=all', { waitUntil: 'networkidle' });
-  const summary = page.locator('summary', { hasText: '班次分組' });
+  const summary = page.locator('summary', { hasText: '分組' });
   const group = page.getByRole('combobox', { name: '分組方式' });
   await summary.click();
   await group.focus();
@@ -197,7 +197,7 @@ test('the department filter form may shrink to the phone width', async ({ page }
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 });
 
-test('the department keeps two phone sections in reach and compares enrolment on one page scale', async ({ page }) => {
+test('the department keeps two phone sections in reach and shows how much of each quota is taken', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${department}?term=all`, { waitUntil: 'networkidle' });
   const sections = page.getByRole('list', { name: '所有學期開課班次' }).getByRole('listitem');
@@ -206,7 +206,7 @@ test('the department keeps two phone sections in reach and compares enrolment on
   const codes = page.locator('.source-codes summary');
   await codes.press('Enter');
   await expect(sections.first().locator('.source-code')).toBeVisible();
-  await expect(page.locator('.seat-key')).toContainText('本頁滿格 80 人');
+  await expect(page.locator('.seat-key')).toContainText('非即時');
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     const rows = width === 390 ? sections : page.getByRole('table', { name: '所有學期開課班次' }).locator('tbody tr');
@@ -215,11 +215,9 @@ test('the department keeps two phone sections in reach and compares enrolment on
     const meter = row.locator('.seat-figure .meter');
     const track = await meter.boundingBox();
     const fill = await meter.locator('.fill').boundingBox();
-    const tick = await meter.locator('.tick').boundingBox();
-    expect(fill!.width / track!.width).toBeCloseTo(58 / 80);
-    expect((tick!.x + tick!.width / 2 - track!.x) / track!.width).toBeCloseTo(60 / 80);
+    expect(fill!.width / track!.width).toBeCloseTo(58 / 60);
     await expect(rows.first().locator('.seat-figure')).toContainText('未公布');
-    await expect(rows.first().locator('.tick')).toHaveCount(0);
+    await expect(rows.first().locator('.meter')).toHaveCount(0);
     await expect(rows.locator('a[href$="#ratings"]')).toHaveCount(0);
   }
 });

@@ -97,7 +97,7 @@ test('four phone labels keep the school together and rooms apart from the clock 
     await expect(time.locator('.room')).toHaveCSS('display', 'block');
     const clockBox = (await time.locator('.when').boundingBox())!;
     expect((await time.locator('.room').boundingBox())!.y).toBeGreaterThanOrEqual(clockBox.y + clockBox.height - 1);
-    await expect(page.locator('#p-schedule')).toContainText('起訖時間未確認');
+    await expect(page.locator('#p-schedule')).toContainText('鐘點未確認');
     expect(await noSideScroll(page)).toBe(true);
   }
 });
@@ -108,12 +108,19 @@ test('the pinned phone key opens a course and comes back to the same comparison 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl(ids, true), { waitUntil: 'networkidle' });
   await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', `/shortlist/plan?term=115-1&compare=${ids.join('.')}&at=${ids[0]}&diff=1`);
-  const link = page.locator('.key a').nth(1);
+  const names = page.getByRole('button', { name: '展開班次全名' });
+  const link = page.locator('.key-bar a').nth(1);
   await page.locator('#p-seats').scrollIntoViewIfNeeded();
   await page.evaluate(() => scrollBy(0, 300));
   const before = await page.evaluate(() => scrollY);
-  await expect(link).toBeInViewport();
-  // A real tap does not ask the automation driver to scroll the sticky key into view first.
+  // One line of letters stays pinned; the full names open from it without moving the page.
+  expect((await page.locator('.key-bar .key-panel').boundingBox())!.height).toBeLessThan(50);
+  // Real taps: the automation driver would scroll the pinned line into view first.
+  await expect(names).toBeInViewport({ ratio: 1 });
+  const line = (await names.boundingBox())!;
+  await page.touchscreen.tap(line.x + line.width / 2, line.y + line.height / 2);
+  await expect(link).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => scrollY)).toBe(before);
   const box = (await link.boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('計算機程式設計');
@@ -128,9 +135,19 @@ test('every jump on a phone keeps the four letters named above the row it opens'
   for (const width of [360, 390, 700]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
-    const key = page.getByRole('list', { name: '班次代號' });
-    const names = key.getByRole('listitem');
+    await expect(page.getByRole('list', { name: '班次代號' }).getByRole('listitem')).toHaveCount(4);
+    // Once the full names scroll away, one pinned line keeps every letter with its short name.
+    const key = page.locator('.key-bar .key-panel');
+    const names = key.locator('.bar-item');
+    // No gap in between: as soon as the first full name passes the top, the line is there.
+    const first = (await page.getByRole('list', { name: '班次代號' }).boundingBox())!.y;
+    await expect(key).toBeHidden();
+    await page.evaluate((y) => scrollTo(0, y), first + 8);
+    await expect(key).toBeVisible();
     await expect(names).toHaveCount(4);
+    for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(key).toBeHidden();
     // The first teacher is on the first screen, under the key.
     await expect(page.locator('#p-teacher .p-cell').first()).toBeInViewport({ ratio: 1 });
     const menu = page.getByRole('navigation', { name: '跳到比較項目' });
@@ -139,7 +156,7 @@ test('every jump on a phone keeps the four letters named above the row it opens'
       await expect(page.locator(target)).toBeFocused();
       for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
       const box = (await key.boundingBox())!;
-      expect(box.height).toBeLessThan(844 * .13);
+      expect(box.height).toBeLessThan(50);
       expect((await page.locator(target).boundingBox())!.y, `${width} ${label}`).toBeGreaterThanOrEqual(box.y + box.height);
     }
     expect(await noSideScroll(page)).toBe(true);
