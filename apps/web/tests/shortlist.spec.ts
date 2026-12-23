@@ -130,7 +130,7 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
-  await expect(page.locator('.plan-counts > span')).toHaveText(['115-1 可排 1 班', '114-2 可排 2 班']);
+  await expect(page.locator('.plan-counts > span')).toHaveText(['115-1 1 班', '114-2 2 班']);
   const checked = page.locator('.pick input:checked');
   await expect(checked).toHaveCount(1);
   await expect(checked).toHaveValue(current);
@@ -886,7 +886,7 @@ test.describe('without JavaScript', () => {
     await page.context().addCookies([{ name: 'uc_shortlist', value: current, domain: '127.0.0.1', path: '/' }]);
     await page.goto(`/shortlist/compare?ids=${other}.${older}`);
     await page.getByRole('link', { name: /回候選清單換班/ }).click();
-    await expect(page.locator('.plan-counts')).toHaveText('115-1 可排 1 班');
+    await expect(page.locator('.plan-counts')).toHaveText('115-1 1 班');
     await expect(page.getByRole('checkbox')).not.toBeChecked();
     await page.getByRole('link', { name: '恢復預選' }).click();
     await expect(page.getByRole('checkbox')).toBeChecked();

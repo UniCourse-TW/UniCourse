@@ -86,6 +86,27 @@ test('four phone labels keep the school together and rooms apart from the clock 
   }
 });
 
+test('the pinned phone key opens a course and comes back to the same comparison row', async ({ page }) => {
+  const ids = (await fourIds(page)).slice(0, 2);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl(ids, true), { waitUntil: 'networkidle' });
+  await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', '/shortlist/plan?term=115-1');
+  const link = page.locator('.key a').nth(1);
+  await page.locator('#p-seats').scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollBy(0, 300));
+  const before = await page.evaluate(() => scrollY);
+  await expect(link).toBeInViewport();
+  // A real tap does not ask the automation driver to scroll the sticky key into view first.
+  const box = (await link.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('計算機程式設計');
+  await page.locator('.back-compare').first().click();
+  await expect(page).toHaveURL(`${compareUrl(ids, true)}#key-${ids[1]}`);
+  await expect(link).toBeFocused();
+  expect(Math.abs(before - await page.evaluate(() => scrollY))).toBeLessThan(3);
+});
+
 test('every jump on a phone keeps the four letters named above the row it opens', async ({ page }) => {
   const ids = await fourIds(page);
   for (const width of [360, 390, 700]) {

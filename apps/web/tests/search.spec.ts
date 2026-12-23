@@ -171,9 +171,11 @@ test('uses one result list with a sticky column header and keeps all parts insid
   await expect(page.getByRole('article').first().getByText('時間地點', { exact: true })).toHaveCSS('clip-path', 'inset(50%)');
   await expect(page.getByText('刻線＝名額')).toBeInViewport();
   // Sorting from the header row: 修課／名額 sorts by enrolment (largest first) and says so.
+  await expect(seatsHeader).toHaveAccessibleName(/切換為修課人數高到低/);
+  await expect(seatsHeader).not.toHaveAttribute('aria-current', 'true');
   await seatsHeader.click();
   await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
-  await expect(header.getByRole('link', { name: /^修課／名額\s*・人數由多到少\s*（目前排序）$/ })).toBeVisible();
+  await expect(header.getByRole('link', { name: /^修課／名額\s*・修課人數高到低\s*（目前排序）$/ })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('enrolled');
   await expect(page.getByRole('article').first()).toContainText('58 / 60');
   await page.getByText('班次分組', { exact: true }).filter({ visible: true }).click();

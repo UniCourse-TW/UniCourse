@@ -136,8 +136,8 @@
   <img src="/unicourse.png" width="56" height="56" alt="" />
   <div>
     <p class="eyebrow">UniCourse <span>／</span> 大學課程觀測站</p>
-    <h1>跨校查課，看十年修課人數。</h1>
-    <p class="dek">比較各校班次、教師與歷年修課人數。</p>
+    <h1>跨校查課，看歷年修課人數。</h1>
+    <p class="dek">{#if period && overview.totals}已收錄 {displayValue(overview.totals.schools)} 校、{overview.totals.terms.length} 個學期（{period}）。{:else}比較各校班次、教師與歷年修課人數。{/if}</p>
     <p class="metadata">
       {#if latest}<span>更新於 <time datetime={latest} title={importedAt(latest)}>{shortImportedAt(latest)}</time>・臺北時間</span>{:else}<span>{overview.institutions ? '更新時間未公布' : '暫時無法取得更新時間'}</span>{/if}
       <a href="#coverage">各校收錄範圍</a>

@@ -1,22 +1,28 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/state';
   import type { Offering, PlanRequest, PlanResponse } from '@unicourse/api-client';
   import { credits } from '$lib/format';
-  import { loadDraft, saveDraft, type Draft } from '$lib/planner-draft';
   import { offeringLabel, schoolShort, sectionCode, teachers } from '$lib/shortlist-format';
   import { meetingLabels } from '../offerings';
   import Blocks from './blocks.svelte';
+  import CreditNotice from './credit-notice.svelte';
   import PlanOrder, { arrange, type Order } from './order.svelte';
   import Results from './results.svelte';
+  import { loadTerms, saveTerm, type Draft } from '$lib/planner-draft';
   import './planner.css';
 
-  let { offerings, terms, owner }: { offerings: Offering[]; terms: string[]; owner: string | null } = $props();
+  let { offerings, terms, linkedTerm = null, owner }: {
+    offerings: Offering[]; terms: string[]; linkedTerm?: string | null; owner: string | null;
+  } = $props();
   const defaults = () => ({ minCredits: 0, maxCredits: 21, travelMinutes: 30, avoidEarly: false, unavailable: [] as PlanRequest['unavailable'] });
   let ready = $state(false);
   let resetCount = $state(0);
   let canSave = $state(true);
   let changed = $state(false);
-  let term = $state(untrack(() => terms[0]));
+  let term = $state(untrack(() => linkedTerm ?? terms[0]));
+  let drafts: Map<string, Draft>;
   let current = $derived(offerings.filter((o) => o.term === term));
   let ids = $derived(current.map((o) => o.id));
   let settings = $state(defaults());
@@ -64,10 +70,19 @@
   let controller: AbortController | undefined;
 
   onMount(() => {
-    const kept: (Draft & { order?: unknown }) | null = loadDraft(owner, terms);
+    const saved = loadTerms(owner, terms);
+    drafts = saved.drafts;
+    openTerm(linkedTerm ?? saved.lastTerm ?? terms[0]);
+    ready = true;
+    return () => controller?.abort();
+  });
+
+  function openTerm(next: string) {
+    term = next;
+    const kept = drafts.get(term);
+    reset();
     if (kept) {
       if (kept.order === 'credits') order = 'credits';
-      term = kept.term;
       const { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable, offeringIds, requiredIds } = kept.request;
       settings = { minCredits, maxCredits, travelMinutes, avoidEarly, unavailable: unavailable.map(({ day, start, end }) => ({ day, start, end })) };
       required = requiredIds.filter((id) => ids.includes(id));
@@ -75,15 +90,22 @@
       changed = ids.length !== kept.ids.length || ids.some((id) => !kept.ids.includes(id));
       if (!changed && kept.selected && !problem) void solve(kept.selected);
     }
-    ready = true;
-    return () => controller?.abort();
-  });
+  }
+
+  function switchTerm(next: string) {
+    if (linkedTerm) {
+      const url = new URL(location.href);
+      url.searchParams.delete('term');
+      replaceState(url, page.state);
+    }
+    openTerm(next);
+  }
 
   $effect(() => {
     if (ready && !pending) {
       const selected = result ? result.plans[index]?.offeringIds ?? [] : null;
-      const draft: Draft & { order: Order } = { owner, term, ids, request, selected, order };
-      canSave = saveDraft(draft);
+      const saved = saveTerm(drafts, $state.snapshot({ owner, term, ids, request, selected, order }));
+      if (saved !== undefined) canSave = saved;
     }
   });
 
@@ -164,7 +186,7 @@
     <fieldset disabled={!ready || pending}>
       <div class="bar">
         <label class="term">排課學期
-          <select bind:value={term}>
+          <select value={term} onchange={(e) => switchTerm(e.currentTarget.value)}>
             {#each terms as option}<option value={option}>{option} 學期（{offerings.filter((o) => o.term === option).length} 班）</option>{/each}
           </select>
         </label>
@@ -229,6 +251,7 @@
             <button type="button" class="quiet" disabled={request.offeringIds.length === ids.length} onclick={() => excluded = excluded.filter((id) => !ids.includes(id))}>全部納入</button>
           </div>
           <p class="help">「必留」一定排入，其餘由系統挑選。同校同課號最多選一班，專題名稱不同也算同一門。</p>
+          <CreditNotice offerings={current.filter((o) => request.offeringIds.includes(o.id))} />
           {#if empty}<p role="alert">請至少納入一個班次。</p>{/if}
           {#if current.length > 5}<a class="skip to-generate" href="#generate">跳到產生課表 ↓</a>{/if}
           <ul class="list">
@@ -271,7 +294,7 @@
     <!-- This bar stays at the bottom of the screen while editing, and stays behind with the form once the results are in view. -->
     <div id="generate" class="submit" tabindex="-1">
       <div>
-        <strong aria-live="polite"><span class="wide">{term} 學期 · </span>納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 · {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</strong>
+        <strong aria-live="polite">{term} <span class="wide">學期 </span>· 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 · {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</strong>
         {#if inverted}<a href="#min-credits">修正學分範圍 ↑</a>
         {:else if settings.minCredits == null || settings.maxCredits == null}
           <a href="#min-credits">填寫學分範圍 ↑</a>

@@ -208,7 +208,7 @@
 
 <footer class="site-footer">
   <div class="footer-inner">
-    <div><a href="/" class="footer-mark">UniCourse</a><p>跨校查課，看十年修課人數。</p></div>
+    <div><a href="/" class="footer-mark">UniCourse</a><p>跨校查課，看歷年修課人數。</p></div>
     <nav aria-label="頁尾導覽">
       <div class="footer-group">
         <span>資料與透明度</span>

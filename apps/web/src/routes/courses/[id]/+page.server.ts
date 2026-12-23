@@ -63,10 +63,11 @@ function courseComparison(url: URL, id: string | undefined) {
   const origin = readCompareOrigin(url.searchParams);
   if (!origin || origin.at !== id) return null;
   const query = new URLSearchParams(compareFields(origin));
-  const wide = url.searchParams.get('wide') === '1';
-  if (wide) query.set('wide', '1');
+  const link = url.searchParams.get('link');
+  const target = link === 'wide-course' || link === 'key' ? link : 'course';
+  if (target !== 'course') query.set('link', target);
   return {
-    href: compareReturnHref(origin, wide ? 'wide-course' : 'course'),
+    href: compareReturnHref(origin, target),
     query: query.toString(),
     label: `${origin.ids.length} 班${origin.differences ? '・只看差異' : ''}`
   };

@@ -3,7 +3,7 @@ import { catalog } from '$lib/server/catalog';
 import { eligibleForPlanner } from '../offerings';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ fetch, parent, setHeaders }) => {
+export const load: PageServerLoad = async ({ fetch, parent, setHeaders, url }) => {
   setHeaders({ 'cache-control': 'private, no-store' });
   const client = catalog(fetch);
   const [{ shortlist }, coverage] = await Promise.all([
@@ -26,5 +26,7 @@ export const load: PageServerLoad = async ({ fetch, parent, setHeaders }) => {
     return offering && eligibleForPlanner(offering) ? [] : [{ id, offering: offering ?? null }];
   });
   const terms = [...new Set(offerings.map(({ term }) => term))].sort((a, b) => compareTerms(b, a));
-  return { latest, offerings, skipped, terms, saved: shortlist.ids.length, unavailable: response?.data ? null : 'offerings' as const };
+  const requested = url.searchParams.getAll('term');
+  const linkedTerm = requested.length === 1 && terms.includes(requested[0]) ? requested[0] : null;
+  return { latest, offerings, skipped, terms, linkedTerm, saved: shortlist.ids.length, unavailable: response?.data ? null : 'offerings' as const };
 };

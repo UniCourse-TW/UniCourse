@@ -255,8 +255,8 @@
     {/if}
     {#if planTerms.some(({ count }) => count)}
       <section class="storage plan-link">
-        <p><strong>同學期才能一起排課</strong>
-          <span class="plan-counts">{#each planTerms as { term, count } (term)}<span><span class="mono">{term}</span> 可排 {count} 班</span>{/each}</span>
+        <p><strong>可試排班次（限同學期）</strong>
+          <span class="plan-counts">{#each planTerms as { term, count } (term)}<span><span class="mono">{term}</span> {count} 班</span>{/each}</span>
         </p>
         <a class="button" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
       </section>
@@ -447,7 +447,7 @@
     .compare-form { gap: var(--space-3); }
   }
   @media (max-width: 40rem) {
-    .shortlist-page { gap: var(--space-2); }
+    .shortlist-page, .compare-form { gap: var(--space-2); }
     .storage { padding: var(--space-2) var(--space-3); }
     .storage.plan-link { gap: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--t-sm); }
     .plan-link p { flex: 1 1 9rem; }

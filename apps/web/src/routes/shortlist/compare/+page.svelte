@@ -77,7 +77,7 @@
     const index = items.findIndex((item) => item.offering.id === id);
     return index < 0 ? id : `${letters[index]}（${legend[index]}）`;
   });
-  // Different units never share a row or a scale. Keep the capacity fallback for schools
+  // Keep separate rows for enrollment and capacity. Keep the capacity fallback for schools
   // that publish no enrollment figures, and show the comparable values for the other columns.
   let scaleMax = $derived(seatScale(items));
   let hasTick = $derived(items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled)));
@@ -97,7 +97,10 @@
   }
   let axis = $derived(sharedTerms(items.map(({ course }) => course.series)));
   let trends = $derived({ enrolled: trendOf('enrolled'), capacity: trendOf('capacity') });
+  // When the capacity fallback is visible, give both rows the same top line without mixing totals.
+  let trendMax = $derived(Math.max(trends.enrolled.max, showCapacity ? trends.capacity.max : 0));
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
+  let planHref = $derived(terms.length === 1 ? `/shortlist/plan?term=${encodeURIComponent(terms[0])}` : '/shortlist/plan');
   let legend = $derived(legendNames(items.map((item) => item.offering)));
   let sharedTitle = $derived(items.length >= 2 && items.every(({ offering }) => offering.title === items[0].offering.title)
     ? items[0].offering.title : null);
@@ -134,7 +137,8 @@
   }
   /** The value at the top line of every chart in the row. */
   function topLabel(metric: Metric) {
-    return `${trends[metric].shared ? '共同' : ''}最高 ${displayValue(trends[metric].max)} ${units[metric]}`;
+    if (showCapacity && trends.enrolled.max > 0) return `共用刻度 ${displayValue(trendMax)} ${units[metric]}`;
+    return `${trends[metric].shared ? '共同' : ''}最高 ${displayValue(trendMax)} ${units[metric]}`;
   }
 
   function newerTerm(item: CompareItem) {
@@ -203,7 +207,7 @@
       rows: [
         { key: 'history', label: '開課紀錄', cell: historyCell, value: sameCourse, matchLabel: '同一門課' },
         { key: 'trend', label: '歷年修課人數', hint: trends.enrolled.hint || undefined, chart: true, cell: trendCell, value: sameCourse, matchLabel: '同一門課' },
-        ...(showCapacity ? [{ key: 'capacity', label: '歷年名額', hint: ['名額是開放選課的上限，與實際修課人數分開計算', trends.capacity.hint].filter(Boolean).join('；'), chart: true, cell: capacityCell, value: sameCourse, matchLabel: '同一門課' }] : []),
+        ...(showCapacity ? [{ key: 'capacity', label: '歷年名額', hint: ['名額是開放選課的上限，與人數分列、共用刻度', trends.capacity.hint].filter(Boolean).join('；'), chart: true, cell: capacityCell, value: sameCourse, matchLabel: '同一門課' }] : []),
         // The latest term is course-wide, but the link to a newer section depends on this offering.
         { key: 'latest', label: '最新學期', cell: latestCell, value: (item) => `${sameCourse(item)}|${newerTerm(item)}|${item.offering.active}`, matchLabel: '同一門課' }
       ]
@@ -284,7 +288,7 @@
   function courseLink(id: string, wide = false) {
     // Without enhancement the browser needs the fragment of the visible layout.
     const query = compareQuery(id);
-    if (wide && !enhanced) query.set('wide', '1');
+    if (wide && !enhanced) query.set('link', 'wide-course');
     return `/courses/${id}?${query}`;
   }
 
@@ -293,6 +297,13 @@
     const links = [...document.querySelectorAll<HTMLElement>(`[data-${target}="${id}"]`)].filter((link) => link.getClientRects().length);
     const link = links.find((candidate) => candidate.textContent === name) ?? links[0];
     if (!link) return heading?.focus();
+    if (target === 'key') {
+      const previous = savedPosition(`key-${id}`);
+      if (previous != null) scrollTo({ top: previous, behavior: 'instant' });
+      else link.scrollIntoView({ block: 'center', behavior: 'instant' });
+      link.focus({ preventScroll: true });
+      return;
+    }
     const top = savedPosition(`${target}-${id}`);
     if (top != null && top >= 0 && top < innerHeight - link.offsetHeight) scrollBy({ top: link.getBoundingClientRect().top - top, behavior: 'instant' });
     else link.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -398,7 +409,7 @@
     <span class="bars" class:capacity={metric === 'capacity'} role="img" aria-label={barsLabel(points, metric)}>
       {#each slots as { term, state, value } (term)}
         <span class="slot {state}" title={`${term}：${state === 'none' ? '沒有紀錄' : state === 'unpublished' ? '未公布' : `${displayValue(value)} ${units[metric]}`}`}>
-          {#if state === 'value'}<span class="bar" style:block-size={`${(100 * (value ?? 0)) / trends[metric].max}%`}></span>
+          {#if state === 'value'}<span class="bar" style:block-size={`${(100 * (value ?? 0)) / trendMax}%`}></span>
           {:else if state === 'zero'}0{:else if state === 'unpublished'}·{/if}
         </span>
       {/each}
@@ -692,7 +703,14 @@
            leaves the letters unexplained. Large text names every value instead (see the styles). -->
       <ul class="key" aria-label="班次代號" bind:offsetHeight={keyHeight}>
         {#each items as item, index (item.offering.id)}
-          <li title={offeringLabel(item.offering)}><span class="letter tiny">{letters[index]}</span><span class="legend-name" aria-hidden="true">{legend[index]}</span><span class="sr-only">{offeringLabel(item.offering)}</span></li>
+          {@const id = item.offering.id}
+          <li>
+            <a id={`key-${id}`} data-key={id} href={`${courseLink(id)}&link=key`} title={offeringLabel(item.offering)}
+              onclick={() => rememberPosition(`key-${id}`, scrollY)}>
+              <span class="letter tiny">{letters[index]}</span><span class="legend-name">{legend[index]}</span>
+              <span class="sr-only">，查看{offeringLabel(item.offering)}</span>
+            </a>
+          </li>
         {/each}
       </ul>
       {#each groups as group (group.key)}
@@ -766,7 +784,7 @@
       {:else}
         <a href={changeHref}><span aria-hidden="true">←</span> 回候選清單換班</a>
       {/if}
-      {#if canPlan}<a href="/shortlist/plan">用候選清單排課 →</a>{/if}
+      {#if canPlan}<a href={planHref}>用候選清單排課 →</a>{/if}
       <SearchReturnLink fallback={{ href: '/#course-search', label: '去查課' }} />
     </nav>
   {/if}
@@ -945,7 +963,8 @@
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 600; line-height: 1.4; list-style: none; }
-    .key li { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+    .key li { min-width: 0; }
+    .key a { display: flex; min-block-size: var(--target-min); color: var(--brand-ink); text-underline-offset: .18em; align-items: center; gap: var(--space-1); min-width: 0; }
     .legend-name, .cell-name, .section-tag, .lines { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
     .letter.tiny { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
     .cands .cand-box { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }

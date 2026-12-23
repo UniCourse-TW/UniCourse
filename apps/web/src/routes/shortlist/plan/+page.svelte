@@ -79,8 +79,8 @@
     </details>
   {/if}
   <noscript>請啟用 JavaScript，才能編輯條件、產生課表與下載行事曆。</noscript>
-  {#key JSON.stringify([data.user?.username, data.offerings.map((o) => [o.id, o.importedAt])])}
-    <Planner offerings={data.offerings} terms={data.terms} owner={data.user?.username ?? null} />
+  {#key JSON.stringify([data.user?.username, data.linkedTerm, data.offerings.map((o) => [o.id, o.importedAt])])}
+    <Planner offerings={data.offerings} terms={data.terms} linkedTerm={data.linkedTerm} owner={data.user?.username ?? null} />
   {/key}
 {/if}
 

@@ -308,7 +308,11 @@
 
 {#snippet sortLink(sort: 'title' | 'enrolled', label: string)}
   {@const active = filters.sort === sort}
-  <a class="sort-link" onclick={(event) => editMenu(event, 'sort', sort)} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus>{label}<span>・{sort === 'title' ? '依課名' : '人數由多到少'}</span>{#if active}<span class="sr-only">（目前排序）</span>{/if}</a>
+  {@const order = searchSorts.find((option) => option.value === sort)!.label}
+  <a class="sort-link" onclick={(event) => editMenu(event, 'sort', sort)} class:active aria-current={active ? 'true' : undefined} href={overviewSearchHref({ ...filters, sort })} data-sveltekit-keepfocus>{label}
+    {#if active}<span>・{order}</span><span class="sr-only">（目前排序）</span>
+    {:else}<span aria-hidden="true">↕</span><span class="sr-only">，切換為{order}</span>{/if}
+  </a>
 {/snippet}
 
 {#snippet meterKey()}

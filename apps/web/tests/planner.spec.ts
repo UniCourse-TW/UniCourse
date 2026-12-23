@@ -26,6 +26,116 @@ async function solve(page: Page) {
   return await r.json() as PlanResponse;
 }
 
+test('cross-school credit reminders follow included sections and the open plan independently', async ({ page }) => {
+  // The seed has no matching titles across schools. Mount the real planner with two 4-credit courses.
+  const calculus = {
+    title: '微積分（一）', classCode: '03', credits: 4, term: '115-1', active: true, isDemo: true,
+    instructors: [], sourceUrl: 'https://example.test/', importedAt: '2026-09-01T00:00:00Z'
+  };
+  const a = { ...calculus, school: 'nthu', schoolName: '國立清華大學', courseCode: 'M101', id: '1', sourceId: 'a' };
+  const b = { ...calculus, school: 'nycu', schoolName: '國立陽明交通大學', courseCode: 'MA100', id: '2', sourceId: 'b' };
+  const offerings: Offering[] = [
+    a, b, { ...a, id: '3', sourceId: 'c', classCode: '02' },
+    { ...b, id: '4', sourceId: 'd', courseCode: 'MA200', title: '微積分（二）' }
+  ];
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+  await page.evaluate(async ({ svelte, planner, offerings }) => {
+    const { mount } = await import(svelte);
+    const { default: Planner } = await import(planner);
+    mount(Planner, { target: document.querySelector('main'), props: { offerings, terms: ['115-1'], owner: null } });
+  }, { svelte: '/@id/svelte', planner: '/src/routes/shortlist/plan/planner.svelte', offerings });
+
+  const notice = page.locator('.choices .note').filter({ hasText: '跨校同名' });
+  await expect(notice).toHaveCount(1);
+  await expect(notice).toContainText('「微積分（一）」跨校同名');
+  await expect(notice).toContainText(/分開加總.*核對.*認列.*取消納入其中一門/);
+  const nycu = page.getByRole('checkbox', { name: /^納入 微積分（一）.*陽明交通/ });
+  await nycu.uncheck();
+  await expect(notice).toHaveCount(0); // Same school sections and a different title at the other school.
+  await expect(page.locator('.settings')).toContainText('最多共 8 學分');
+  await page.getByRole('checkbox', { name: /^納入 微積分（二）/ }).uncheck();
+  await expect(notice).toHaveCount(0); // Two sections at one school alone need no reminder.
+  await expect(page.locator('.settings')).toContainText('最多共 4 學分');
+  await nycu.check();
+  await expect(notice).toBeVisible();
+  await expect(page.locator('.settings')).toContainText('最多共 8 學分');
+  await page.getByRole('checkbox', { name: /^納入 .*班次 02/ }).uncheck();
+
+  const plan = { uncertain: false, explanations: [] };
+  const result: PlanResponse = {
+    complete: true, examined: 4, reasons: [],
+    candidates: [a, b].map(({ id, school, courseCode }, i) => ({
+      id, school, courseCode, uncertain: false, partialDates: false, warnings: [],
+      slots: [{ day: 1, start: 610 + 120 * i, end: 660 + 120 * i, weeks: [1], dates: ['2026-09-07'] }]
+    })),
+    plans: [
+      { ...plan, offeringIds: [a.id], credits: 4, score: 98 },
+      { ...plan, offeringIds: [b.id], credits: 4, score: 98 },
+      { ...plan, offeringIds: [a.id, b.id], credits: 8, score: 98 }
+    ]
+  };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result }));
+  const sent = page.waitForRequest('**/shortlist/plan/solve');
+  await solve(page);
+  expect((await sent).postDataJSON()).toMatchObject({ offeringIds: [a.id, b.id], requiredIds: [] });
+  const warning = page.locator('#plan-results .note').filter({ hasText: '跨校同名' });
+  await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分 · 1 班 · 時間評分 98 分');
+  await expect(warning).toHaveCount(0);
+  const hints = page.locator('.option-hint');
+  await expect(hints).toHaveText(['清華 03', '陽明交大 03']);
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(await hints.evaluateAll((items) => items.every((el) =>
+    el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))).toBe(true);
+  await page.getByRole('button', { name: /^方案 3/ }).click();
+  await expect(page.locator('#plan-detail')).toContainText('方案 3 · 8 學分 · 2 班 · 時間評分 98 分');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText(/微積分（一）.*分開加總.*核對.*認列/);
+  await expect(warning.getByRole('link')).toHaveAttribute('href', '#sections');
+  await expect(page.locator('.week article')).toHaveCount(2);
+  await page.getByRole('button', { name: /^方案 1/ }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(notice).toBeVisible();
+});
+
+test('a linked term opens ahead of the last draft and switching back restores its settings', async ({ page }) => {
+  await shortlist(page);
+  const term = page.getByLabel('排課學期');
+  const travel = page.getByLabel('跨校緩衝（分鐘）');
+  const required = page.getByRole('checkbox', { name: /^必留 微積分/ });
+  const bar = page.locator('#generate');
+  await term.selectOption('114-2');
+  await travel.fill('49');
+  await required.check();
+  await page.getByRole('button', { name: '週五全空' }).click();
+  await solve(page);
+
+  for (const query of ['?term=999-9', '?term=115-1&term=114-2', '']) {
+    await page.goto('/shortlist/plan' + query, { waitUntil: 'networkidle' });
+    await expect(term).toHaveValue('114-2');
+    await expect(required).toBeChecked();
+  }
+  await page.goto('/shortlist/plan?term=115-1', { waitUntil: 'networkidle' });
+  await expect(term).toHaveValue('115-1');
+  await expect(bar.getByText(/115-1/)).toBeVisible();
+  await expect(travel).toHaveValue('30');
+  await expect(page.locator('#plan-results')).toHaveCount(0);
+  await travel.fill('37');
+  await page.getByLabel('最低學分', { exact: true }).clear();
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(travel).toHaveValue('37');
+  await term.selectOption('114-2');
+  await expect(term).toHaveValue('114-2');
+  await expect(bar.getByText(/114-2/)).toBeVisible();
+  await expect(travel).toHaveValue('49');
+  await expect(required).toBeChecked();
+  await expect(page.getByRole('button', { name: '週五全空' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#plan-detail')).toBeVisible();
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(term).toHaveValue('114-2');
+  await term.selectOption('115-1');
+  await expect(travel).toHaveValue('37');
+});
+
 test('credit targets follow included sections and the highest returned credits open in one action', async ({ page }) => {
   await shortlist(page);
   const min = page.getByLabel('最低學分', { exact: true });
@@ -51,7 +161,7 @@ test('credit targets follow included sections and the highest returned credits o
   const top = first.plans.findIndex(({ credits }) => credits === 5.5) + 1;
   expect(top).toBeGreaterThan(1);
   await expect(results.locator('.decide')).toContainText(`方案 ${top} 學分最高：5.5 學分 · 2 班`);
-  await expect(results.locator('.decide')).toContainText(/比方案 1 多 .* 學分、多 1 班.*評分低 \d+ 分/);
+  await expect(results.locator('.decide')).toContainText(/比方案 1 多 .* 學分、多 1 班.*時間評分低 \d+ 分/);
   await expect(results.locator('.decide')).toContainText('符合條件的組合已全部列出');
   await expect(results.locator('#export')).toContainText('排課不會送出選課申請');
   // Scoring and the search conditions stay available, folded below the week.
@@ -656,7 +766,8 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(fourth).toHaveAttribute('aria-pressed', 'true');
   await expect(setting.getByLabel('沿用原本評分')).toBeChecked();
   await shown.getByLabel('高學分優先').check();
-  await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 94 分/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 時間評分 94 分/ })).toBeVisible();
+  await expect(page.locator('.plans li.current')).toContainText('時間評分 94 分');
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: /下載 ICS/ }).click();
   expect((await downloading).suggestedFilename()).toBe('UniCourse-115-1-4.ics');
