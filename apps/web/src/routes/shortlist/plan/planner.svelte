@@ -91,6 +91,9 @@
   function showMore() {
     more.open = true;
   }
+  /** Phones start with the list folded into its count: most plans include everything. */
+  let listOpen = $state(true);
+  const showSections = () => { listOpen = true; };
 
   // The previous timetable is for comparison only. Save and export only an exact request match.
   let signature = $derived(JSON.stringify(request));
@@ -131,6 +134,8 @@
     }
     // Restored conditions open with their controls. Wide screens have room for them in any case.
     if (customized || matchMedia('(min-width: 60rem)').matches) showMore();
+    // A list the reader opened stays open when the term changes.
+    listOpen = (ready && listOpen) || excluded.length > 0 || required.length > 0 || changed || !matchMedia('(max-width: 40rem)').matches;
   }
 
   function switchTerm(next: string) {
@@ -250,7 +255,7 @@
         {#if current.some((o) => o.isDemo)}<p class="help demo">示範資料，非校方實際開課紀錄。</p>{/if}
         <!-- The pinned bar replaces these two links, and with them the whole list until there are results. -->
         <nav class={['jumps', !result && !previous && !error && 'to-generate']} aria-label="排課步驟">
-          <a class="to-generate" href="#sections">選擇班次 ↓</a>
+          <a class="to-generate" href="#sections" onclick={showSections}>選擇班次 ↓</a>
           <a class="to-generate" href="#generate">產生課表 ↓</a>
           {#if result || previous || error}
             <a href="#plan-results">{error ? '查看排課錯誤' : result ? '查看排課結果' : '查看上次課表'} ↓</a>
@@ -306,6 +311,8 @@
           <p class="help">「必留」一定排入，其餘由系統挑選。{#if repeated}同校同課號最多選一班{repeated === 'titles' ? '，專題名稱不同也算同一門' : ''}。{/if}</p>
           <CreditNotice offerings={current.filter((o) => request.offeringIds.includes(o.id))} />
           {#if empty}<p role="alert">請至少納入一個班次。</p>{/if}
+          <details class="sections" bind:open={listOpen}>
+          <summary>{listOpen ? '收合班次' : '逐班調整納入與必留'}{#if !listOpen}<span class="names">{[...new Set(current.map((o) => o.title))].slice(0, 3).join('、')}{new Set(current.map((o) => o.title)).size > 3 ? '等' : ''}</span>{/if}</summary>
           {#if current.length > 5}<a class="skip to-generate" href="#generate">跳到產生課表 ↓</a>{/if}
           <ul class="list">
             {#each current as o (o.id)}
@@ -336,6 +343,7 @@
               </li>
             {/each}
           </ul>
+          </details>
           <div class="add">
             <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>找清大課程</a>
             <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>找陽明交大課程</a>
@@ -378,7 +386,7 @@
         {:else if !pending && !(completed && completed.signature !== signature)}
           <a class="adjust" href="#min-credits">調整學分 {settings.minCredits}–{settings.maxCredits}</a>
         {/if}
-        {#if empty}<a href="#sections">至少納入一班</a>{/if}
+        {#if empty}<a href="#sections" onclick={showSections}>至少納入一班</a>{/if}
         {#if pending}<p role="status">正在檢查上課時間與排課條件…</p>
         {:else if completed && completed.signature !== signature && !problem}<p role="status">條件已變更，請重新產生課表。</p>{/if}
       </div>
@@ -400,7 +408,7 @@
   {#if completed && (result || previous)}
     <Results result={completed.result} request={completed.request} {current} {term} creditGuide={{ total: completed.total }}
       stale={!result} {pending} restorePrevious={previous ? restorePrevious : undefined} hasError={Boolean(error)}
-      {exportable} {showMore} {retryWithMinimum} bind:index bind:order />
+      {exportable} {showMore} {showSections} {retryWithMinimum} bind:index bind:order />
   {/if}
 </div>
 
@@ -414,7 +422,10 @@
   .more summary { padding-block: var(--space-2); min-block-size: var(--target-min); cursor: pointer; }
   .more summary strong { color: var(--brand-ink); font-size: var(--t-md); }
   .active { color: var(--ink-2); font-size: var(--t-sm); }
-  .choices summary { padding-block: var(--space-3); min-block-size: var(--target-min); font-weight: 650; cursor: pointer; }
+  .sections > summary .names { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
+  /* Room for the whole list: nothing to fold, unless it was folded on a narrower screen. */
+  @media (min-width: 40.01rem) { .sections[open] > summary { display: none; } }
+  .choices summary { color: var(--brand-ink); padding-block: var(--space-3); min-block-size: var(--target-min); font-weight: 650; cursor: pointer; }
   @container planner (max-width: 49rem) { .uc-plan .editor { gap: var(--space-3); margin-block-start: var(--space-2); } }
   /* Two columns: the sections run beside both condition panels. */
   @container planner (min-width: 49.01rem) {

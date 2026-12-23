@@ -111,7 +111,9 @@
     if (!filters || !select.form) return;
     if (empty && (select.name === 'school' || select.name === 'term')) expanded = true;
     if (select.name === 'school') draftSchool = select.value;
-    applyMenu(select);
+    // With the panel open every field works the same way: change what you need, then 「套用篩選」 once.
+    if (advancedOpen && select.name !== 'sort') pendingFilters = true;
+    else applyMenu(select);
   }
 </script>
 
@@ -167,10 +169,10 @@
     <!-- Same shape in every state: keyword, school, term, then 搜尋 in the same place; one helper line under them. -->
     {@render searchButton()}
     {#if pendingFilters}
-      <p class="draft-note form-note" role="status">結果尚未更新。按「搜尋」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
+      <p class="draft-note form-note" role="status">結果尚未更新。按「{advancedOpen ? '套用篩選' : '搜尋'}」套用所有修改。 <a href={page.url.pathname + page.url.search} data-sveltekit-reload>放棄修改</a></p>
     {:else if departmentHint || keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId || departmentHint)} id={hintId}>{departmentHint || keywordHint}{#if empty && ready && filters?.query && !departmentHint}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
-    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>{ready ? '換學校或學期會立即更新。其他修改按「搜尋」套用。' : '調整條件後按「搜尋」'}</p>{/if}
+    {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>{!ready ? '調整條件後按「搜尋」' : advancedOpen ? '改好後按「套用篩選」' : '換學校或學期會立即更新'}</p>{/if}
     {#if filters?.instructor}<input type="hidden" name="instructor" value={filters.instructor} />{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
@@ -219,7 +221,7 @@
                 {/each}
               </select>
             </label>{/if}
-            <button type="submit" class="advanced-apply" aria-busy={loading}>{loading ? '搜尋中…' : '搜尋所有條件'}</button>
+            <button type="submit" class="advanced-apply" aria-busy={loading}>{loading ? '搜尋中…' : '套用篩選'}</button>
           </div>
         </details>
         {#if !pendingFilters}{@render applied?.()}{/if}
@@ -247,7 +249,8 @@
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
   button:hover { text-decoration: underline; }
   .submit { white-space: nowrap; }
-  form:has(.advanced[open]) .submit { background: var(--panel-raised); border-color: var(--control-line); color: var(--brand-ink); }
+  /* One way to apply: with the panel open, its own button (Enter in any field does the same). */
+  form:has(.advanced[open]) > .submit { display: none; }
   .toggle-filters { display: none; }
   .draft-note a { display: inline-flex; min-block-size: var(--target-min); align-items: center; }
   /* Keep the department beside the other controls when there is room. */
@@ -342,6 +345,7 @@
     .foldable:not(.expanded) > :is(.school-field, .term-field, .department-field, .apply-note),
     .foldable:not(.expanded) .advanced,
     .foldable:not(.expanded) .form-foot.without-chips { display: none; }
+    form.foldable.expanded:not(.compact) > .toggle-filters { grid-area: 1 / 2 / auto / 4; }
     @container (max-width: 16em) {
       form.foldable:not(.compact) > .keyword { grid-column: 1 / 3; }
       form.foldable:not(.compact) > .toggle-filters { grid-area: 2 / 1 / 3 / -1; }

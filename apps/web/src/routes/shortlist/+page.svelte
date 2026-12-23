@@ -10,6 +10,7 @@
   import { clashTags, offeringLabel } from '$lib/shortlist-format';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
+  import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { recall, remember, type CachedList } from '$lib/offline-cache';
   import OfflineList from '$lib/offline-list.svelte';
@@ -48,6 +49,7 @@
   let { data, form }: PageProps = $props();
   let shortlist = $derived(data.shortlist);
   let items = $derived(data.items);
+  let allDemo = $derived(items.length > 1 && items.every(({ offering }) => offering.isDemo));
   let missing = $derived(shortlist.ids.filter((id) => !items.some(({ offering }) => offering.id === id)));
   let signedIn = $derived(Boolean(data.user));
   /** Newest term first; within a term, the order the items were saved (newest first). */
@@ -258,6 +260,7 @@
     <header class="head">
       <h1 tabindex="-1">候選清單</h1>
       {#if shortlist.ids.length}<p class="total ui-tabular">{displayValue(shortlist.ids.length)} / {shortlist.limit} 班</p>{/if}
+      {#if allDemo}<Badge label="全為示範資料" tone="demo" />{/if}
       {#if !items.length}
         <p class="dek">
           {@render storedIn()}
@@ -326,9 +329,9 @@
 
   {#if items.length}
     <div class="compare-form" class:pinnable={enhanced && items.length > 2}>
-      <!-- Both things to do with the list, side by side. The checkboxes below join this form through `form=`,
+      <!-- The ticks decide only this. Planning takes a whole term, so its link sits with the term. The checkboxes below join this form through `form=`,
            so each item can keep its own remove form. -->
-      <form id="compare-form" class="compare-top" action="/shortlist/compare" method="GET" aria-label="班次比較與排課" tabindex="-1" onsubmit={compare} bind:this={compareTop}>
+      <form id="compare-form" class="compare-top" action="/shortlist/compare" method="GET" aria-label="班次比較" tabindex="-1" onsubmit={compare} bind:this={compareTop}>
         <div class="act">
           <p class="hint" id="compare-hint" role="status" aria-atomic="true">
             {#if enhanced}
@@ -344,12 +347,6 @@
           </p>
           {@render compareAction('compare-hint')}
         </div>
-        {#if planTerms.some(({ count }) => count)}
-          <div class="act plan">
-            <p class="hint" id="plan-scope"><strong>清交可排課</strong> <span class="hint-rest">與勾選無關</span></p>
-            <a class="button" href="/shortlist/plan" aria-describedby="plan-scope">清交智慧排課</a>
-          </div>
-        {/if}
       </form>
       <!-- In the page flow, never pinned: opening either disclosure pushes the list down instead of covering it. -->
       <div class="tools">
@@ -385,7 +382,7 @@
           <div class="term-head">
             <h2 id={`term-${term}`}><span class="mono">{term}</span> 學期 <span class="group-count">{list.length} 班{#if !plannable}・不納入排課{/if}</span></h2>
             {#if plannable}
-              <a class="term-plan ui-tabular" href={`/shortlist/plan?term=${encodeURIComponent(term)}`}>試排 <span class="sr-only">{term}</span>{' '}{plannable} 班 <span aria-hidden="true">→</span></a>
+              <a class="term-plan ui-tabular" href={`/shortlist/plan?term=${encodeURIComponent(term)}`}>清交智慧排課 <span class="scope">· 帶入{' '}<span class="sr-only">{term} 的{' '}</span>{plannable} 班</span> <span aria-hidden="true">→</span></a>
             {/if}
           </div>
           <div class="list-frame">
@@ -403,7 +400,7 @@
               {@const next = neighbour(offering.id)}
               {@const clashes = clashTags(data.clashes, offering.id, nameOf, offering.school)}
               <li class="item" tabindex="-1" id={`item-${offering.id}`}>
-                <SectionSummary {offering} {compact} linkLabel={label} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
+                <SectionSummary {offering} {compact} hideDemo={allDemo} linkLabel={label} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}
                     <label class="pick">
                       <!-- At the cap, ticking another box first asks (in its own row) which ticked section it replaces. -->
@@ -505,6 +502,7 @@
   .item:target { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .term-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); }
   .term-plan { display: inline-block; align-content: center; min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; }
+  .term-plan .scope { font-weight: 500; }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
   .term-group ul { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

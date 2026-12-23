@@ -12,6 +12,7 @@
   import OfflineList from './offline-list.svelte';
   import SectionSummary from './section-summary.svelte';
   import ShortlistToggle from './shortlist-toggle.svelte';
+  import Badge from './ui/Badge.svelte';
   import ErrorState from './ui/ErrorState.svelte';
   import EmptyState from './ui/EmptyState.svelte';
   import FilterChip from './ui/FilterChip.svelte';
@@ -55,6 +56,7 @@
     return groupMode === 'term' ? entries.sort(([left], [right]) => right.localeCompare(left, 'zh-TW', { numeric: true })) : entries;
   });
   let hasDemo = $derived(courses.some((course) => course.isDemo));
+  let allDemo = $derived(courses.length > 1 && courses.every((course) => course.isDemo));
   let quickSchools = $derived(tally(courses, (course) => course.school).sort((left, right) => right[1] - left[1]));
   let quickTerms = $derived(tally(courses, (course) => course.term).sort((left, right) => right[0].localeCompare(left[0])));
   let facetKind = $derived(quickSchools.length > 1 ? 'school' : 'term');
@@ -284,9 +286,10 @@
 <header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
   <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
     title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : suggested ? `搜尋建議「${filters.query}」` : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
-    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:repeat={queryFits && !pendingFilters}>「{filters.query}」</span>{/if}</h1>
+    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:clip={queryFits && !pendingFilters}>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
+      {#if allDemo}<Badge label="全為示範資料" tone="demo" />{/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
   {/if}
@@ -595,7 +598,7 @@
     </div>
     {#snippet resultItem(course: Offering, level: 'h2' | 'h3')}
       <article class="result">
-        <SectionSummary {compact} offering={course} linkLabel={which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={filters.term !== 'all'}
+        <SectionSummary {compact} hideDemo={allDemo} offering={course} linkLabel={which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={filters.term !== 'all'}
           scheduleLimit={1} linkTeachers markLink>
           {#snippet titleText()}<span class="course-title" title={course.title}>{@render markMatch(course.title)}</span>{/snippet}
           {#snippet teacherText(name: string)}{@render markMatch(name)}{/snippet}
@@ -617,7 +620,7 @@
       {/if}
       <a class="back-to-top text-action" href="#search-top">回到頂端 ↑</a>
     </div>
-    {#if hasDemo}<p class="demo-note">標示「示範」的班次不是校方實際開課資料。</p>{/if}
+    {#if hasDemo}<p class="demo-note">{allDemo ? '本頁' : '標示「示範」的'}班次不是校方實際開課資料。</p>{/if}
   {/if}
 </section>
 
@@ -803,8 +806,10 @@
   @media (max-width: 37rem) {
     h1 { font-size: var(--t-2xl); }
     .has-results h1 { display: block; line-clamp: none; }
-    .has-results h1 span { font-size: var(--t-base); }
-    .repeat { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .has-results h1 { flex: 1 1 8rem; min-inline-size: 0; }
+    .has-results h1 span { font-size: var(--t-lg); }
+    /* The search box below shows all of it, so the heading may shorten it to one line. */
+    .has-results h1:has(.clip) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .result-top > details > summary { min-inline-size: var(--target-min); }
     .result-top.short-sort > :global(.field) { flex: 1 1 max(6.75rem, 128px); min-inline-size: min(100%, max(6.75rem, 128px)); }
     :global(html[data-large-text]) .has-results { flex-wrap: wrap; gap: 0; }

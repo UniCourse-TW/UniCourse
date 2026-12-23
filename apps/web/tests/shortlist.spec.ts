@@ -53,7 +53,7 @@ async function linearIds(page: Page) {
 }
 
 /** The planner's sections, stated once per term beside that term's heading. */
-const planLinks = (page: Page) => page.getByRole('link', { name: /^試排 / });
+const planLinks = (page: Page) => page.getByRole('link', { name: /^清交智慧排課/ });
 
 async function register(page: Page) {
   const username = `sl_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
@@ -133,7 +133,7 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
-  await expect(planLinks(page)).toHaveText(['試排 115-1 1 班 →', '試排 114-2 2 班 →']);
+  await expect(planLinks(page)).toHaveText(['清交智慧排課 · 帶入 115-1 的 1 班 →', '清交智慧排課 · 帶入 114-2 的 2 班 →']);
   const checked = page.locator('.pick input:checked');
   await expect(checked).toHaveCount(1);
   await expect(checked).toHaveValue(current);
@@ -886,7 +886,7 @@ test.describe('without JavaScript', () => {
     await page.context().addCookies([{ name: 'uc_shortlist', value: current, domain: '127.0.0.1', path: '/' }]);
     await page.goto(`/shortlist/compare?ids=${other}.${older}`);
     await page.getByRole('link', { name: /回候選清單換班/ }).click();
-    await expect(planLinks(page)).toHaveText('試排 115-1 1 班 →');
+    await expect(planLinks(page)).toHaveText('清交智慧排課 · 帶入 115-1 的 1 班 →');
     await expect(page.getByRole('checkbox')).not.toBeChecked();
     await page.getByRole('link', { name: '恢復預選' }).click();
     await expect(page.getByRole('checkbox')).toBeChecked();
@@ -1102,7 +1102,7 @@ test('on a phone the compare action opens the page and never covers a remove but
     // What is ticked and what the planner would use are both stated before the list.
     await expect(page.locator('.picked > summary')).toHaveText('已選班次・預選最新學期');
     await expect(page.locator('.picked li')).toContainText(['115-1']);
-    await expect(planLinks(page)).toHaveText(['試排 115-1 1 班 →', '試排 114-2 1 班 →']);
+    await expect(planLinks(page)).toHaveText(['清交智慧排課 · 帶入 115-1 的 1 班 →', '清交智慧排課 · 帶入 114-2 的 1 班 →']);
     if (!largeText) await expect(page.locator('.pick input').first()).toBeInViewport({ ratio: 1 });
     const removals = page.locator('.item').getByRole('button', { name: /^移出候選/ });
     await expect(removals).toHaveCount(2);
@@ -1338,7 +1338,7 @@ test('on a desktop the pinned compare row leaves focused controls visible, and l
   }
   // Mid-list, both actions are still in reach.
   await page.locator('.item').last().scrollIntoViewIfNeeded();
-  for (const action of [bar.getByRole('button', { name: '比較所選 4 班' }), bar.getByRole('link', { name: '清交智慧排課' })]) {
+  for (const action of [bar.getByRole('button', { name: '比較所選 4 班' })]) {
     await expect(action).toBeInViewport({ ratio: 1 });
     expect(await uncovered(action)).toBe(true);
   }
@@ -1356,10 +1356,9 @@ test('sections of any school can be compared while the planner scope counts only
   await page.context().addCookies([{ name: 'uc_shortlist', value: `${supported.id}.${other.id}`, domain: '127.0.0.1', path: '/' }]);
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 2, name: /115-1 學期/ })).toContainText('2 班');
-  await expect(planLinks(page)).toHaveText('試排 115-1 1 班 →');
+  await expect(planLinks(page)).toHaveText('清交智慧排課 · 帶入 115-1 的 1 班 →');
   await expect(planLinks(page)).toHaveAttribute('href', '/shortlist/plan?term=115-1');
   await expect(page.locator('.item').filter({ hasText: '排課僅支援清大與陽明交大' })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: '清交智慧排課' })).toHaveAccessibleDescription('清交可排課 與勾選無關');
   await expect(page.locator('.picked li')).toHaveCount(2);
   for (const { title } of [supported, other]) await expect(page.locator('.picked li').filter({ hasText: title })).not.toHaveCount(0);
   await expect(page.locator('.compare-top').getByRole('button', { name: '比較所選 2 班' })).toBeEnabled();
@@ -1398,9 +1397,10 @@ test('a phone shows the first section early, with hours, unknowns and both actio
     const first = page.locator(`#item-${current}`);
     expect((await first.boundingBox())!.y).toBeLessThan(before);
     await expect(first).toBeInViewport({ ratio: 1 });
-    // Compare and plan are one pair on one line, before the list.
-    const [compare, plan] = [page.locator('.compare-top').getByRole('button', { name: '比較所選 4 班' }), page.getByRole('link', { name: '清交智慧排課' })];
-    expect((await compare.boundingBox())!.y).toBe((await plan.boundingBox())!.y);
+    // One action for the ticks, before the list. Planning takes a whole term, so its link names the term and its sections.
+    const compare = page.locator('.compare-top').getByRole('button', { name: '比較所選 4 班' });
+    expect((await compare.boundingBox())!.y).toBeLessThan((await planLinks(page).first().boundingBox())!.y);
+    await expect(page.locator('.compare-top a, .compare-top button')).toHaveCount(1);
     // Periods and published hours stay, and unconfirmed hours and missing facts say so.
     await expect(first.locator('.when')).toContainText('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
     await expect(first.locator('.when')).toContainText('示範館 101');

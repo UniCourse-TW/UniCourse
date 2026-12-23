@@ -220,7 +220,7 @@
         <h2 id="results">{filtered ? '符合的文章' : data.oldest ? '文章' : '最新文章'}<span class="count num">{fmt.format(total)} 篇</span></h2>
       </div>
       <CommunityPostList posts={data.posts.posts} {schoolNames} courseTitles={data.courseTitles} dense label={filtered ? '符合的文章' : '文章'} />
-      {#if invite}<a class="young-note" href="#sparse-title">從推薦課程<span class="nowrap">寫心得 <span aria-hidden="true">↓</span></span></a>{/if}
+      {#if invite}<a class="young-note" href="#sparse-title">從推薦課程<span class="nowrap">寫心得</span></a>{/if}
       {#if pages > 1}
         <footer class="pager">
           <p class="num">第 {fmt.format(first)}–{fmt.format(last)} 篇<span class="sep">·</span>共 {fmt.format(total)} 篇</p>

@@ -1197,10 +1197,11 @@
     .key-bar { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: block; block-size: 0; visibility: hidden; }
     .key-bar.shown { visibility: visible; }
     .key-panel { border: 1px solid var(--line); border-block-start: 0; border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); }
-    .key-panel button { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; min-block-size: var(--target-min); padding: 0 var(--space-2); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+    .key-panel button { display: flex; align-items: center; gap: var(--space-1); inline-size: 100%; min-block-size: var(--target-min); padding: 0 var(--space-1); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
     .key-panel button:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
     .bar-item { display: flex; flex: 1 1 0; align-items: center; gap: var(--space-1); min-inline-size: 0; }
-    .bar-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Two short lines instead of a cut name: 「臺灣師範」 over 「01」. */
+    .bar-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-inline-size: 0; overflow: hidden; font-size: var(--t-xs); line-height: 1.25; text-align: start; word-break: keep-all; overflow-wrap: anywhere; }
     .bar-more { flex: none; color: var(--brand-ink); }
     .key-panel ul { margin: 0; padding: 0 var(--space-2) var(--space-1); border-block-start: 1px solid var(--line); list-style: none; }
     .key-panel a { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }

@@ -98,23 +98,31 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(page.getByText('名額為匯入時資料，非即時', { exact: true })).toBeVisible();
 
   // fixtures/nthu-114-2.json has a 線性代數 offering too, so each term filter shows a different set.
+  // With the filter panel open, menus wait for its one button.
+  const apply = page.getByRole('button', { name: '套用篩選' });
   await term.selectOption('all');
+  await expect(page).not.toHaveURL(/[?&]term=all(&|$)/);
+  await apply.click();
   await expect(page).toHaveURL(/[?&]term=all(&|$)/);
-  await expect(term).toHaveValue('all');
+  await expect(page.locator('select[name=term]')).toHaveValue('all');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(2);
   await page.getByRole('combobox', { name: /^排序/ }).selectOption('enrolled');
   await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
   await expect(page.locator('select[name="sort"]')).toHaveValue('enrolled');
   await expect(page.getByRole('article').first().getByText('115-1')).toBeVisible();
 
+  if (!(await term.isVisible())) await page.getByRole('button', { name: '篩選', exact: true }).click();
   await term.selectOption('114-2');
+  await apply.click();
   await expect(page).toHaveURL(/[?&]term=114-2(&|$)/);
-  await expect(term).toHaveValue('114-2');
+  await expect(page.locator('select[name=term]')).toHaveValue('114-2');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
   await expect(card.getByRole('link', { name: /國立清華大學 114-2/ })).toBeVisible();
   await expect(card.getByText('115-1')).toHaveCount(0);
 
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
   await term.selectOption('115-1');
+  await apply.click();
   await expect(page).toHaveURL(/[?&]term=115-1(&|$)/);
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(1);
   await page.getByRole('link', { name: '線性代數' }).click();
@@ -150,7 +158,7 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(department).toBeVisible();
   await expect(department).toHaveValue('示範數學系');
   await department.fill('數學');
-  await page.getByRole('button', { name: '搜尋', exact: true }).click();
+  await apply.click();
   await expect(page.getByRole('link', { name: '移除篩選：示範數學系' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(1);
 });
@@ -296,6 +304,8 @@ test('preserves search terms typed before hydration', async ({ page }) => {
 });
 
 test('school, term and sort menus keep the keyboard focus and the new result is announced', async ({ page }) => {
+  // With the panel closed, on a wide screen, the menus above the results apply at once.
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
   const status = page.getByRole('status');
   await expect(status).toContainText('全部學期');
@@ -306,7 +316,6 @@ test('school, term and sort menus keep the keyboard focus and the new result is 
   await expect(status).toContainText('依修課人數高到低');
   await expect(sort).toBeFocused();
 
-  await page.getByRole('button', { name: '篩選', exact: true }).click();
   const term = page.getByRole('combobox', { name: /^學期/ });
   await term.focus();
   await term.selectOption('114-2');
@@ -316,7 +325,6 @@ test('school, term and sort menus keep the keyboard focus and the new result is 
   // Without results the form moves into the empty state, and back again: the focus follows the menu.
   const school = page.getByRole('combobox', { name: /^學校/ });
   await page.goto('/?q=線性&term=114-2&school=nthu', { waitUntil: 'networkidle' });
-  await page.getByRole('button', { name: '篩選', exact: true }).click();
   await school.focus();
   await school.selectOption('nycu');
   await expect(status).toContainText('0 班次');
@@ -406,7 +414,7 @@ test('meeting, credits and availability use the full result set, including on a 
       await form.getByLabel('節次代號').fill('4');
       await form.getByLabel('學分', { exact: true }).fill('3');
       await form.getByLabel('匯入時尚有名額').check();
-      await form.getByRole('button', { name: '搜尋所有條件' }).click();
+      await form.getByRole('button', { name: '套用篩選' }).click();
       await expect(page.getByText('共 1 班次', { exact: true })).toBeVisible();
       await expect(page.getByRole('article')).toContainText('線性代數');
       await expect(page.getByRole('link', { name: '移除篩選：週二' })).toBeVisible();
@@ -461,6 +469,8 @@ test('arrowing through schools and editing advanced filters wait for confirmatio
   await school.press('ArrowDown');
   const value = await school.inputValue();
   await school.press('Enter');
+  await expect(page).toHaveURL(start);
+  await form.getByRole('button', { name: '套用篩選' }).click();
   await expect(page).toHaveURL(new RegExp('school=' + value));
   await page.goto('/?school=nthu&term=115-1', { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: '篩選', exact: true }).click();
@@ -468,7 +478,7 @@ test('arrowing through schools and editing advanced filters wait for confirmatio
   await form.getByLabel('學期', { exact: true }).selectOption('all');
   await expect(form.getByRole('status')).toContainText('結果尚未更新');
   await expect(page).toHaveURL('/?school=nthu&term=115-1');
-  await form.getByRole('button', { name: '搜尋所有條件' }).click();
+  await form.getByRole('button', { name: '套用篩選' }).click();
   await expect(page).toHaveURL(/term=all.*day=2/);
   await expect(form.getByRole('status')).toHaveCount(0);
 });
@@ -496,7 +506,7 @@ test('editing a department holds the sort and an empty result keeps its own retu
   await expect(form.getByRole('status')).toContainText('結果尚未更新');
   await page.getByRole('combobox', { name: '排序' }).selectOption('title');
   await expect(page).toHaveURL(start);
-  await form.getByRole('button', { name: '搜尋', exact: true }).click();
+  await form.getByRole('button', { name: '套用篩選' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('查無');
   const empty = page.url();
   expect(new URL(empty).searchParams.get('sort')).toBe('title');

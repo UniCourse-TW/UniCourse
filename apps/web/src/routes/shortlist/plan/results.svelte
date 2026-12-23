@@ -7,7 +7,7 @@
   import PlanOrder, { arrange, type Order } from './order.svelte';
   import Week from './week.svelte';
 
-  let { result, request, current, term, creditGuide, exportable, showMore, retryWithMinimum, stale, pending, restorePrevious, hasError, index = $bindable(), order = $bindable() }: {
+  let { result, request, current, term, creditGuide, exportable, showMore, showSections, retryWithMinimum, stale, pending, restorePrevious, hasError, index = $bindable(), order = $bindable() }: {
     result: PlanResponse;
     stale: boolean;
     pending: boolean;
@@ -21,6 +21,7 @@
     exportable: boolean;
     /** Open the folded conditions before following a link into them. */
     showMore: () => void;
+    showSections: () => void;
     retryWithMinimum: (min: number) => void;
     index: number;
     order: Order;
@@ -235,7 +236,7 @@
         <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
         <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
       {/if}
-      <a href="#sections">更換候選或必留班次</a>
+      <a href="#sections" onclick={showSections}>更換候選或必留班次</a>
       {#if request.unavailable.length}<a href="#blocks" onclick={showMore}>調整保留時段</a>{/if}
       {#if request.travelMinutes}<a href="#travel" onclick={showMore}>檢查跨校緩衝</a>{/if}
     </div>
@@ -249,8 +250,9 @@
           {@const option = result.plans[i]}
           {@const hint = optionHint(i)}
           <button type="button" aria-pressed={i === index} onclick={() => index = i}>
-            <span>方案 {i + 1}</span>
-            <span class="facts ui-tabular"><span>{option.credits} 學分</span>
+            <!-- What a plan offers leads; its number only names the exported file and stays the same in any order. -->
+            <span class="number">方案 {i + 1}</span>
+            <span class="facts ui-tabular"><strong>{option.credits} 學分</strong>
               {#if previews[i].days}<span>{previews[i].days} 天</span>{/if}
               {#if option.uncertain}<span>待確認</span>{/if}</span>
             {#if result.plans[0].credits < result.plans[highest].credits && (i === 0 || option.credits === result.plans[highest].credits)}
@@ -402,7 +404,10 @@
   .option-priority, .option-hint { max-inline-size: 100%; font-size: var(--t-xs); text-wrap: balance; }
   .options button[aria-pressed='true'] { background: var(--brand); color: var(--on-brand); }
   .facts { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
-  [aria-pressed='true'] .facts { color: inherit; }
+  .facts { order: -1; }
+  .facts strong { color: var(--brand-ink); font-size: var(--t-md); }
+  .number { font-size: var(--t-xs); font-weight: 500; color: var(--ink-2); }
+  [aria-pressed='true'] :is(.facts, .facts strong, .number) { color: inherit; }
   .decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); font-size: var(--t-sm); }
   .decide p { flex: 0 1 auto; }
   .zone { margin-block-start: var(--space-1); }

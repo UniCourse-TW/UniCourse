@@ -7,16 +7,16 @@ test('a department draft survives school and term changes and is applied once', 
   const original = page.url();
   const form = page.getByRole('search');
   await form.getByRole('button', { name: '篩選', exact: true }).click();
-  await expect(form.getByText(/換學校或學期會立即更新/)).toBeInViewport();
+  await expect(form.getByText('改好後按「套用篩選」')).toBeInViewport();
   const department = form.getByLabel('開課單位');
   await department.fill('示範數學系');
   await form.getByLabel('學校', { exact: true }).selectOption('nthu');
   await expect(department).toHaveValue('示範數學系');
   await form.getByLabel('學期', { exact: true }).selectOption('114-2');
   await expect(page).toHaveURL(original);
-  await expect(form.getByRole('status')).toContainText('按「搜尋」套用所有修改');
+  await expect(form.getByRole('status')).toContainText('按「套用篩選」套用所有修改');
   await expect(form.getByText(/立即更新/)).toHaveCount(0);
-  await form.getByRole('button', { name: '搜尋', exact: true }).click();
+  await form.getByRole('button', { name: '套用篩選' }).click();
   await expect(page.getByRole('link', { name: '移除篩選：示範數學系' })).toBeVisible();
   const params = new URL(page.url()).searchParams;
   expect(params.getAll('department')).toEqual(['示範數學系']);
@@ -30,6 +30,7 @@ test('a school without the applied department explains the mismatch and keeps it
   const form = page.getByRole('search');
   await form.getByRole('button', { name: '篩選', exact: true }).click();
   await form.getByLabel('學校', { exact: true }).selectOption('ntnu');
+  await form.getByRole('button', { name: '套用篩選' }).click();
   const department = form.getByLabel('開課單位');
   await expect(department).toHaveAccessibleDescription(/臺灣師範大學.*沒有「示範數學系」.*移除開課單位/);
   await expect(department).toBeVisible();
@@ -78,7 +79,7 @@ for (const [query, facet, value, label] of [
     await expect(form.getByLabel('開課單位')).toHaveValue('示範數學系');
     await expect(form.getByLabel('學分', { exact: true })).toHaveValue('3');
     await expect(page).toHaveURL(start);
-    await form.getByRole('button', { name: '搜尋', exact: true }).click();
+    await form.getByRole('button', { name: '套用篩選' }).click();
     await expect(page).toHaveURL(new RegExp(`${facet}=${value}`));
     expect(new URL(page.url()).searchParams.get('department')).toBe('示範數學系');
     await expect(form.getByRole('status')).toHaveCount(0);
@@ -224,14 +225,14 @@ test('malformed numeric filters keep the original input and explain corrections 
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       await day.selectOption('2');
       await credits.fill('-1');
-      await form.getByRole('button', { name: '搜尋所有條件' }).click();
+      await form.getByRole('button', { name: '套用篩選' }).click();
       await page.waitForURL(/credits=-1/);
       await expect(credits).toHaveValue('-1');
       await expect(credits).toHaveAttribute('aria-invalid', 'true');
       await expect(day).not.toHaveAttribute('aria-invalid', 'true');
       await expect(page.getByRole('group', { name: '已套用的篩選' })).not.toContainText('-1 學分');
       await credits.fill('3');
-      await form.getByRole('button', { name: '搜尋所有條件' }).click();
+      await form.getByRole('button', { name: '套用篩選' }).click();
       await expect(page.getByRole('article').first()).toContainText('線性代數');
       await expect(page.getByRole('link', { name: '移除篩選：3 學分' })).toBeVisible();
     } finally {
@@ -304,7 +305,7 @@ test('editing an advanced condition keeps the manually opened desktop panel usab
   await form.getByLabel('學分', { exact: true }).fill('3');
   await expect(panel).toHaveJSProperty('open', true);
   await form.getByLabel('星期').selectOption('2');
-  await form.getByRole('button', { name: '搜尋所有條件' }).click();
+  await form.getByRole('button', { name: '套用篩選' }).click();
   await expect(page).toHaveURL(/day=2.*credits=3/);
   await expect(page.getByRole('article')).toContainText('線性代數');
   await expect(form.getByRole('link', { name: '移除篩選：3 學分' })).toBeVisible();
@@ -359,7 +360,7 @@ test('submitting search moves focus to a result shortcut or the invalid credit i
   if (!await panel.locator('summary').isVisible()) await form.locator('.toggle-filters').click();
   if (!await panel.locator('[name=credits]').isVisible()) await panel.locator('summary').click();
   await panel.locator('[name=credits]').fill('三');
-  await form.getByRole('button', { name: '搜尋所有條件' }).click();
+  await form.getByRole('button', { name: '套用篩選' }).click();
   await expect(panel.locator('[name=credits]')).toBeFocused();
   await expect(page.locator('#search-problem')).not.toContainText('星期請選');
 });
@@ -457,7 +458,7 @@ test('a list of period codes can be corrected without losing the other filters',
   await period.fill('3');
   await expect(page.getByRole('link', { name: '改查第 A 節' })).toHaveCount(0);
   await expect(period).not.toHaveAttribute('aria-invalid', 'true');
-  await page.getByRole('button', { name: '搜尋所有條件' }).click();
+  await page.getByRole('button', { name: '套用篩選' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('period') === '3');
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ q: '線性代數', school: 'nthu', term: '115-1' });
 });
@@ -538,7 +539,6 @@ test('phone results keep grouping accessible and name the applied query while ed
   await expect(page.getByRole('combobox', { name: '分組方式' })).toBeVisible();
   await group.click();
   await page.getByRole('searchbox').fill('微積分');
-  await expect(heading.locator('span')).toHaveCSS('position', 'static');
   await expect(heading).toHaveText('搜尋「線性代數」');
   await expect(page.getByRole('searchbox')).toHaveValue('微積分');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

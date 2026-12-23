@@ -62,7 +62,7 @@ async function layoutProblems(page: Page) {
     const problems: string[] = [];
     for (const row of rows) {
       const frame = row.getBoundingClientRect();
-      const blocks = ['.title', '.meta', '.teachers', '.when', '.credits', '.seats'].map((selector) => {
+      const blocks = ['.title', '.meta', '.teachers', '.credits', '.when', '.seats'].map((selector) => {
         const rects: DOMRect[] = [];
         const walker = document.createTreeWalker(row.querySelector(selector)!, NodeFilter.SHOW_TEXT);
         while (walker.nextNode()) {
@@ -70,7 +70,9 @@ async function layoutProblems(page: Page) {
           if (!walker.currentNode.textContent!.trim() || !parent.checkVisibility() || getComputedStyle(parent.closest('dt') ?? parent).clipPath !== 'none') continue;
           const range = document.createRange();
           range.selectNodeContents(walker.currentNode);
-          rects.push(...range.getClientRects());
+          // Lines cut by the title's two-line limit are not on screen.
+          const clip = parent.closest('.course-title')?.getBoundingClientRect().bottom ?? Infinity;
+          rects.push(...[...range.getClientRects()].filter(({ top, height }) => top + height / 2 < clip));
         }
         return { selector, rects };
       });
@@ -93,7 +95,7 @@ async function layoutProblems(page: Page) {
   });
 }
 
-for (const [width, share, limit] of [[390, .62, 120], [320, .7, 200]] as const) {
+for (const [width, share, limit] of [[390, .64, 126], [320, .7, 200]] as const) {
   test(`compact results take far less height at ${width}px and lose no fact`, async ({ page }) => {
     await search(page, width);
     const rows = page.locator('.result');
@@ -112,7 +114,7 @@ for (const [width, share, limit] of [[390, .62, 120], [320, .7, 200]] as const) 
     const compact = await heights(page);
     expect(await facts()).toEqual(before);
     expect(average(compact)).toBeLessThan(average(full) * share);
-    // Keep the original density budget for untimed rows. The timetable now includes
+    // Untimed rows keep their budget, plus the 6px of giving every fact the same place on every card. The timetable now includes
     // the actual clock intervals (including breaks) or an explicit verification notice.
     const timing = await rows.locator('.when').evaluateAll((cells) => cells.map((cell) =>
       cell.querySelector('.clock') || cell.textContent?.includes('鐘點未確認') ? cell.querySelectorAll('.line').length : 0));

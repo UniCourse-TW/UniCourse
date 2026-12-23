@@ -10,10 +10,18 @@ async function shortlist(page: Page) {
   await page.context().addCookies([{
     name: 'uc_shortlist', value: offerings.map((o) => o.id).join('.'), domain: '127.0.0.1', path: '/'
   }]);
-  await page.goto('/shortlist', { waitUntil: 'networkidle' });
-  await page.getByRole('link', { name: '清交智慧排課' }).click();
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
   await expect(page.getByLabel('排課學期')).toHaveValue('115-1');
+  await openSections(page);
   return offerings;
+}
+
+/** Phones fold the per-section choices while every section is included. */
+async function openSections(page: Page) {
+  await expect(page.getByLabel('排課學期')).toBeEnabled();
+  const list = page.locator('.sections');
+  if (!(await list.evaluate((el: HTMLDetailsElement) => el.open))) await list.locator(':scope > summary').click();
+  await expect(list).toHaveAttribute('open');
 }
 
 const more = (page: Page) => page.locator('.more > details');
@@ -59,6 +67,7 @@ test('cross-school credit reminders follow included sections and the open plan i
     mount(Planner, { target: document.querySelector('main'), props: { offerings, terms: ['115-1'], owner: null } });
   }, { svelte: '/@id/svelte', planner: '/src/routes/shortlist/plan/planner.svelte', offerings });
 
+  await openSections(page);
   const notice = page.locator('.choices .note').filter({ hasText: '跨校同名' });
   await expect(notice).toHaveCount(1);
   await expect(notice).toContainText('「微積分（一）」跨校同名');
@@ -725,7 +734,10 @@ test('wide screens keep the generate action on the first screen without covering
   await solve(page);
   await expect(page.locator('#plan-results')).toBeFocused();
   await expect(page.locator('#result-heading')).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('.week article strong').first()).toBeInViewport({ ratio: 1 });
+  // The clock starts at the earliest class of the week, on whichever day that is.
+  await expect(page.locator('.week .hours span').first()).toBeInViewport({ ratio: 1 });
+  const tops = await page.locator('.week article').evaluateAll((list) => list.map((el) => el.getBoundingClientRect().top));
+  expect(Math.min(...tops)).toBeLessThan(720 - 60);
   const overlap = () => page.evaluate(() => document.querySelector('#generate')!.getBoundingClientRect().bottom
     - document.querySelector('#plan-results')!.getBoundingClientRect().top);
   expect(await overlap()).toBeLessThanOrEqual(0);
@@ -928,6 +940,7 @@ async function openPair(page: Page, plans: (ids: string[]) => PlanResponse['plan
   await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json }));
   await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
   await expect(page.getByLabel('排課學期')).toBeEnabled();
+  await openSections(page);
   return [a, b];
 }
 
@@ -1082,4 +1095,59 @@ test('an empty recalculation can restore the last feasible timetable and selecti
   await page.getByRole('button', { name: '重設條件' }).click();
   await expect(page.getByRole('button', { name: '還原上次條件' })).toHaveCount(0);
   await expect(page.locator('#plan-results')).toHaveCount(0);
+});
+
+test('the wide timetable gives one time one height on every day, and keeps each class readable', async ({ page }) => {
+  const [a, b] = (await shortlist(page)).filter((o) => o.term === '115-1');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const slot = { campus: null, location: '示範館 101', weeks: [], dates: ['2026-09-07'] };
+  const candidate = { uncertain: false, partialDates: false, warnings: [] };
+  const result: PlanResponse = {
+    complete: true, examined: 3, reasons: [],
+    candidates: [
+      { ...candidate, id: a.id, school: a.school, courseCode: a.courseCode, slots: [
+        { ...slot, day: 1, start: 610, end: 660 }, { ...slot, day: 1, start: 670, end: 720 }, { ...slot, day: 3, start: 930, end: 980 }] },
+      // Odd and even weeks may hold two classes at one time: side by side, never on top of each other.
+      { ...candidate, id: b.id, school: b.school, courseCode: b.courseCode, slots: [
+        { ...slot, day: 3, start: 610, end: 660 }, { ...slot, day: 3, start: 930, end: 980, dates: ['2026-09-16'] }] }
+    ],
+    plans: [{ offeringIds: [a.id, b.id], credits: 5, score: 96, uncertain: false, explanations: [] }]
+  };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: result }));
+  await solve(page);
+  const day = (n: number) => page.locator('.week section').nth(n).locator('article');
+  const box = async (n: number, i: number) => (await day(n).nth(i).boundingBox())!;
+  const [monday, morning, left, right] = [await box(0, 0), await box(2, 0), await box(2, 1), await box(2, 2)];
+  expect(Math.abs(monday.y - morning.y)).toBeLessThan(1);
+  // 10:10–12:00 with its break is 110 minutes against 50, and 15:30 is 320 minutes below 10:10.
+  expect(monday.height / morning.height).toBeCloseTo(110 / 50, 1);
+  expect((left.y - morning.y) / morning.height).toBeCloseTo(320 / 50, 1);
+  expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x + 1);
+  await expect(day(0).first().locator('strong')).toHaveText(['10:10–11:00', '11:10–12:00']);
+  await expect(page.locator('.week .hours span').first()).toHaveText('10:00');
+  // Every line inside a block stays inside it.
+  for (const article of await page.locator('.week article').all()) {
+    expect(await article.evaluate((node) => [...node.children].filter((child) => !child.matches('.rest'))
+      .every((child) => child.getBoundingClientRect().bottom <= node.getBoundingClientRect().bottom + 1))).toBe(true);
+  }
+  // Narrow screens keep the day-by-day list.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.week .hours')).toBeHidden();
+  await expect(day(0).first()).toHaveCSS('position', 'static');
+});
+
+test('a phone starts from a one-line list and links into it open it', async ({ page }) => {
+  const [a] = await shortlist(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload({ waitUntil: 'networkidle' });
+  const include = page.getByRole('checkbox', { name: new RegExp(`^納入 ${a.title}`) }).first();
+  await expect(page.locator('.sections')).not.toHaveAttribute('open');
+  await expect(page.locator('.choices')).toContainText(/納入 (\d+) \/ \1 班/);
+  await openSections(page);
+  await include.uncheck();
+  // A choice made there stays in view on the next visit.
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('.sections')).toHaveAttribute('open');
+  await expect(include).not.toBeChecked();
 });

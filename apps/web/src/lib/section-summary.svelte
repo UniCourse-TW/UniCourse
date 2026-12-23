@@ -27,6 +27,8 @@
     /** Leave out what the page already states (a chosen school or term). */
     hideSchool?: boolean;
     hideTerm?: boolean;
+    /** The page already says every section is synthetic. */
+    hideDemo?: boolean;
     /** User-selected view showing meeting times without rooms or departments. Lists without a `lead` (search
         results) also flow the facts onto shared lines on narrow screens. */
     compact?: boolean;
@@ -59,7 +61,7 @@
 
   let {
     offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, seats,
-    compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
+    hideDemo = false, compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
   }: Props = $props();
 
   let dense = $derived(compact && !lead);
@@ -113,7 +115,7 @@
     <svelte:element this={heading} class="title">
       {#if href}<a href={href} aria-label={linkLabel} data-offering={markLink ? offering.id : undefined}>{#if dense}<span class="link-text">{@render titleContent()}</span>{:else}{@render titleContent()}{/if}</a>
       {:else}<span>{@render titleContent()}</span>{/if}
-      {#if offering.isDemo}<Badge label="示範" tone="demo" />{/if}
+      {#if offering.isDemo && !hideDemo}<Badge label="示範" tone="demo" />{/if}
       {#if offering.active === false}<Badge label="已下架" tone="inactive" />{/if}
     </svelte:element>
     <p class="meta">
@@ -226,6 +228,11 @@
     /* A lone line of facts still contains the teacher's target, away from the next result's title. */
     .dense .facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-block-size: calc(var(--hit) - var(--space-2)); }
     .section-summary.dense .facts > .fact { display: flex; flex-wrap: wrap; align-self: auto; align-items: baseline; gap: 0 var(--space-1); max-inline-size: 100%; }
+    /* The same places on every card: teacher and credits share the first line, then the times, then the seats. */
+    .section-summary.dense .facts > .teachers { flex: 1 1 0; order: -2; min-inline-size: 40%; }
+    .section-summary.dense .facts > .teachers.many { flex-basis: 100%; }
+    .section-summary.dense .facts > .credits { order: -1; }
+    .section-summary.dense .facts > .when { flex: 1 0 100%; }
     .dense .teachers dd { align-items: start; }
     .dense .teachers .teacher-name { align-items: start; }
     .dense .teachers.named:not(.above-fold) { margin-block-end: calc(-1 * var(--reach)); }
