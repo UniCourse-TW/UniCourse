@@ -81,6 +81,8 @@
   /** The catalog is unreachable (not a bad query): show the error first and the last results this browser kept. */
   let down = $derived(!result && !invalid);
   let saved = $derived((page.data.shortlist?.ids ?? []).length);
+  // The list is newest first. Keep just one in-row shortcut when several sections are saved.
+  let latestSaved = $derived(page.data.shortlist?.ids.find((id: string) => courses.some((course) => course.id === id)));
   let offline = $state<CachedList | null>(null);
   $effect(() => {
     const key = `search:${page.url.search}`;
@@ -137,7 +139,7 @@
   let enhanced = $state(false);
   let preference = $state<boolean>();
   let narrow = $state(false);
-  let compact = $derived(preference ?? (narrow && totalPages > 1 && courses.length >= 10));
+  let compact = $derived(preference ?? (narrow && courses.length >= 10 && (totalPages > 1 || Boolean(filters.query))));
   onMount(() => {
     enhanced = true;
     const phone = matchMedia('(max-width: 39rem)');
@@ -284,6 +286,8 @@
       {/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
+  {:else if suggested}
+    <a class="text-action" href="#course-keyword">修改原搜尋</a>
   {/if}
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
@@ -405,7 +409,7 @@
     <div id="search-problem">
     {#if search.invalidExtra}
       <EmptyState level={2} title="請檢查進階條件" description={[search.invalidDay && '星期請選週一到週日。', search.invalidCredits && '學分需為非負數。'].filter(Boolean).join('') || '一次請輸入一個節次代號。'}>
-        {#snippet action()}<a class="button primary" href={withoutExtra}>清除時段、學分與名額條件</a>{/snippet}
+        {#snippet action()}<a class="button secondary" href={withoutExtra}>清除時段、學分與名額條件</a>{/snippet}
       </EmptyState>
     {:else if invalid}
       <!-- An input to fix, not an outage: a neutral panel (the field itself carries the error). -->
@@ -591,7 +595,7 @@
           {#snippet teacherText(name: string)}{@render markMatch(name)}{/snippet}
           {#snippet actions()}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/snippet}
         </SectionSummary>
-        {#if page.data.shortlist?.ids.includes(course.id)}
+        {#if latestSaved === course.id}
           <div class="saved-actions">
             <a href="/shortlist">看候選清單（{saved} 班）→</a>
             {#if totalPages > 1}<a href="#search-pagination">跳到分頁 ↓</a>{/if}

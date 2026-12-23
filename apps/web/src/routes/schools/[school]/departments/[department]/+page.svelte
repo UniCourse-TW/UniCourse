@@ -266,6 +266,7 @@
   .table-footer, .timetable-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
   .back-link { display: inline-grid; align-items: center; justify-self: start; min-block-size: var(--target-min); font-size: var(--t-base); }
   .timetable-toolbar { justify-content: start; }
+  :global(html[data-large-text]) .timetable-toolbar :global(.field:has(select[name=sort])) { flex: 1 1 100%; }
   /* Firefox sizes the form to its unwrapped fields unless it may shrink. */
   .timetable-controls { flex: 1 1 100%; min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
   .timetable-controls button { display: inline-grid; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); text-align: center; }

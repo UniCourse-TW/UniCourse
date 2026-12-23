@@ -93,7 +93,15 @@
 
 {#snippet titleContent()}{#if titleText}{@render titleText()}{:else}{offering.title}{/if}{/snippet}
 {#snippet teacherContent(name: string)}{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}{/snippet}
-{#snippet meeting(pieces: string[])}{#each pieces as part, at (at)}{#if at > 0}{' · '}{/if}<span class="part">{part}</span>{/each}{/snippet}
+{#snippet meeting(pieces: string[])}
+  {#each pieces as part, at (at)}
+    <span class="part" class:room={at > 0}>
+      {#each part.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as segment, i (i)}
+        {#if i % 2}<span class="clock">{segment}</span>{:else}{segment}{/if}
+      {/each}
+    </span>
+  {/each}
+{/snippet}
 
 <div class="section-summary" class:compact class:dense class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
   {#if lead}<div class="lead">{@render lead()}</div>{/if}
@@ -176,6 +184,8 @@
   .name { min-inline-size: 0; word-break: normal; overflow-wrap: anywhere; }
   .line { display: block; }
   .part { display: inline-block; max-inline-size: 100%; }
+  .part.room { display: block; color: var(--ink-2); }
+  .clock { display: inline-block; max-inline-size: 100%; }
   .more, .missing, .sep { color: var(--muted); }
   .more { display: inline-block; font-size: var(--t-sm); }
   .folded summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; cursor: pointer; }
@@ -230,7 +240,7 @@
   /* Wide: the four facts in one aligned row. */
   @container (min-width: 46rem) {
     .facts { grid-template-columns: var(--summary-cols, minmax(7rem, 1.1fr) minmax(11rem, 1.8fr) minmax(6.5rem, 0.8fr) minmax(8.5rem, 1fr)); gap: var(--space-1) var(--space-4); }
-    .fact { grid-template-columns: 1fr; gap: 0; }
+    .fact { grid-template-columns: 1fr; gap: 0; align-content: start; }
     .self-page .facts { grid-template-columns: var(--summary-cols-self, minmax(11rem, 1.8fr) minmax(6.5rem, 0.8fr) minmax(8.5rem, 1fr)); }
     .quiet-labels dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }

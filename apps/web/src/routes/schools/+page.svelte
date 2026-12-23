@@ -226,16 +226,18 @@
             <button class="browse-button" type="submit">套用篩選</button>
           </div>
           <p class="browse-note">排序相同時，依學校代碼由小到大排列。</p>
+          <p class="facet-name">教育體系</p>
           <nav class="system-filters" aria-label="依教育體系篩選">
             <a href={systemHref('')} aria-current={!filters.system ? 'true' : undefined}>所有體系 {displayValue(data.total)}</a>
             {#each data.systems as { system, count } (system)}<a href={systemHref(system)} aria-current={filters.system === system ? 'true' : undefined}>{systemLabels[system]} {displayValue(count)}</a>{/each}
           </nav>
+          <p class="facet-name">收錄狀態</p>
           <ul class="system-filters" aria-label="收錄狀態統計" role="list">
             {#each data.counts.filter(({ count }) => count > 0) as { status, count } (status)}
               <li><a href={statusHref(status)} aria-current={filters.status === status ? 'true' : undefined}>{directoryStatusLabels[status]} {displayValue(count)} 所</a></li>
             {/each}
           </ul>
-          {#if data.campusSources}<div class="system-filters"><a href={sourceHref} aria-current={filters.source ? 'true' : undefined}>校方來源 {displayValue(data.campusSources)} 所</a><p class="browse-note">依原始資料來源分類；收錄深度依已收錄的學期數計算。</p></div>{/if}
+          {#if data.campusSources}<p class="facet-name">資料來源</p><div class="system-filters"><a href={sourceHref} aria-current={filters.source ? 'true' : undefined}>校方來源 {displayValue(data.campusSources)} 所</a><p class="browse-note">依原始資料來源分類；收錄深度依已收錄的學期數計算。</p></div>{/if}
         </div>
       </details>
     </form>
@@ -402,6 +404,7 @@
   .table-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
   .legend, .legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; font-size: var(--t-sm); }
   .legend { --heatstrip-empty-line: var(--muted); margin-block: .18rem .35rem; --heatstrip-cell-size: 10px; }
+  .facet-name { margin: var(--space-2) 0 var(--space-1); font-weight: 650; font-size: var(--t-sm); }
   .system-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
   .system-filters a { display: inline-flex; align-items: center; padding-inline: var(--space-2); min-block-size: var(--target-min); border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); font-size: var(--t-sm); text-decoration: none; }
   .system-filters a:hover { text-decoration: underline; }

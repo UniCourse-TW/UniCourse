@@ -419,3 +419,36 @@ test('a suggested section regains focus after visiting a course or the shortlist
   await expect(title).toBeFocused();
   await expect(title).toBeInViewport();
 });
+
+test('editing a suggested search takes the reader straight to their original words', async ({ page }) => {
+  await page.goto('/?q=線代&term=all', { waitUntil: 'networkidle' });
+  const edit = page.getByRole('link', { name: '修改原搜尋' });
+  await expect(edit).toBeInViewport();
+  await edit.click();
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await expect(page.getByRole('searchbox')).toHaveValue('線代');
+});
+
+test('a list of period codes can be corrected without losing the other filters', async ({ page }) => {
+  await page.goto('/?q=線性代數&school=nthu&term=115-1&period=3、A', { waitUntil: 'networkidle' });
+  const period = page.getByLabel('節次代號');
+  await expect(period).toHaveAccessibleDescription('一次查一個節次，例如 3 或 A。');
+  await period.fill('3');
+  await expect(period).not.toHaveAttribute('aria-invalid', 'true');
+  await page.getByRole('button', { name: '搜尋所有條件' }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get('period') === '3');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ q: '線性代數', school: 'nthu', term: '115-1' });
+});
+
+test('only the newest saved result repeats the shortlist shortcut', async ({ page }) => {
+  await page.goto('/?term=all', { waitUntil: 'networkidle' });
+  const rows = page.locator('.results-list article');
+  for (const index of [1, 3]) {
+    const row = rows.nth(index);
+    await row.getByRole('button', { name: /^加入候選/ }).click();
+    await expect(row.locator('.saved-actions')).toBeVisible();
+  }
+  await expect(rows.locator('.saved-actions')).toHaveCount(1);
+  await rows.nth(3).getByRole('button', { name: /^移出候選/ }).click();
+  await expect(rows.nth(1).locator('.saved-actions')).toBeVisible();
+});

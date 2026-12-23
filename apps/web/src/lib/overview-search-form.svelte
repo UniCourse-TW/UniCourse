@@ -60,12 +60,15 @@
   const departmentOptions = $props.id();
   const hintId = `${departmentOptions}-hint`;
   const dayErrorId = `${departmentOptions}-day`;
+  const periodErrorId = `${departmentOptions}-period`;
+  let invalidPeriod = $derived(empty && /[、,，]/u.test(filters?.period ?? ''));
+  let periodError = $derived(invalidPeriod);
   const creditErrorId = `${departmentOptions}-credits`;
   let dayError = $derived(Boolean(invalidDay));
   let creditError = $derived(Boolean(invalidCredits));
   // On first load the native disclosure may already be open. Leave it untouched until
   // hydration has finished, except when a validation error requires it to be open.
-  let advancedOpen = $derived(Boolean(invalidDay || invalidCredits || (collapsible && expanded)));
+  let advancedOpen = $derived(Boolean(invalidDay || invalidCredits || invalidPeriod || (collapsible && expanded)));
   const sortLabelId = `${departmentOptions}-sort`;
   const applyNoteId = `${departmentOptions}-apply`;
   let selectedSchool = $derived(filters?.school ?? '');
@@ -183,9 +186,14 @@
                 </label>
                 {#if dayError}<p id={dayErrorId}>請選週一到週日或不限。</p>{/if}
               </div>
-              <label>節次代號
-                <input name="period" defaultValue={filters.period ?? ''} placeholder="例如 3、A" maxlength="32" />
-              </label>
+              <div class="numeric-field">
+                <label>節次代號
+                  <input name="period" defaultValue={filters.period ?? ''} placeholder="單一代號，例如 3" maxlength="32"
+                    oninput={(event) => periodError = /[、,，]/u.test(event.currentTarget.value)}
+                    aria-invalid={periodError || undefined} aria-describedby={periodError ? periodErrorId : undefined} />
+                </label>
+                {#if periodError}<p id={periodErrorId}>一次查一個節次，例如 3 或 A。</p>{/if}
+              </div>
               <div class="numeric-field">
                 <label>學分
                   <input type="text" name="credits" inputmode="decimal" defaultValue={invalidCredits ?? filters.credits ?? ''} placeholder="不限"
@@ -230,6 +238,7 @@
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
   button:hover { text-decoration: underline; }
   .submit { white-space: nowrap; }
+  form:has(.advanced[open]) .submit { background: var(--panel-raised); border-color: var(--control-line); color: var(--brand-ink); }
   .toggle-filters { display: none; }
   .draft-note a { display: inline-flex; min-block-size: var(--target-min); align-items: center; }
   /* Keep the department beside the other controls when there is room. */

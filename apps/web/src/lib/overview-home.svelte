@@ -255,7 +255,7 @@
     <p class="metadata rank-chart-key">{#if maximum > 0}累計條 0–{displayValue(maximum)} {unranked ? '名' : '人次'}。{/if}{#if hasCapacity && hasEnrollment}名額另標，不列入人次排行。{/if}{#if hasEnrollment && hasPartialTrend}＊＝{partialTermLabel}。{/if}—＝未公布或無法比較。</p>
     <div class="desktop-ranking">
       <DataTable caption={unranked ? rankingTitle : '累計修課人次與最近公布人數'} {columns} {rows}
-        rowKey={(course) => course.latestOfferingId} rowHeaderColumn="course" minWidth="42rem" maxHeight="none" scrollHint={false} showCaption={false}>
+        rowKey={(course) => course.latestOfferingId} rowHeaderColumn="course" pageStickyHead minWidth="42rem" maxHeight="none" scrollHint={false} showCaption={false}>
         {#snippet cell(course, column)}
           {#if column.id === 'rank'}<span class="rank-number">{displayValue(course.rank)}</span>
           {:else if column.id === 'course'}<div class="rank-title">{@render courseTitle(course)}</div>
