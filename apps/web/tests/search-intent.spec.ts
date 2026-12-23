@@ -285,3 +285,18 @@ test('an unsupported shortlist can resume the search or try another school in th
   await expect(page).toHaveURL(original);
   await expect(row.getByRole('button', { name: /^移出候選/ })).toBeVisible();
 });
+
+test('editing an advanced condition keeps the manually opened desktop panel usable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?school=nthu&term=115-1&q=線性', { waitUntil: 'networkidle' });
+  const form = page.getByRole('search');
+  const panel = form.locator('.advanced');
+  await panel.locator('summary').click();
+  await form.getByLabel('學分', { exact: true }).fill('3');
+  await expect(panel).toHaveJSProperty('open', true);
+  await form.getByLabel('星期').selectOption('2');
+  await form.getByRole('button', { name: '搜尋所有條件' }).click();
+  await expect(page).toHaveURL(/day=2.*credits=3/);
+  await expect(page.getByRole('article')).toContainText('線性代數');
+  await expect(form.getByRole('link', { name: '移除篩選：3 學分' })).toBeVisible();
+});

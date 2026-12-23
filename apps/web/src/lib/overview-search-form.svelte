@@ -63,6 +63,8 @@
   const creditErrorId = `${departmentOptions}-credits`;
   let dayError = $derived(Boolean(invalidDay));
   let creditError = $derived(Boolean(invalidCredits));
+  // Native disclosure changes must survive the draft notice replacing the applied filters.
+  let advancedOpen = $derived(Boolean(invalidDay || invalidCredits || (collapsible && expanded)));
   const sortLabelId = `${departmentOptions}-sort`;
   const applyNoteId = `${departmentOptions}-apply`;
   let selectedSchool = $derived(filters?.school ?? '');
@@ -158,7 +160,7 @@
     {#if filters}
       {#if inlineDepartment}{@render departmentField(filters.department)}{/if}
       <div class="form-foot" class:without-chips={!applied || pendingFilters}>
-        <details class="advanced" open={Boolean(invalidDay || invalidCredits || (collapsible && expanded))} oninput={() => pendingFilters = true}>
+        <details class="advanced" bind:open={advancedOpen} oninput={() => pendingFilters = true}>
           <summary>更多篩選{#if advancedCount} <span>（已套用 {advancedCount} 項）</span>{:else}<span class="examples"> · 時段、學分、名額</span>{/if}</summary>
           <div class="advanced-fields">
             {#if !inlineDepartment}{@render departmentField(filters.department)}{/if}
