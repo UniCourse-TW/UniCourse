@@ -168,6 +168,8 @@
     const { clashes, open, clear } = clashSummary(items.map(({ offering }) => offering), week, columns('schedule_overlap'), columns('schedule_unknown').flat());
     if (!clashes.length && !open.length) return [];
     const list = (indexes: number[]) => indexes.map((index) => letters[index]).join('、');
+    // Alone in its term: nothing above is about it.
+    const apart = items.flatMap(({ offering }, i) => items.some((other, j) => j !== i && other.offering.term === offering.term) ? [] : [i]);
     const rest = [...new Set(clear.flat())].sort((a, b) => a - b);
     // 「A、B、D 彼此」 only when every pair among them was compared.
     const all = clear.length === rest.length * (rest.length - 1) / 2;
@@ -175,7 +177,8 @@
       ...clashes.map(([i, j]) => ({ tone: 'warn', text: `${letters[i]} 與 ${letters[j]} 上課時間重疊` })),
       ...(open.length ? [{ tone: 'open', text: `${list(open)} 時間待確認` }] : []),
       ...(!clear.length ? [] : all ? [{ tone: 'clear', text: `${list(rest)} ${rest.length > 2 ? '彼此' : ''}未見重疊` }]
-        : clear.map(([i, j]) => ({ tone: 'clear', text: `${letters[i]} 與 ${letters[j]} 未見重疊` })))
+        : clear.map(([i, j]) => ({ tone: 'clear', text: `${letters[i]} 與 ${letters[j]} 未見重疊` }))),
+      ...(terms.length > 1 ? [{ tone: 'clear', text: apart.length ? `${list(apart)} 為不同學期，未比對` : '不同學期的班次未互相比對' }] : [])
     ];
   });
   /** Rows the glance table already states in full. Phones do not repeat them further down. */
@@ -451,8 +454,10 @@
    * column stay as rows (their content is a chart, not a word).
    */
   function split(rows: Row[]) {
-    if (differencesOnly) return { shown: rows.filter((row) => !same(row)), folded: [] };
-    const folded = rows.filter((row) => !row.matchLabel && same(row));
+    // A clash or an open question points at the times, so they stay in full even when every section shares them.
+    const kept = (row: Row) => row.key === 'schedule' && together.length > 0;
+    if (differencesOnly) return { shown: rows.filter((row) => !same(row) || kept(row)), folded: [] };
+    const folded = rows.filter((row) => !row.matchLabel && same(row) && !kept(row));
     return { shown: rows.filter((row) => !folded.includes(row)), folded };
   }
 
@@ -985,9 +990,8 @@
         <thead><tr role="row"><td></td>{#each items as item, index (item.offering.id)}<th role="columnheader" scope="col"><span class="letter tiny" aria-hidden="true">{letters[index]}</span><span class="cell-name" aria-hidden="true">{tags[index]}</span><span class="sr-only">{letters[index]} {offeringLabel(item.offering)}</span></th>{/each}</tr></thead>
         <tbody>
           {#if together.length}
-            <tr role="row" class="together"><th role="rowheader" scope="row">時段</th><td role="cell" colspan={items.length}>
+            <tr role="row" class="together"><th role="rowheader" scope="row">{#if week.days.length}<a href="#p-schedule" aria-label="看各日時段">時段 <span aria-hidden="true">↓</span></a>{:else}時段{/if}</th><td role="cell" colspan={items.length}>
               {#each together as { tone, text } (text)}<span class={tone}>{text}</span>{/each}
-              {#if week.days.length}<a href="#p-schedule">看各日時段</a>{/if}
             </td></tr>
           {/if}
           {#each glance as row (row.label)}
@@ -1277,8 +1281,9 @@
     .p-row:target { box-shadow: inset 3px 0 var(--brand); }
     .p-row:target .jump-back { display: inline-flex; float: right; margin-inline-start: var(--space-1); }
     .p-row:target :is(dl, .week) { clear: both; }
-    /* Added to the page's own scroll padding, so a jump or a focused link stops below the key. */
-    .p-group h2, .p-cell, .folded li, .p-row, .phone :is(summary, a, button) { scroll-margin-block-start: calc(var(--key-height, 5rem) - var(--space-2)); }
+    /* The fallback is the height of two rows of names, for pages where no script can measure them.
+       Added to the page's own scroll padding, so a jump or a focused link stops below the key. */
+    .p-group h2, .p-cell, .glance [id], .folded li, .p-row, .phone :is(summary, a, button) { scroll-margin-block-start: calc(var(--key-height, 6.75rem) - var(--space-2)); }
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
     .p-row :is(.links a, .sub-link) { min-block-size: var(--target-min); min-inline-size: var(--target-min); }
     .key { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: 2px var(--space-2); margin: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 6px 8px -8px rgb(0 0 0 / .35); font-size: var(--t-sm); font-weight: 500; line-height: 1.4; list-style: none; }
@@ -1292,7 +1297,7 @@
     .glance .warn { background: var(--warn-wash); font-weight: 700; }
     .glance .missing { color: var(--muted); }
     .glance .teacher { justify-content: center; }
-    .glance .together td { padding-block: var(--space-2); text-align: start; }
+    .glance .together td { text-align: start; }
     .together td > span { display: block; }
     .together .warn { padding-inline: var(--space-1); border-radius: var(--radius-control); }
     .together .open { font-weight: 600; }

@@ -272,7 +272,7 @@
           {#if result.plans.length > 1}
             {@const top = result.plans[highest]}
             {#if skipped}
-              <strong>方案 {highest + 1} 有 {top.credits} 學分，但含跨校同名課，通常只能認列一門，所以先打開方案 {index + 1}。</strong>
+              <strong>方案 {highest + 1} 有 {top.credits} 學分，但{repeats[index] ? `跨校同名課只算一門後，沒有比方案 ${index + 1} 多` : '含跨校同名課，通常只能認列一門'}，所以先打開方案 {index + 1}。</strong>
             {:else if highest !== index}
               <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}{repeats[highest] ? '，但含跨校同名課' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
             {:else}
@@ -280,7 +280,7 @@
             {/if}
           {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}還可以搜尋超過 {result.plans[highest].credits} 學分的組合。<span class="sr-only">最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
         </p>
-        {#if skipped}<button type="button" onclick={() => index = highest}>看 {result.plans[highest].credits} 學分的方案 {highest + 1}</button>{/if}
+        {#if skipped}<button type="button" onclick={() => open(highest)}>看 {result.plans[highest].credits} 學分的方案 {highest + 1}</button>{/if}
         {#if nextTarget != null}
           {@const target = nextTarget}
           <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>找超過 {result.plans[highest].credits} 學分的方案</button>

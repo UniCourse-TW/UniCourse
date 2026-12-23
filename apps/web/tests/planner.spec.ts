@@ -109,7 +109,11 @@ test('cross-school credit reminders follow included sections and the open plan i
   const hints = page.locator('.option-hint');
   await expect(page.locator('.option-priority')).toHaveText(['評分優先', '含跨校同名課']);
   await expect(page.locator('.decide')).toContainText('方案 3 有 8 學分，但含跨校同名課，通常只能認列一門，所以先打開方案 1。');
-  await expect(page.getByRole('button', { name: '看 8 學分的方案 3' })).toBeVisible();
+  // Opening it from there moves the reader to that plan, also by keyboard: the button itself goes away.
+  await page.getByRole('button', { name: '看 8 學分的方案 3' }).press('Enter');
+  await expect(page.locator('#plan-detail')).toBeFocused();
+  await expect(page.locator('#plan-detail')).toContainText('方案 3 · 8 學分');
+  await page.getByRole('button', { name: /^方案 1/ }).click();
   await expect(hints).toHaveText(['清華 03', '陽明交大 03']);
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await hints.evaluateAll((items) => items.every((el) =>
@@ -1284,4 +1288,28 @@ test('a gap with no room beside an overlapping class is still told under the wid
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(listed).toBeHidden();
   await expect(page.locator('.week .interval').filter({ hasText: '3 小時 10 分鐘' })).toBeVisible();
+});
+
+test('when every plan repeats a course across schools, the reason compares what they add up to', async ({ page }) => {
+  const course = { classCode: null, term: '115-1', active: true, isDemo: true, instructors: [], sourceUrl: 'https://example.test/', importedAt: '2026-09-01T00:00:00Z' };
+  const offerings = [
+    { ...course, id: '1', sourceId: 'a', school: 'nthu', schoolName: '國立清華大學', courseCode: 'A', title: '物理', credits: 3 },
+    { ...course, id: '2', sourceId: 'b', school: 'nycu', schoolName: '國立陽明交通大學', courseCode: 'B', title: '物理', credits: 3 },
+    { ...course, id: '3', sourceId: 'c', school: 'nthu', schoolName: '國立清華大學', courseCode: 'C', title: '化學', credits: 3 },
+    { ...course, id: '4', sourceId: 'd', school: 'nycu', schoolName: '國立陽明交通大學', courseCode: 'D', title: '化學', credits: 3 }
+  ];
+  await page.goto('/shortlist/plan', { waitUntil: 'networkidle' });
+  await page.evaluate(async ({ svelte, planner, offerings }) => {
+    const { mount } = await import(svelte);
+    const { default: Planner } = await import(planner);
+    mount(Planner, { target: document.querySelector('main'), props: { offerings, terms: ['115-1'], owner: null } });
+  }, { svelte: '/@id/svelte', planner: '/src/routes/shortlist/plan/planner.svelte', offerings });
+  const plan = { uncertain: false, explanations: [] };
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: {
+    complete: true, examined: 1, reasons: [],
+    candidates: offerings.map(({ id, school, courseCode }) => ({ id, school, courseCode, uncertain: false, partialDates: false, warnings: [], slots: [] })),
+    plans: [{ ...plan, offeringIds: ['1', '2', '3'], credits: 9, score: 98 }, { ...plan, offeringIds: ['1', '2', '3', '4'], credits: 12, score: 96 }]
+  } satisfies PlanResponse }));
+  await solve(page);
+  await expect(page.locator('.decide')).toContainText('方案 2 有 12 學分，但跨校同名課只算一門後，沒有比方案 1 多，所以先打開方案 1。');
 });

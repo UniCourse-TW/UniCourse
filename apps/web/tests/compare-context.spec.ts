@@ -154,7 +154,7 @@ test('every jump on a phone keeps the four letters named above the row it opens'
     // Teachers and the other deciding facts are side by side on the first screen, under the key.
     const glance = page.getByRole('table', { name: '重點對照' });
     await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
-    await expect(glance.getByRole('rowheader')).toHaveText(['時段', '教師', '上課日', '滿額率', '學分', '必選修']);
+    await expect(glance.getByRole('rowheader')).toHaveText([/^時段/, '教師', '上課日', '滿額率', '學分', '必選修']);
     await expect(glance.getByRole('row', { name: /^教師/ }).getByRole('cell')).toHaveCount(4);
     const menu = page.getByRole('navigation', { name: '跳到比較項目' });
     for (const [label, target] of [['教師', '#p-teacher'], ['修課人數／名額', '#p-seats'], ['歷年', '#p-course'], ['評價', '#p-reviews'], ['班次資訊與操作', '#compare-sections']]) {
@@ -448,7 +448,11 @@ test.describe('without JavaScript', () => {
     await expect(page).toHaveURL(/[?&]course=DEMO204/);
     await page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).first().click();
     await expect(page).toHaveURL(`${compareUrl(ids, true)}#teacher-${ids[1]}`);
-    await expect(page.locator(`#teacher-${ids[1]}`)).toBeInViewport();
+    // In view and below the pinned letters, not under them.
+    const cell = (await page.locator(`#teacher-${ids[1]}`).boundingBox())!;
+    const key = (await page.getByRole('list', { name: '班次代號' }).boundingBox())!;
+    expect(cell.y).toBeGreaterThanOrEqual(key.y + key.height - 1);
+    expect(cell.y + cell.height).toBeLessThanOrEqual(844);
     await expect(page.getByRole('link', { name: '顯示全部' })).toHaveAttribute('href', compareUrl(ids));
   });
 });
@@ -460,7 +464,7 @@ test('the glance table separates a clash, an open question and times it cannot r
   const ids = [id('nthu', '線性代數'), id('nthu', '藝術與人文導論'), id('ntnu', '資料結構')];
   await page.setViewportSize({ width: 390, height: 844 });
   const glance = page.getByRole('table', { name: '重點對照' });
-  const row = (label: string) => glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).getByRole('cell');
+  const row = (label: string) => glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label }) }).getByRole('cell');
   for (const suffix of ['', '&diff=1']) {
     await page.goto(compareUrl(ids) + suffix, { waitUntil: 'networkidle' });
     // Only the two sections without a readable time are in question. One section alone is compared with nothing.
@@ -468,4 +472,48 @@ test('the glance table separates a clash, an open question and times it cannot r
     // 「未定」 is published, so only the section without any time says 「未公布」.
     await expect(row('上課日')).toHaveText(['二、四', '見下方', '未公布']);
   }
+});
+
+test('two sections that share every time keep the times their clash points at', async ({ page }) => {
+  const [first, second] = await fourIds(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().addCookies([{ name: 'uc_shortlist', value: `${first}.${second}`, domain: '127.0.0.1', path: '/' }]);
+  // The fixtures hold no such pair, so B gets A's times, and the overlap the API would report, on the way to the browser.
+  await page.route('**/shortlist/compare/__data.json*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { nodes: ({ data?: unknown[] } | null)[] };
+    for (const node of body.nodes) {
+      const data = node?.data;
+      if (!data) continue;
+      const offerings = data.filter((value): value is Record<string, number> => Boolean(value) && typeof value === 'object' && 'courseCode' in value! && 'schedule' in value!);
+      const comparison = data.find((value): value is Record<string, number> => Boolean(value) && typeof value === 'object' && 'notes' in value! && 'items' in value!);
+      if (offerings.length < 2 || !comparison) continue;
+      const [a, b] = offerings;
+      Object.assign(b, { schedule: a.schedule, scheduleText: a.scheduleText });
+      const add = (value: unknown) => data.push(value) - 1;
+      const note = add({ kind: add('schedule_overlap'), offeringIds: add([a.id, b.id]), terms: add([]), periods: add([add('3'), add('4')]), day: add(2) });
+      (data[comparison.notes] as number[]).push(note);
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await page.locator('.compare-top').getByRole('button', { name: '比較所選 2 班' }).click();
+  await expect(page).toHaveURL(/\/shortlist\/compare/);
+  const glance = page.getByRole('table', { name: '重點對照' });
+  await expect(glance).toContainText('A 與 B 上課時間重疊');
+  for (const view of ['all', 'differences']) {
+    if (view === 'differences') await page.getByRole('button', { name: '只看差異' }).click();
+    await glance.getByRole('link', { name: '看各日時段' }).click();
+    await expect(page.locator('#p-schedule')).toBeInViewport();
+    await expect(page.locator('#p-schedule')).toContainText('10:10–11:00');
+  }
+});
+
+test('a section alone in its term is said not to be compared beside a finding about the others', async ({ page }) => {
+  const response = await page.request.get(`${API}/api/courses/search`, { params: { limit: '50' } });
+  const { courses } = await response.json() as { courses: { id: string; school: string; term: string; title: string }[] };
+  const id = (term: string, title: string, school = 'nthu') => courses.find((course) => course.term === term && course.title === title && course.school === school)!.id;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl([id('115-1', '線性代數'), id('115-1', '藝術與人文導論'), id('114-2', '線性代數')]), { waitUntil: 'networkidle' });
+  await expect(page.locator('.together span')).toHaveText(['B 時間待確認', 'C 為不同學期，未比對']);
 });
