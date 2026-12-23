@@ -38,6 +38,7 @@ test('one period code with two verified clocks is reported as different, never a
   const noon = [section('nthu', [[2, ['n']]]), section('nycu', [[2, ['n']]])];
   const [day] = compareWeek(noon, true).days;
   expect(day.meetings.map(({ main }) => main)).toEqual(['12:10–13:00', '12:20–13:10']);
+  expect(day.overlaps).toEqual([{ pair: [0, 1], time: '12:20–13:00' }]);
   expect(day.shifted).toEqual([{ pair: [0, 1], period: 'n' }]);
   expect(day.unverified).toEqual([]);
   // The same code and clock at both schools needs no note, and terms are never matched with each other.
@@ -152,4 +153,18 @@ test('a comparison survives a planner reload and term change, including differen
   await expect(page).toHaveURL(href);
   await page.goto('/shortlist/plan?compare=3.3&at=3&diff=1');
   await expect(page.getByRole('link', { name: /回到並排比較/ })).toHaveCount(0);
+});
+
+test('cross-school overlaps use only verified same-term minutes, keeping the break separate', () => {
+  const { days } = compareWeek([
+    section('nycu', [[3, ['2', '3']], [5, ['2']]]),
+    section('nthu', [[3, ['2', '3']], [5, ['3']]]),
+    section('nthu', [[3, ['2']]], '115-2'),
+    section('ntnu', [[3, ['2']]])
+  ], true);
+  expect(days[0].overlaps).toEqual([
+    { pair: [0, 1], time: '09:00–09:50' },
+    { pair: [0, 1], time: '10:10–11:00' }
+  ]);
+  expect(days[1].overlaps).toEqual([]);
 });

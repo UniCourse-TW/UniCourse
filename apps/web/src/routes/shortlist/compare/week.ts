@@ -18,6 +18,8 @@ export interface Day {
   day: number;
   /** In column order, so the letters keep their places from day to day. */
   meetings: Meeting[];
+  /** Intersections of verified weekly times for different schools in one term. */
+  overlaps: { pair: [number, number]; time: string }[];
   /** Pairs that share a period code while at least one clock is unknown: neither a clash nor clear of one. */
   unverified: { pair: [number, number]; pending: number[] }[];
   /** Pairs that share a period code whose verified clocks differ, e.g. 第 n 節 at two schools. */
@@ -51,12 +53,12 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
     }
   });
   const days = [...byDay].sort(([left], [right]) => left - right).map(([day, meetings]) => ({
-    day, meetings, ...(crossSchool ? codeNotes(offerings, day, meetings) : { unverified: [], shifted: [] })
+    day, meetings, ...(crossSchool ? codeNotes(offerings, day, meetings) : { unverified: [], shifted: [], overlaps: [] })
   }));
   return { days, unlisted };
 }
 
-function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]): Pick<Day, 'unverified' | 'shifted'> {
+function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]): Pick<Day, 'unverified' | 'shifted' | 'overlaps'> {
   const of = (index: number) => meetings.filter((meeting) => meeting.index === index);
   const sameCode = (left: Meeting, right: Meeting) => left.periods.some((period) => right.periods.includes(period));
   const unverified = unverifiedMatches(offerings.map(({ school, term }, index) => ({
@@ -68,16 +70,27 @@ function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]):
   }));
 
   const shifted: Day['shifted'] = [];
+  const overlaps: Day['overlaps'] = [];
   for (const [at, left] of meetings.entries()) {
     for (const right of meetings.slice(at + 1)) {
       const [a, b] = [offerings[left.index], offerings[right.index]];
       if (left.pending || right.pending || a.school === b.school || a.term !== b.term) continue;
       const [leftClocks, rightClocks] = [left.main.split('、'), right.main.split('、')];
+      // Each verified interval uses fixed-width HH:MM. Check periods separately to preserve breaks.
+      for (const leftClock of leftClocks) {
+        const [aStart, aEnd] = leftClock.split('–');
+        for (const rightClock of rightClocks) {
+          const [bStart, bEnd] = rightClock.split('–');
+          const start = aStart > bStart ? aStart : bStart;
+          const end = aEnd < bEnd ? aEnd : bEnd;
+          if (start < end) overlaps.push({ pair: [left.index, right.index], time: `${start}–${end}` });
+        }
+      }
       left.periods.forEach((period, position) => {
         const other = right.periods.indexOf(period);
         if (other >= 0 && leftClocks[position] !== rightClocks[other]) shifted.push({ pair: [left.index, right.index], period });
       });
     }
   }
-  return { unverified, shifted };
+  return { unverified, shifted, overlaps };
 }

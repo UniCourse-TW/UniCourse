@@ -81,6 +81,7 @@
   // Keep separate rows for enrollment and capacity. Keep the capacity fallback for schools
   // that publish no enrollment figures, and show the comparable values for the other columns.
   let scaleMax = $derived(seatScale(items));
+  let unknownQuota = $derived(items.some(({ seats }) => seats.enrolled != null && seats.capacity == null));
   let hasTick = $derived(items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled)));
   let showCapacity = $derived(items.some(({ course }) => course.enrolledTotal == null && course.capacityTotal != null));
   /** What the charts of one metric share: every column has the same terms across and the same height. */
@@ -110,7 +111,11 @@
     }
     return `/shortlist/plan${params.size ? '?' + params : ''}`;
   });
-  let legend = $derived(legendNames(items.map((item) => item.offering)));
+  let legend = $derived(legendNames(items.map((item) => item.offering)).map((name, index) => {
+    const { instructors } = items[index].offering;
+    if (!sharedTitle || crossSchool || terms.length > 1 || instructors.length !== 1) return name;
+    return `${name} ${instructors[0]}`;
+  }));
   let sharedTitle = $derived(items.length >= 2 && items.every(({ offering }) => offering.title === items[0].offering.title)
     ? items[0].offering.title : null);
 
@@ -125,9 +130,12 @@
   let week = $derived(compareWeek(items.map(({ offering }) => offering), crossSchool));
   const pairName = ([i, j]: [number, number]) => `${letters[i]}、${letters[j]}`;
   let checkTimes = $derived([...new Set(week.days.flatMap(({ unverified }) => unverified.map(({ pair }) => pairName(pair))))].sort().join(' / '));
+  let overlapping = $derived([...new Set(week.days.flatMap(({ day, overlaps }) =>
+    overlaps.map(({ pair }) => `${pairName(pair)} ${weekday(day)}`)))]);
   /** What equal period codes do and do not say on this day, beside the times they are about. */
-  function dayNotes({ unverified, shifted }: Day) {
+  function dayNotes({ unverified, shifted, overlaps }: Day) {
     return [...new Set([
+      ...overlaps.map(({ pair, time }) => `${pairName(pair)} ${time} 上課時間重疊`),
       ...unverified.map(({ pair, pending }) => `${pairName(pair)} 節次代號相同，${pending.length > 1 ? '鐘點皆' : `${letters[pending[0]]} 鐘點`}未確認`),
       ...shifted.map(({ pair, period }) => `${pairName(pair)} 同為第 ${period} 節，鐘點不同`)
     ])];
@@ -225,7 +233,7 @@
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
         { key: 'schedule', label: '上課時間地點', hint: crossSchool || week.days.some((day) => day.meetings.some((meeting) => meeting.periods.length)) ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const slots = comparisonSlots(item); return slots.length ? `${item.offering.school}|${JSON.stringify(slots)}` : '—'; } },
-        { key: 'seats', label: '修課人數／名額', hint: scaleMax ? `長條滿格＝${scaleMax} 人${hasTick ? '・刻線＝名額' : ''}` : undefined, chart: true, cell: seatsCell, value: seatsValue },
+        { key: 'seats', label: '修課人數／名額', hint: scaleMax ? `長條滿格＝${scaleMax} 人${hasTick ? '・刻線＝名額' : ''}${unknownQuota ? '・斜紋＝名額未公布' : ''}` : undefined, chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
         { key: 'language', label: '授課語言', cell: languageCell, value: (item) => item.offering.language ?? '—' }
@@ -759,6 +767,9 @@
       <section class="notes" aria-label="比較前先看：資料口徑不同的地方">
         {#if warnings.length}
           <ul>
+            {#if overlapping.length}
+              <li class="warn">跨校上課時間重疊：{overlapping.join('、')}。請核對實際上課週次。</li>
+            {/if}
             {#each warnings as note}
               <li class="warn">
                 {#if note.kind === 'different_schools'}跨校比較：節次、學分與人數統計方式不同。{#if checkTimes}{checkTimes} 同日同節次但鐘點未確認，請核對校方課表。{/if}
