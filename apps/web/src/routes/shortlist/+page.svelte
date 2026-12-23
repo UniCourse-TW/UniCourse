@@ -21,6 +21,30 @@
   import type { PageProps } from './$types';
 
   const COMPARE_LIMIT = 4;
+  /**
+   * Two rows on a wide screen: when the action above the list is still in full view at the very end of the page,
+   * the copy after the list says nothing new. Measured, because the height of a row depends on its section.
+   */
+  function spareEnd(end: HTMLElement) {
+    const wide = matchMedia('(min-width: 60rem)');
+    const measure = () => {
+      end.style.display = '';
+      if (!wide.matches || !compareTop) return;
+      const before = compareTop.getBoundingClientRect().top + scrollY;
+      end.style.display = 'none';
+      const furthest = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+      const header = document.querySelector('.site-header');
+      const covered = header && getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0;
+      if (before - furthest < covered) end.style.display = '';
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      removeEventListener('resize', measure);
+    };
+  }
   let { data, form }: PageProps = $props();
   let shortlist = $derived(data.shortlist);
   let items = $derived(data.items);
@@ -419,7 +443,7 @@
       {#if items.length >= 2}
         <!-- Where the compare action above is not pinned, a list longer than a screen ends with it again: the
              count and the action only, since the ticked rows are right above. -->
-        <div class="compare-end" class:pair={items.length === 2} role="group" aria-label="清單末端的比較">
+        <div class="compare-end" {@attach items.length === 2 && spareEnd} role="group" aria-label="清單末端的比較">
           <p class="hint" id="compare-end-hint">{#if enhanced}{@render pickedCount()}{:else}勾選 2–{COMPARE_LIMIT} 班{/if}</p>
           {@render compareAction('compare-end-hint')}
         </div>
@@ -513,10 +537,6 @@
     :global(html:not([data-large-text])) .pinnable .compare-end { display: none; }
     /* Clear the pinned row, even when it wraps onto a second line. */
     :global(html:not([data-large-text])) .item, :global(html:not([data-large-text])) :is(.item, .tools, .term-head) :global(:focus) { scroll-margin-block-start: 6.5rem; }
-  }
-  /* Two rows on a tall wide screen: the action above stays in full view to the end of the page, so once is enough. */
-  @media (min-width: 60rem) and (min-height: 50rem) {
-    :global(html:not([data-large-text])) .compare-end.pair { display: none; }
   }
   @container page (min-width: 44rem) {
     .shortlist-page { gap: var(--space-3); }

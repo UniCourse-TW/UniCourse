@@ -1298,15 +1298,18 @@ test('a two-section desktop list keeps term links clear of the comparison contro
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
   const bar = page.locator('.compare-top');
   const toEnd = () => page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
-  // One comparison action at the end of the page, never two and never half behind the header.
-  await toEnd();
-  await expect(page.locator('.compare-end')).toBeHidden();
+  // The end of the page always has one complete comparison action: the one above the list where it stays in
+  // full view, otherwise the copy after it.
   const compareAll = bar.getByRole('link', { name: '跨學期比較全部 2 班' });
-  await expect(compareAll).toBeInViewport({ ratio: 1 });
-  expect(await uncovered(compareAll)).toBe(true);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await toEnd();
-  await expect(page.locator('.compare-end')).toBeInViewport({ ratio: 1 });
+  const end = page.locator('.compare-end');
+  for (const [height, spare] of [[1000, true], [640, false]] as const) {
+    await page.setViewportSize({ width: 1280, height });
+    await expect(end).toBeVisible({ visible: !spare });
+    await toEnd();
+    const action = spare ? compareAll : end.getByRole('link', { name: '跨學期比較全部 2 班' });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    expect(await uncovered(action)).toBe(true);
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
   for (const link of await planLinks(page).all()) {
     await link.scrollIntoViewIfNeeded();
