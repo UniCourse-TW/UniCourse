@@ -105,6 +105,7 @@
   let sortOptions = $derived(searchSorts.map(({ value, label }) => ({
     value, label: value === 'relevance' ? filters.query ? '關聯性' : '學期新到舊' : label
   })));
+  let pendingFilters = $state(false);
   /** One status for every state of the page: it stays mounted, so each change of the list is read out. */
   let suggested = $derived(isEmpty && search.preview.length > 0 && !pendingFilters);
   let announcement = $derived(pending ? '正在搜尋…' : !result ? '' : suggested ? `原關鍵字無完全相符的班次，建議查詢有 ${search.alternatives[0].total} 班` : isEmpty ? '0 班次，沒有符合條件的課程'
@@ -113,7 +114,6 @@
   // Even a short list can scroll the site navigation out of view on a phone.
   let pinned = $derived(courses.length > 1 || saved > 0);
   let expanded = $state(false);
-  let pendingFilters = $state(false);
 
   // Shortcuts edit the same controls as the menus. With a draft, leave the
   // current result set and URL intact until the whole form is submitted.

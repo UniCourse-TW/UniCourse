@@ -109,23 +109,27 @@
   @container planner (max-width: 17rem) { html:not([data-large-text]) .uc-plan .submit .adjust { display: none; } }
 }
 
-/* Wide screens: the same bar, in one row. Text enlarged past the width of a tablet layout puts it back in the page. */
+/* Give the action its own row above the desktop editor, so it never sits across the initial candidate list.
+   It stays last in keyboard order for submission after editing. */
 @media (min-width: 40.01rem) and (min-height: 35rem) {
   .uc-plan .submit > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); }
   @container planner (min-width: 37rem) {
+    html:not([data-large-text]) .uc-plan #plan-settings { display: flex; flex-direction: column; }
     html:not([data-large-text]) .uc-plan .to-generate { display: none; }
     html:not([data-large-text]) .uc-plan .submit {
       position: sticky;
-      inset-block-end: 0;
+      order: -1;
+      inset-block-start: 0;
+      margin-block: var(--space-2);
       z-index: 4;
       flex-wrap: nowrap;
       padding-block: var(--space-2);
       border: 1px solid var(--brand-ring);
-      box-shadow: 0 -8px 12px -10px rgb(0 0 0 / 0.3);
+      box-shadow: 0 8px 12px -10px rgb(0 0 0 / 0.3);
     }
     html:not([data-large-text]) .uc-plan .submit .primary { flex: none; inline-size: auto; }
-    html:not([data-large-text]) .uc-plan fieldset :is(a, button, input, select, summary, h2, section) { scroll-margin-block-end: 7rem; }
+    html:not([data-large-text]) .uc-plan fieldset :is(a, button, input, select, summary, h2, section) { scroll-margin-block-start: 7rem; }
   }
-  /* After searching, keep the submit row in view above the focused results, clear of the sticky site header. */
+  /* Keep the submit action in reach when the result has just received focus. */
   .uc-plan #plan-results { scroll-margin-block-start: 5rem; }
 }

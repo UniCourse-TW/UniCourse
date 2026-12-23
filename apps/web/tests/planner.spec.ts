@@ -653,7 +653,9 @@ test('wide screens keep the generate action on the first screen without covering
     if (size === '100%') {
       // The minimum decides what is searched for, so it is readable at once and comes before the display order.
       const input = await box(min);
-      expect(input.y + input.height).toBeLessThan((await box(bar)).y);
+      const action = await box(bar);
+      expect(input.y).toBeGreaterThanOrEqual(action.y + action.height);
+      expect(input.y + input.height).toBeLessThanOrEqual(height);
     }
     expect((await box(min)).y).toBeLessThan((await box(order)).y);
     // Tab down to the button and back up. Nothing focused may sit behind the bar or the site header.
@@ -667,7 +669,7 @@ test('wide screens keep the generate action on the first screen without covering
           if (bar.contains(focused)) return 'bar';
           if (focused.matches('.term select')) return 'start';
           const { top, bottom } = focused.getBoundingClientRect();
-          const covered = bottom > bar.getBoundingClientRect().top + 1
+          const covered = top < bar.getBoundingClientRect().bottom - 1 || bottom > innerHeight + 1
             || top < document.querySelector('.site-header')!.getBoundingClientRect().bottom - 1;
           return covered ? `covered: ${focused.getAttribute('aria-label') ?? focused.textContent}` : 'clear';
         });
