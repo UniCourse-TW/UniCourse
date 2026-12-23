@@ -181,3 +181,11 @@ test('a mixed meeting keeps its known overlap and flags only the unverified peri
   expect(day.unverified).toEqual([]);
   expect(day.shifted).toEqual([]);
 });
+
+test('removing the other school keeps verified parts of a mixed meeting', () => {
+  const own = [section('nthu', [[3, ['2', 'X']]]), section('nthu', [[3, ['3']]])];
+  const before = compareWeek([...own, section('nycu', [[3, ['2']]])], true).days[0];
+  const after = compareWeek(own, false).days[0];
+  expect(after.meetings).toEqual(before.meetings.filter(({ index }) => index < own.length));
+  expect(after.overlaps).toEqual([]);
+});

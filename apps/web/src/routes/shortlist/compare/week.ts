@@ -46,7 +46,7 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
       const { day, location } = slot;
       const { periods, times, clocks } = periodTimes(offering.school, offering.term, slot.periods);
       // In mixed slots keep verified periods in the comparison, and flag only the unknown codes.
-      const mixed = crossSchool && !clocks && times.some(Boolean);
+      const mixed = !clocks && times.some(Boolean);
       if (mixed) {
         byDay.set(day, [...(byDay.get(day) ?? []), {
           index, main: times.filter(Boolean).join('、'), pending: false,

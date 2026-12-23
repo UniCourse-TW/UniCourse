@@ -137,6 +137,21 @@
   }
 
   let enhanced = $state(false);
+  let queryFits = $state(false);
+  // Only omit the duplicate heading text while the entire applied query is visible.
+  $effect(() => {
+    queryFits = false;
+    if (!enhanced || !narrow || !result?.total || !filters.query || pendingFilters) return;
+    const input = document.getElementById('course-keyword');
+    if (!(input instanceof HTMLInputElement) || input.value !== filters.query) return;
+    const measure = () => {
+      queryFits = input.clientWidth > 0 && input.scrollWidth <= input.clientWidth;
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(input);
+    measure();
+    return () => observer.disconnect();
+  });
   let preference = $state<boolean>();
   let narrow = $state(false);
   let longPhoneList = $derived(narrow && courses.length >= 5);
@@ -279,7 +294,7 @@
 <header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
   <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
     title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : suggested ? `搜尋建議「${filters.query}」` : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
-    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:repeat={!pendingFilters && enhanced}>「{filters.query}」</span>{/if}</h1>
+    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class:repeat={queryFits && !pendingFilters}>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
       {#if enhanced && (courses.length > 1 || compact)}
@@ -819,7 +834,8 @@
   }
   @media (max-width: 37rem) {
     h1 { font-size: var(--t-2xl); }
-    /* The input shows the search. Restore its heading text when the input becomes an unsent draft. */
+    .has-results h1 { display: block; }
+    .has-results h1 span { font-size: var(--t-base); }
     .repeat { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .result-top > details > summary { min-inline-size: var(--target-min); }
     .result-top.short-sort > :global(.field) { flex: 1 1 max(6.75rem, 128px); min-inline-size: min(100%, max(6.75rem, 128px)); }

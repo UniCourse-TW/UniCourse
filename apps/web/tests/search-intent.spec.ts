@@ -520,3 +520,17 @@ test('phone results keep grouping accessible and name the applied query while ed
   await expect(page.getByRole('searchbox')).toHaveValue('微積分');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('a long single-result query stays readable when the phone input clips it', async ({ page }) => {
+  const query = 'Introduction to Programming (Demo)';
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/?q=' + encodeURIComponent(query) + '&term=115-1', { waitUntil: 'networkidle' });
+  await expect(page.locator('.results-list article')).toHaveCount(1);
+  const field = page.getByRole('searchbox');
+  expect(await field.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading.locator('span')).toHaveCSS('position', 'static');
+  await expect(heading).toHaveText('搜尋「' + query + '」');
+  expect(await heading.evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
