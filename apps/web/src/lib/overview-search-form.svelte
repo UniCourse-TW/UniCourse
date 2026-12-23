@@ -61,7 +61,7 @@
   const hintId = `${departmentOptions}-hint`;
   const dayErrorId = `${departmentOptions}-day`;
   const periodErrorId = `${departmentOptions}-period`;
-  let invalidPeriod = $derived(empty && /[、,，]/u.test(filters?.period ?? ''));
+  let invalidPeriod = $derived(/[、,，]/u.test(filters?.period ?? ''));
   let periodError = $derived(invalidPeriod);
   const creditErrorId = `${departmentOptions}-credits`;
   let dayError = $derived(Boolean(invalidDay));

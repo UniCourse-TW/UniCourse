@@ -137,8 +137,13 @@ export function scheduleSlots(source: Source, compareTerm?: string, compact = fa
     if (typeof slot === 'string') return { time: compareTerm ? `${slot}（起訖時間未確認）` : slot };
     const day = weekday(slot.day);
     const timetable = compareTerm ?? (school === 'nycu' || school === 'nthu' ? term : undefined);
-    const { periods, clocks } = periodTimes(school, timetable ?? '', slot.periods);
-    if (timetable && (compareTerm || !compact || !clocks)) {
+    const { periods, clocks, times } = periodTimes(school, timetable ?? '', slot.periods);
+    if (compact && !clocks) {
+      const labels = periods.map((code, i) => times[i] ? `${code} 節 ${times[i]}` : `${code} 節鐘點未確認`);
+      const time = times.some(Boolean) ? labels.join('、') : `第 ${periods.join('、')} 節（鐘點未確認）`;
+      return { time: `${day} ${time}`, location: slot.location };
+    }
+    if (timetable) {
       return { time: `${day} 第 ${periods.join('、')} 節（${clocks ?? '起訖時間未確認'}）`, location: slot.location };
     }
     return { time: `${day} ${periodText(school, periods)}`, location: slot.location };

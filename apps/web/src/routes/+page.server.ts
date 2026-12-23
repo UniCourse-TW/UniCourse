@@ -4,7 +4,7 @@ import { safeNext } from '$lib/community-paths';
 import { coverage, hasImportedOfferings } from '$lib/institutions';
 import { overviewSearchHref, searchExamples, searchPageSize, searchSorts, type OverviewSearchFilters } from '$lib/overview-paths';
 import { catalog } from '$lib/server/catalog';
-import { searchSuggestions } from '$lib/server/search-suggestion';
+import { equivalentSpelling, searchSuggestions } from '$lib/server/search-suggestion';
 import type { Actions, PageServerLoad } from './$types';
 
 function editDistance(left: string, right: string) {
@@ -108,6 +108,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   // Keep malformed input for correction, separate from the applied filters and their URLs.
   const invalidDay = extra.day != null && (!Number.isInteger(extra.day) || extra.day < 1 || extra.day > 7) ? day : undefined;
   const invalidCredits = extra.credits != null && (!Number.isFinite(extra.credits) || extra.credits < 0) ? credits : undefined;
+  const invalidPeriod = /[、,，]/u.test(extra.period ?? '');
   const filters: OverviewSearchFilters = {
     query, school, department, term, sort, group, ...extra,
     day: invalidDay ? undefined : extra.day,
@@ -116,9 +117,21 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const options = terms?.data ?? [];
   const courseScope = { school: school || undefined, term: term === 'all' ? undefined : term, department: department || undefined };
   const scope = { ...courseScope, ...extra };
-  const result = invalidDay || invalidCredits ? null : await client.GET('/api/courses/search', {
-    params: { query: { ...scope, q: query || undefined, sort, offset: (page - 1) * searchPageSize } }
+  const search = (keyword: string) => client.GET('/api/courses/search', {
+    params: { query: { ...scope, q: keyword || undefined, sort, offset: (page - 1) * searchPageSize } }
   }).catch(() => null);
+  let result = invalidDay || invalidCredits || invalidPeriod ? null : await search(query);
+  let matchedSpelling: string | undefined;
+  if (result?.data?.total === 0) {
+    const equivalent = equivalentSpelling(query);
+    if (equivalent !== query) {
+      const match = await search(equivalent);
+      if (match?.data?.total) {
+        result = match;
+        matchedSpelling = equivalent;
+      }
+    }
+  }
   const totalPages = Math.max(1, Math.ceil((result?.data?.total ?? 0) / searchPageSize));
   if (result?.data && page > totalPages) redirect(307, overviewSearchHref({ ...filters, page: totalPages }));
 
@@ -193,7 +206,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
   const [allTerms, allSchools, everywhere, withoutExtra] = await widerCounts;
-  const invalid = Boolean(invalidDay || invalidCredits || result?.response.status === 400);
+  const invalid = Boolean(invalidDay || invalidCredits || invalidPeriod || result?.response.status === 400);
 
   return {
     schools: schools?.data ?? [],
@@ -201,7 +214,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     content: {
       kind: 'search' as const, filters, page, totalPages, result: result?.data ? { ...result.data, courses: result.data.courses.slice(0, searchPageSize) } : null,
       alternatives, preview, departmentProblem, suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
-      invalid, invalidDay, invalidCredits,
+      invalid, invalidDay, invalidCredits, invalidPeriod, matchedSpelling,
       invalidExtra: invalid && hasExtra && !/[\r\n]/.test(query) && Array.from(query).length <= 100,
       departments: departments?.data ?? [...new Set((result?.data?.courses ?? []).flatMap((course) => course.department ? [course.department] : []))].sort()
     }

@@ -30,10 +30,25 @@ function titleVariants(text: string) {
   return [`${title}（${part}）`, `${title}(${part})`, title + part].filter((name) => name !== text);
 }
 
+const halfWidth = (text: string) => text.replace(/[Ａ-Ｚａ-ｚ０-９－]/gu, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+
+/** Try only a spelling equivalent, and only after the original query missed.
+ * A different school, term, course name or section must remain an explicit choice. */
+export function equivalentSpelling(query: string) {
+  const ascii = halfWidth(query);
+  const code = /^([a-z]{1,10})\s*(\d{2,12})$/i.exec(ascii);
+  if (code) return code[1] + code[2];
+  // Prefer the compact full-width title, then its ASCII counterpart.
+  if (/[（(][一二三四五六七八九十][）)]$/u.test(query)) {
+    return titleVariants(query).find((variant) => /[）)]$/u.test(variant)) ?? query;
+  }
+  return query;
+}
+
 export function searchSuggestions(query: string, school: string, schools: School[], day?: number, credits?: number, instructor?: string) {
-  // Preserve the submitted spelling. Only the proposed link may normalize full-width ASCII.
+  // Keep the original input for suggestions that still require confirmation.
   const original = query;
-  query = query.replace(/[Ａ-Ｚａ-ｚ０-９－]/gu, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  query = halfWidth(query);
   const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day, units = credits, teacher = instructor, classCode = '') =>
     ({ query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher, classCode });
   const code = /^([a-z]{1,10})[\s-]+(\d{2,12})$/i.exec(query);

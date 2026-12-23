@@ -43,12 +43,13 @@
   /** Surface the catalog default explicitly so it is easy to widen the search. */
   let termDefault = $derived(filters.term !== 'all' && !page.url.searchParams.get('term'));
   let courses = $derived(result?.courses ?? []);
-  let enrollmentMax = $derived(Math.max(1, result?.seatScale ?? 0, ...courses.flatMap((course) =>
+  let measuredCourses = $derived(courses.length ? courses : search.preview);
+  let enrollmentMax = $derived(Math.max(1, result?.seatScale ?? 0, ...measuredCourses.flatMap((course) =>
     [course.enrolled ?? 0, reportedCapacity(course) ?? 0])));
-  let hasEnrollment = $derived(courses.some((course) => course.enrolled != null));
-  let hasCapacity = $derived(courses.some((course) => reportedCapacity(course) != null));
-  let missingQuota = $derived(courses.some((course) => course.enrolled != null && reportedCapacity(course) == null));
-  let hasOverCapacity = $derived(courses.some((course) => {
+  let hasEnrollment = $derived(measuredCourses.some((course) => course.enrolled != null));
+  let hasCapacity = $derived(measuredCourses.some((course) => reportedCapacity(course) != null));
+  let missingQuota = $derived(measuredCourses.some((course) => course.enrolled != null && reportedCapacity(course) == null));
+  let hasOverCapacity = $derived(measuredCourses.some((course) => {
     const capacity = reportedCapacity(course);
     return course.enrolled != null && capacity != null && course.enrolled > capacity;
   }));
@@ -303,6 +304,9 @@
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
   {/if}
+  {#if search.matchedSpelling}
+    <p class="dek">原寫法沒有相符班次，已用「{search.matchedSpelling}」搜尋。其他條件不變。</p>
+  {/if}
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
   <p class="dek">
@@ -373,8 +377,8 @@
 
 {#snippet meterKey()}
   <p class="meter-key">
-    {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（全部結果）</span>{/if}
-    {#if (hasEnrollment || hasCapacity) && !longPhoneList}<span>匯入時資料，非即時名額</span>{/if}
+    {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（{courses.length ? '全部結果' : '預覽班次'}）</span>{/if}
+    {#if hasEnrollment || hasCapacity}<span>匯入時資料，非即時名額</span>{/if}
     {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
     {#if missingQuota}<span>斜紋＝名額未公布</span>{/if}
     {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘色段＝超額</span>{/if}
@@ -422,8 +426,15 @@
   {#if !result}
     <div id="search-problem">
     {#if search.invalidExtra}
-      <EmptyState level={2} title="請檢查進階條件" description={[search.invalidDay && '星期請選週一到週日。', search.invalidCredits && '學分需為非負數。'].filter(Boolean).join('') || '一次請輸入一個節次代號。'}>
-        {#snippet action()}<a class="button secondary" href={withoutExtra}>清除時段、學分與名額條件</a>{/snippet}
+      <EmptyState level={2} title="請檢查進階條件" description={[search.invalidDay && '星期請選週一到週日。', search.invalidCredits && '學分需為非負數。', search.invalidPeriod && '一次請輸入一個節次代號。'].filter(Boolean).join('') || '請檢查時段、學分和名額條件。'}>
+        {#snippet action()}
+          {#if search.invalidPeriod && !search.invalidDay && !search.invalidCredits && !pendingFilters}
+            {#each [...new Set(filters.period?.split(/[、,，]/u).map((value) => value.trim()).filter(Boolean))] as period}
+              <a class="button secondary" href={overviewSearchHref({ ...filters, period })}>改查第 {period} 節</a>
+            {/each}
+          {/if}
+          <a class="button secondary" href={withoutExtra}>清除時段、學分與名額條件</a>
+        {/snippet}
       </EmptyState>
     {:else if invalid}
       <!-- An input to fix, not an outage: a neutral panel (the field itself carries the error). -->
@@ -471,9 +482,10 @@
               <h2>預覽{alternative.classCode ? `班次 ${alternative.classCode}` : ` ${search.preview.length} 班`}{alternative.instructor ? ` · ${alternative.query} · ${alternative.instructor}` : ''}</h2>
               <a class="text-action" href="#course-keyword">修改原搜尋</a>
             </div>
+            {@render meterKey()}
             {#each search.preview as course (course.id)}
               <article>
-                <SectionSummary offering={course} linkLabel={which(course)} heading="h3" markLink linkTeachers>
+                <SectionSummary offering={course} scaleMax={enrollmentMax} linkLabel={which(course)} heading="h3" markLink linkTeachers>
                   {#snippet actions()}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/snippet}
                 </SectionSummary>
               </article>
@@ -563,7 +575,7 @@
       <div class="result-guide">
         {#if longPhoneList && (hasEnrollment || hasCapacity)}
           <details class="meter-help">
-            <summary>人數怎麼看 <span>匯入時資料，非即時名額</span></summary>
+            <summary>人數怎麼看 <span>非即時</span></summary>
             {@render meterKey()}
           </details>
         {:else}

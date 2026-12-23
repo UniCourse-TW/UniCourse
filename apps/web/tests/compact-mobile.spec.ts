@@ -108,7 +108,16 @@ for (const [width, share, limit] of [[390, .62, 120], [320, .7, 200]] as const) 
     const compact = await heights(page);
     expect(await facts()).toEqual(before);
     expect(average(compact)).toBeLessThan(average(full) * share);
-    expect(Math.max(...compact)).toBeLessThanOrEqual(limit);
+    // Keep the original density budget for untimed rows. The timetable now includes
+    // the actual clock intervals (including breaks) or an explicit verification notice.
+    const timing = await rows.locator('.when').evaluateAll((cells) => cells.map((cell) =>
+      cell.querySelector('.clock') || cell.textContent?.includes('鐘點未確認') ? cell.querySelectorAll('.line').length : 0));
+    expect(timing).toHaveLength(compact.length);
+    compact.forEach((height, i) => expect(height).toBeLessThanOrEqual(limit + (timing[i] ? 20 * (1 + timing[i]) : 0)));
+    const math = rows.filter({ hasText: '線性代數' }).filter({ hasText: '115-1' });
+    await expect(math.locator('.when')).toContainText('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
+    await expect(math.locator('.when')).toContainText('週四 第 3 節（10:10–11:00）');
+    await expect(rows.filter({ hasText: '鐘點未確認' }).first()).toBeVisible();
     await toggle(page).click();
     expect(await heights(page)).toEqual(full);
   });
@@ -133,7 +142,10 @@ for (const [width, scale] of [[390, 1], [320, 1], [768, 1], [390, 2], [320, 2]] 
     await compactOn(page);
     expect(await targetProblems(page)).toEqual([]);
     expect(await layoutProblems(page)).toEqual([]);
-    const tracks = await page.locator('.result .meter').evaluateAll((bars) => bars.map((bar) => Math.round(bar.getBoundingClientRect().width)));
+    const tracks = await page.locator('.result .meter').evaluateAll((bars) => bars.map((bar) => {
+      const { left, width } = bar.getBoundingClientRect();
+      return [Math.round(left), Math.round(width)].join('/');
+    }));
     expect(tracks.length).toBeGreaterThan(1);
     expect(new Set(tracks).size).toBe(1);
   });

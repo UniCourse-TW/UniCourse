@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { searchSuggestions } from '../src/lib/server/search-suggestion';
+import { equivalentSpelling, searchSuggestions } from '../src/lib/server/search-suggestion';
 
 test('a department draft survives school and term changes and is applied once', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -153,18 +153,18 @@ test('large text keeps the query in one field and the clear button finger-sized'
 });
 
 test('a missed course code or two keywords offer counted choices without submitting them', async ({ page }) => {
-  for (const code of ['DEMO+201', 'demo-201']) {
-    await page.goto('/?q=' + code + '&term=115-1&school=nthu');
-    const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
-    await expect(link).toHaveAccessibleName('DEMO201 1 班');
-    await link.click();
-    await expect(page.locator('.results-list article')).toContainText('線性代數');
-  }
+  await page.goto('/?q=demo-201&term=115-1&school=nthu');
+  const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
+  await expect(link).toHaveAccessibleName('DEMO201 1 班');
+  await link.click();
+  await expect(page.locator('.results-list article')).toContainText('線性代數');
   await page.goto('/?q=線性代數+王示範&term=115-1&school=nthu&credits=3');
   const links = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
   await expect(links).toHaveCount(3);
   await expect(links.first()).toHaveAccessibleName('線性代數・教師 王示範 1 班');
-  await expect(page.getByRole('region', { name: '建議班次' }).getByRole('article')).toContainText('王示範');
+  const preview = page.getByRole('region', { name: '建議班次' });
+  await expect(preview.getByRole('article')).toContainText('王示範');
+  await expect(preview.locator('.scale-full')).toHaveText('長條滿格＝60 人（預覽班次）');
   await expect(links.nth(1)).toHaveAccessibleName('線性代數 1 班');
   await expect(links.last()).toHaveAccessibleName(/王示範 [1-9]\d* 班/);
   await expect(page.getByRole('searchbox')).toHaveValue('線性代數 王示範');
@@ -443,9 +443,17 @@ test('editing a suggested search takes the reader straight to their original wor
 
 test('a list of period codes can be corrected without losing the other filters', async ({ page }) => {
   await page.goto('/?q=線性代數&school=nthu&term=115-1&period=3、A', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('無法使用這個搜尋條件');
+  await expect(page.getByText('0 班次', { exact: true })).toHaveCount(0);
+  for (const code of ['3', 'A']) {
+    const link = page.getByRole('link', { name: `改查第 ${code} 節` });
+    const url = new URL((await link.getAttribute('href'))!, page.url());
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ q: '線性代數', school: 'nthu', term: '115-1', period: code });
+  }
   const period = page.getByLabel('節次代號');
   await expect(period).toHaveAccessibleDescription('一次查一個節次，例如 3 或 A。');
   await period.fill('3');
+  await expect(page.getByRole('link', { name: '改查第 A 節' })).toHaveCount(0);
   await expect(period).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByRole('button', { name: '搜尋所有條件' }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get('period') === '3');
@@ -465,8 +473,21 @@ test('only the newest saved result repeats the shortlist shortcut', async ({ pag
   await expect(rows.nth(1).locator('.saved-actions')).toBeVisible();
 });
 
-test('full-width codes and weekday spellings preserve the original input until applied', async ({ page }) => {
-  for (const [query, expected] of [['ＤＥＭＯ２０１', 'DEMO201'], ['線代 星期二', '線性代數・週二'], ['禮拜二 線代', '線性代數・週二']]) {
+test('full-width codes resolve directly while weekday suggestions wait for confirmation', async ({ page }) => {
+  expect(equivalentSpelling('微積分 （一）')).toBe('微積分（一）');
+  expect(equivalentSpelling('微積分 (一)')).toBe('微積分（一）');
+  expect(equivalentSpelling('微積分（二）')).toBe('微積分(二)');
+  for (const unchanged of ['DEMO201 01', '線代', '線代 清大', '微積分一', 'DEMO-201']) {
+    expect(equivalentSpelling(unchanged)).toBe(unchanged);
+  }
+  for (const query of ['ＤＥＭＯ２０１', 'DEMO 201']) {
+    await page.goto('/?term=115-1&school=nthu&sort=enrolled&q=' + encodeURIComponent(query));
+    await expect(page.getByRole('searchbox')).toHaveValue(query);
+    await expect(page.locator('.results-list article')).toContainText('線性代數');
+    await expect(page.locator('.search-header')).toContainText('已用「DEMO201」搜尋');
+    expect(new URL(page.url()).searchParams.get('q')).toEqual(query);
+  }
+  for (const [query, expected] of [['線代 星期二', '線性代數・週二'], ['禮拜二 線代', '線性代數・週二']]) {
     await page.goto('/?term=115-1&q=' + encodeURIComponent(query));
     await expect(page.getByRole('searchbox')).toHaveValue(query);
     const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');

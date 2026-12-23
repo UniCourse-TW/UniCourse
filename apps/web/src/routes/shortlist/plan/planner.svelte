@@ -263,7 +263,7 @@
       <!-- One order for reading, tabbing and phones: term, credits, sections, then the conditions most plans leave alone. -->
       <div class="editor">
         <section class="panel settings" aria-labelledby="credit-range">
-          <h2 id="credit-range">學分範圍</h2>
+          <h2 id="credit-range">想排幾學分？</h2>
           <div class="limits">
             <label>最低學分<input id="min-credits" type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : impossible ? 'credit-gap' : settings.minCredits === 0 ? 'credit-help' : undefined} bind:value={settings.minCredits} /></label>
             <label>最高學分<input type="number" inputmode="decimal" required min="0" max="60" step="0.01" aria-invalid={inverted || undefined} aria-describedby={inverted ? 'credit-error' : undefined} bind:value={settings.maxCredits} /></label>
@@ -282,7 +282,10 @@
             <!-- Something to try, not advice: these sections may all meet at the same time. -->
             {#if creditGuide.pair && settings.minCredits !== creditGuide.pair}
               {@const target = creditGuide.pair}
-              <button type="button" onclick={() => setTarget(target)}>試排至少 {target} 學分（未排除衝堂）</button>
+              <button type="button" onclick={() => setTarget(target)}>至少兩班 · 試排至少 {target} 學分</button>
+            {/if}
+            {#if creditGuide.pair && settings.minCredits === 0}
+              <button type="button" aria-pressed={order === 'credits'} onclick={() => order = order === 'credits' ? 'rank' : 'credits'}>先看高學分</button>
             {/if}
             {#if creditGuide.total >= 18}
               <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>

@@ -131,7 +131,7 @@
     </dd></div>{/if}
     <div class="fact when" class:named={timed}><dt>{compact ? '上課時間' : '時間地點'}</dt><dd>
       {#each shown as line, index (index)}<span class="line">{@render meeting(parts(line))}</span>{:else}<span class="missing">未公布</span>{/each}
-      {#each brief as pieces, index (index)}<span class="line">{@render meeting(pieces)}{#if index === brief.length - 1}<span class="more">（共 {lines.length} 時段）</span>{/if}</span>{/each}
+      {#each brief as pieces, index (index)}<span class="line">{@render meeting(pieces)}{#if !compact && index === brief.length - 1}<span class="more">（共 {lines.length} 時段）</span>{/if}</span>{/each}
       {#if folded.length}<details class="folded"><summary>其餘 {folded.length} 時段</summary>{#each folded as pieces, index (index)}<span class="line">{@render meeting(pieces)}</span>{/each}</details>{/if}
     </dd></div>
     {#if showCredits}<div class="fact credits" class:implied={offering.credits != null} class:named={offering.credits != null}><dt>學分</dt><dd>
@@ -228,6 +228,12 @@
     .dense dt { flex: none; line-height: inherit; }
     .dense .facts .named dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     /* One track length for the whole list, so bars still compare between results. */
+    .section-summary.dense .facts > .seats { display: grid; flex-basis: 100%; grid-template-columns: auto minmax(0, 1fr); }
+    .dense .when .line { display: block; }
+    .dense .when .line + .line::before { content: none; }
+    @container (max-width: 15rem) {
+      .section-summary.dense .facts > .seats { grid-template-columns: minmax(0, 1fr); }
+    }
     .dense .seats :global(.seat-figure) { grid-template-columns: minmax(0, 1fr); }
     .dense .seats :global(.meter) { inline-size: 8rem; max-inline-size: 100%; }
   }

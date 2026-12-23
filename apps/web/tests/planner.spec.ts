@@ -947,7 +947,12 @@ test('two sections that clash are offered as a trial, and the bar links make no 
   await expect(page.locator('.settings')).toContainText(`最多共 ${total} 學分，尚未排除衝堂`);
   const bar = page.locator('#generate');
   await expect(bar.getByRole('link', { name: '調整學分 0–21', exact: true })).toHaveAttribute('href', '#min-credits');
-  await page.getByRole('button', { name: `試排至少 ${total} 學分（未排除衝堂）`, exact: true }).click();
+  const prioritize = page.getByRole('button', { name: '先看高學分', exact: true });
+  await prioritize.click();
+  await expect(prioritize).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#plan-settings').getByLabel('高學分優先')).toBeChecked();
+  await expect(page.getByLabel('最低學分', { exact: true })).toHaveValue('0');
+  await page.getByRole('button', { name: `至少兩班 · 試排至少 ${total} 學分`, exact: true }).click();
   await expect(page.getByLabel('最低學分', { exact: true })).toHaveValue(String(total));
   await expect(bar).not.toContainText(/[↑↓]/);
   await page.getByLabel('最低學分', { exact: true }).fill('60');
