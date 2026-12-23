@@ -8,7 +8,7 @@
   import { averageScore } from '$lib/community-format';
   import { compareFields, compareHref, courseAnchor, rememberPosition, returnedTo, savedPosition, teacherAnchor } from '$lib/compare-return';
   import { compareTerms } from '$lib/course-history';
-  import { isHttpUrl, requirement } from '$lib/format';
+  import { isHttpUrl, requirement, weekday } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
   import { recallSections } from '$lib/offline-cache';
   import OfflineList from '$lib/offline-list.svelte';
@@ -19,7 +19,7 @@
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
-  import { scheduleSlots } from '$lib/schedule';
+  import { scheduleSlots, unverifiedMatches } from '$lib/schedule';
   import { eligibleForPlanner } from '../offerings';
   import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
@@ -111,6 +111,20 @@
   }
 
   let crossSchool = $derived(notes.some((note) => note.kind === 'different_schools'));
+
+  let checkTimes = $derived(unverifiedMatches(items.map(({ offering }) => offering))
+    .map(([i, j]) => `${letters[i]}、${letters[j]}`).join(' / '));
+  // Only summarize a complete set of structured meetings within one term.
+  let byDay = $derived.by(() => {
+    if (!items.every(({ offering }) => offering.term === items[0].offering.term && offering.schedule?.length)) return [];
+    return [1, 2, 3, 4, 5, 6, 7].map((day) => ({
+      day,
+      entries: items.flatMap(({ offering }, i) => {
+        const periods = new Set(offering.schedule?.filter((slot) => slot.day === day).flatMap((slot) => slot.periods));
+        return periods.size ? [`${letters[i]} 第 ${[...periods].join('、')} 節`] : [];
+      })
+    })).filter(({ entries }) => entries.length);
+  });
 
   function comparisonSlots({ offering }: CompareItem) {
     return scheduleSlots(offering, crossSchool ? offering.term : undefined);
@@ -640,7 +654,8 @@
           <ul>
             {#each warnings as note}
               <li class="warn">
-                {#if note.kind === 'different_schools'}跨校比較：節次、學分與人數統計方式各異。
+                {#if note.kind === 'different_schools'}跨校比較請注意節次、學分與人數統計差異。
+                  {#if checkTimes}{checkTimes} 同日節次代號相同，鐘點未確認，請核對校方課表。{/if}
                 {:else if note.kind === 'different_terms'}班次來自不同學期（{note.terms.join('、')}），人數與名額的統計時間不同。
                 {:else}{noteText(note, named, items)}{/if}
               </li>
@@ -727,6 +742,14 @@
               <div class="p-row" class:brief={['teacher', 'credits', 'requirement', 'language'].includes(row.key)} class:same={allSame} id={`p-${row.key}`} tabindex="-1">
                 {#if shortcuts.has(row.key)}<a class="jump-back" href="#compare-jumps">回目錄 ↑</a>{/if}
                 <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
+                {#if row.key === 'schedule' && byDay.length}
+                  <details class="by-day">
+                    <summary>按星期對照節次</summary>
+                    {#each byDay as { day, entries }}
+                      <p><strong>{weekday(day)}</strong> {entries.join(' · ')}</p>
+                    {/each}
+                  </details>
+                {/if}
                 {@render phoneValues(row, crossSchool && (row.key === 'schedule' || row.key === 'seats'), row.key === 'teacher')}
               </div>
             {/each}
@@ -801,6 +824,8 @@
   .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .limit-note { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--warn); color: var(--ink-2); font-size: var(--t-base); }
   .limit-note.done { border-inline-start-color: var(--up); }
+  .by-day summary { min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 650; cursor: pointer; }
+  .by-day p { margin: 0; padding-block: var(--space-1); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
   .notes { padding: var(--space-1) var(--space-4); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--info) 5%, var(--panel-raised)); }
   .notes h2 { display: inline; margin: 0; font-size: var(--t-base); }
   .notes summary { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; list-style: none; }

@@ -6,6 +6,7 @@
   import { postTypeLabels, shortDateTime } from '$lib/community-format';
   import { forumHref, loginHref, type ForumFilters } from '$lib/community-paths';
   import { displayValue } from '$lib/ui/format';
+  import Badge from '$lib/ui/Badge.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
   import Pagination from '$lib/ui/Pagination.svelte';
@@ -210,7 +211,7 @@
         <h2 id="results">{filtered ? '符合的文章' : data.oldest ? '文章' : '最新文章'}<span class="count num">{fmt.format(total)} 篇</span></h2>
       </div>
       <CommunityPostList posts={data.posts.posts} {schoolNames} courseTitles={data.courseTitles} dense label={filtered ? '符合的文章' : '文章'} />
-      {#if invite}<a class="young-note" href="#sparse-title">從熱門課程<span class="nowrap">寫心得 <span aria-hidden="true">↓</span></span></a>{/if}
+      {#if invite}<a class="young-note" href="#sparse-title">從推薦課程<span class="nowrap">寫心得 <span aria-hidden="true">↓</span></span></a>{/if}
       {#if pages > 1}
         <footer class="pager">
           <p class="num">第 {fmt.format(first)}–{fmt.format(last)} 篇<span class="sep">·</span>共 {fmt.format(total)} 篇</p>
@@ -224,17 +225,17 @@
     <aside class="sparse" aria-labelledby="sparse-title">
       <div class="sparse-head">
         <div class="sparse-title">
-          <h2 id="sparse-title">{data.suggestionsSchool ? `${data.suggestionsSchool}熱門課程` : '熱門課程'} <span>依修課人次</span></h2>
+          <h2 id="sparse-title">{data.suggestionsSchool ? `${data.suggestionsSchool}推薦課程` : '推薦課程'}</h2>
           <a class="nowrap" href="/">查其他課程 →</a>
         </div>
         <p class="sparse-dek" id="suggest-scale">
-          <span>各課收錄期間累計</span>
+          <span>各課收錄期間累計，未公布者不列入人次比較</span>
           {#if topEnrolled > 0}<span class="scale num">尺度 0–{fmt.format(topEnrolled)} 人次</span>{/if}
         </p>
       </div>
       <div class="suggest-frame">
         <table class="suggest" aria-describedby="suggest-scale">
-          <caption class="cm-sr">依{data.suggestionsSchool ?? '各校'}累計修課人次推薦的課程</caption>
+          <caption class="cm-sr">{data.suggestionsSchool ?? '各校'}推薦課程與累計修課人次</caption>
           <thead>
             <tr><th scope="col">課程</th><th scope="col" class="count-col">累計修課人次</th><th scope="col"><span class="cm-sr">動作</span></th></tr>
           </thead>
@@ -244,16 +245,17 @@
               <tr>
                 <th scope="row" class="suggest-course">
                   <a class="row-link" href="/courses/{entry.offeringId}">{entry.title}</a>
+                  {#if entry.isDemo}<Badge label="示範" tone="demo" />{/if}
                   <span class="muted"><span>{entry.schoolName}</span><span class="mono">{entry.courseCode}</span></span>
                 </th>
                 <td class="suggest-count">
                   <!-- Bars share one scale starting at 0 (the footnote names the full bar), so the courses compare at a glance. -->
                   {#if share !== null}<span class="bar" aria-hidden="true"><span style:inline-size="{share > 0 ? `max(3px, ${share}%)` : '0'}"></span></span>{/if}
-                  <span class="num value" title={entry.enrolledTotal == null ? '目前沒有收錄累計修課人次' : undefined}>{displayValue(entry.enrolledTotal)}<small> 人次</small></span>
+                  <span class="num value">{#if entry.enrolledTotal == null}未公布{:else}{displayValue(entry.enrolledTotal)}<small> 人次</small>{/if}</span>
                   {#if entry.terms}<span class="range num">{entry.terms.count} 期 · {entry.terms.first === entry.terms.last ? entry.terms.first : `${entry.terms.first}–${entry.terms.last}`}</span>{/if}
                 </td>
                 <td class="suggest-act">
-                  <a class="write" href={writeHref(entry.school, entry.courseCode)} aria-label={`寫心得：${entry.title}`}>寫心得 <span aria-hidden="true">→</span></a>
+                  <a class="write" href={writeHref(entry.school, entry.courseCode)} aria-label={`寫心得：${entry.title}（${entry.schoolName} ${entry.courseCode}）`}>寫心得 <span aria-hidden="true">→</span></a>
                 </td>
               </tr>
             {/each}
@@ -396,7 +398,6 @@
   .suggest-act { inline-size: 1%; text-align: end !important; }
   .write { position: relative; z-index: 1; display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
   .sparse-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); }
-  .sparse-title h2 > span { color: var(--muted); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .sparse-title a { display: inline-flex; min-block-size: var(--target-min); align-items: center; font-size: 0.8125rem; }
   .forum .mono, .forum :is(.cm-chip, .rules, .young-note, .sparse-dek, .suggest th, .suggest small, .suggest .range, .write, .code-field, .sort-field) {
     font-size: max(0.8125rem, var(--t-sm));

@@ -34,6 +34,27 @@ const daytime: Readonly<Record<string, string>> = {
   '5': '13:20–14:10', '6': '14:20–15:10', '7': '15:30–16:20', '8': '16:30–17:20', '9': '17:30–18:20'
 };
 
+function clock(school: string | undefined, term: string, period: string) {
+  if ((school !== 'nthu' && school !== 'nycu') || !['115-1', '115-2'].includes(term) || rank(school, period) == null) return;
+  return daytime[period] ?? clockTimes[school][period];
+}
+
+/** A shared label alone does not establish a cross-school conflict. */
+export function unverifiedMatches(offerings: Pick<Offering, 'school' | 'term' | 'schedule'>[]) {
+  const pairs: [number, number][] = [];
+  for (const [i, left] of offerings.entries()) {
+    for (let j = i + 1; j < offerings.length; j++) {
+      const right = offerings[j];
+      if (left.term !== right.term || left.school === right.school) continue;
+      const match = left.schedule?.some(({ day, periods }) => right.schedule?.some((other) =>
+        other.day === day && periods.some((p) => other.periods.includes(p)
+          && (!clock(left.school, left.term, p) || !clock(right.school, right.term, p)))));
+      if (match) pairs.push([i, j]);
+    }
+  }
+  return pairs;
+}
+
 /** Position of a period in the school's day; undefined when its place is not known. */
 function rank(school: string | undefined, period: string) {
   const order = school ? periodOrder[school] : undefined;
@@ -99,8 +120,7 @@ export function scheduleSlots({ school, schedule, scheduleText }: Source, compar
     const day = weekday(slot.day);
     if (!compareTerm) return { time: `${day} ${periodText(school, slot.periods)}`, location: slot.location };
     const periods = chronological([...new Set(slot.periods)], (p) => rank(school, p));
-    const verified = (school === 'nthu' || school === 'nycu') && ['115-1', '115-2'].includes(compareTerm);
-    const times = periods.map((p) => verified && rank(school, p) != null ? daytime[p] ?? clockTimes[school][p] : undefined);
+    const times = periods.map((p) => clock(school, compareTerm, p));
     const clocks = times.every(Boolean) ? times.join('、') : '起訖時間未確認';
     return { time: `${day} 第 ${periods.join('、')} 節（${clocks}）`, location: slot.location };
   };

@@ -330,6 +330,7 @@
 {#snippet meterKey()}
   <p class="meter-key">
     {#if hasEnrollment || hasCapacity}<span class="scale-full">長條滿格＝{displayValue(enrollmentMax)} 人（全部結果）</span>{/if}
+    {#if hasEnrollment || hasCapacity}<span>匯入時資料，非即時名額</span>{/if}
     {#if hasCapacity}<span class="key-item"><i class="key-tick" aria-hidden="true"></i>刻線＝名額</span>{/if}
     {#if hasOverCapacity}<span class="key-item"><i class="key-over" aria-hidden="true"></i>橘色段＝超額</span>{/if}
   </p>
@@ -395,26 +396,27 @@
   {:else if !result.total}
     {@const alternative = search.alternatives[0]}
     <div class="empty-recovery">
+      {#if alternative && !pendingFilters}
+        <nav class="empty-examples" aria-label="搜尋建議">
+          <strong>{alternative.label}</strong>
+          {#each search.alternatives as choice (choice.query)}
+            <a class="widen found" href={overviewSearchHref({ ...filters, ...choice })}>
+              <span>{[choice.query, choice.schoolName, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
+              <span class="ui-tabular">{displayValue(choice.total)} 班</span>
+            </a>
+          {/each}
+        </nav>
+      {/if}
       <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty
         departmentHint={search.departmentProblem === 'missing'
           ? `${schoolName}的收錄資料沒有「${filters.department}」。請更改或移除開課單位。`
           : search.departmentProblem === 'ambiguous' ? `${schoolName}有多個單位符合「${filters.department}」，請選擇完整名稱。` : undefined}
         keywordHint={search.wider.withoutExtra
           ? `有 ${displayValue(search.wider.withoutExtra)} 班符合基本條件，但沒有一班符合「${extraLabels.map(({ label }) => label).join('、')}」。${filters.period ? '請確認學校使用的節次代號。' : ''}`
+          : alternative ? '選擇上方建議會沿用其餘篩選條件。'
           : search.wider.allTerms === 0 ? '目前條件下，全部學期都查無符合的班次。'
-          : alternative ? '可換個關鍵字再查。' : '可改用較短的課名、完整課號或教師姓名。'} />
+          : '可改用較短的課名、完整課號或教師姓名。'} />
       {#if !pendingFilters}
-        {#if alternative}
-          <nav class="empty-examples" aria-label="搜尋建議">
-            <strong>{alternative.label}</strong>
-            {#each search.alternatives as choice (choice.query)}
-              <a class="widen found" href={overviewSearchHref({ ...filters, ...choice })}>
-                <span>{[choice.query, choice.schoolName, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
-                <span class="ui-tabular">{displayValue(choice.total)} 班</span>
-              </a>
-            {/each}
-          </nav>
-        {/if}
         {#if hasFilters && canWiden}
           <div class="empty-actions">
             <strong>放寬條件</strong>

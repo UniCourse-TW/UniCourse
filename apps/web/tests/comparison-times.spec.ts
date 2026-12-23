@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { scheduleSlots } from '../src/lib/schedule';
+import { scheduleSlots, unverifiedMatches } from '../src/lib/schedule';
 import { API } from './servers';
 
 test('cross-school clocks retain period codes, breaks and unverified terms', () => {
@@ -21,4 +21,14 @@ test('the comparison shows verified times alongside sections from another school
   await page.goto(`/shortlist/compare?ids=${first.id}.${other.id}`);
   await expect(page.locator('#p-schedule')).toContainText('第 3、4 節（10:10–11:00、11:10–12:00）');
   await expect(page.locator('#p-schedule .section-tag').first()).toBeVisible();
+});
+
+test('matching period codes flag only same-term pairs whose cross-school clocks are unknown', () => {
+  const section = (school: string, day = 3, term = '115-1') => ({
+    school, term, schedule: [{ day, periods: ['3', '4'] }]
+  });
+  expect(unverifiedMatches([
+    section('nthu'), section('nycu'), section('ntnu'), section('ntnu', 4), section('ntnu', 3, '114-2')
+  ])).toEqual([[0, 2], [1, 2]]);
+  expect(unverifiedMatches([section('ntnu'), section('ntnu')])).toEqual([]);
 });
