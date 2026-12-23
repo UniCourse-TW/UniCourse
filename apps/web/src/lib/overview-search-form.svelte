@@ -139,7 +139,14 @@
 
   <form data-pending-filters={pendingFilters || undefined} class:foldable={collapsible && ready} class:expanded id="course-search" action="/" method="GET" role="search" aria-label="課程搜尋" class:result-filters={filters && !empty} class:has-department={filters && selectedSchool && !empty} class:empty class:compact>
     <div class="keyword">
-      <label for="course-keyword" class="keyword-label">關鍵字</label>
+      {#if ready && empty && filters?.query && !departmentHint && !keywordHint && !pendingFilters}
+        <div class="keyword-heading">
+          <label for="course-keyword">關鍵字</label>
+          <button type="button" class="clear-keyword" aria-label="清除關鍵字" onclick={clearKeyword}>清除</button>
+        </div>
+      {:else}
+        <label for="course-keyword" class="keyword-label">關鍵字</label>
+      {/if}
       <div class="keyword-controls">
         <div class="search-input">
           <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75" /><path d="m15 15 4 4" /></svg>
@@ -226,6 +233,8 @@
   input, select, button { width: 100%; min-height: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: var(--t-base) / var(--leading-table) var(--font-sans); }
   input::placeholder { color: var(--muted); }
   .keyword { min-width: 0; display: grid; gap: var(--space-1); }
+  .keyword-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .keyword-heading .clear-keyword { min-inline-size: var(--target-min); justify-content: center; }
   .keyword-hint { margin: 0; color: var(--ink-2); font-size: var(--t-sm); text-wrap: pretty; }
   .keyword-hint.problem { color: var(--ink); font-weight: 600; }
   .keyword-hint.problem::before { content: '⚠ '; color: var(--down); }

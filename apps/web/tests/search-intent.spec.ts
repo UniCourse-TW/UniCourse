@@ -143,8 +143,13 @@ test('large text keeps the query in one field and the clear button finger-sized'
   expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.locator('.advanced summary').click();
+  await page.getByRole('button', { name: '篩選', exact: true }).click();
+  await expect(page.getByLabel('節次代號')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await clear.click();
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  expect(new URL(page.url()).searchParams.get('q')).toBe('微積分 清大');
 });
 
 test('a missed course code or two keywords offer counted choices without submitting them', async ({ page }) => {
