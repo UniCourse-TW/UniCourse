@@ -264,27 +264,29 @@
   {/if}
 
   {#if items.length}
-    <p class="explain">
-      <strong>勾選 2–{COMPARE_LIMIT} 班比較</strong>，可跨學期。
-      {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
-      {:else if selection === null}預選最新學期 {defaultPicked.length} 班{#if defaultPicked.length > 1}，同課優先{/if}。{/if}
-      {#if enhanced && otherTerms.length && otherTerms.length + 1 !== quickCompare.length}
-        <button class="button" onclick={() => setPicked([...chosen, ...otherTerms.map(({ id }) => id)])}>
-          跨學期補選同課 {otherTerms.length} 班（{[...new Set(otherTerms.map(({ term }) => term))].join('、')}）
-        </button>
-      {/if}
-      {#if selection !== null}
-        {#if enhanced}<button class="restore" onclick={() => setPicked(null)}>恢復預選</button>
-        {:else}<a href="/shortlist">恢復預選</a>{/if}
-      {/if}
-    </p>
-    <div class="display-options">
-      {#if scaleMax}
-        <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
-      {/if}
-      {#if enhanced && (items.length > 3 || compact)}
-        <button class="button" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
-      {/if}
+    <div class="list-tools">
+      <p class="explain">
+        <strong>勾選 2–{COMPARE_LIMIT} 班比較</strong>，可跨學期。
+        {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
+        {:else if selection === null}預選最新學期 {defaultPicked.length} 班{#if defaultPicked.length > 1}，同課優先{/if}。{/if}
+        {#if enhanced && otherTerms.length && otherTerms.length + 1 !== quickCompare.length}
+          <button class="button" onclick={() => setPicked([...chosen, ...otherTerms.map(({ id }) => id)])}>
+            跨學期補選同課 {otherTerms.length} 班（{[...new Set(otherTerms.map(({ term }) => term))].join('、')}）
+          </button>
+        {/if}
+        {#if selection !== null}
+          {#if enhanced}<button class="restore" onclick={() => setPicked(null)}>恢復預選</button>
+          {:else}<a href="/shortlist">恢復預選</a>{/if}
+        {/if}
+      </p>
+      <div class="display-options">
+        {#if scaleMax}
+          <p class="scale">修課人數長條滿格＝{scaleMax} 人{#if items.some(({ seats }) => seats.capacity != null && (seats.capacity !== 0 || !seats.enrolled))}・刻線＝名額{/if}</p>
+        {/if}
+        {#if enhanced && (items.length > 3 || compact)}
+          <button class="button" aria-pressed={compact} onclick={() => compact = !compact}>精簡顯示</button>
+        {/if}
+      </div>
     </div>
     <div class="compare-form">
       <!-- The checkboxes below join this form through `form=`, so each item can keep its own remove form. -->
@@ -374,7 +376,8 @@
   .local a, .explain a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
   .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
-  .explain { margin: 0 0 calc(-1 * var(--space-3)); color: var(--ink-2); font-size: var(--t-base); }
+  .list-tools { display: grid; gap: var(--space-1); }
+  .explain { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .display-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); font-size: var(--t-sm); }
   .display-options .button { padding-inline: var(--space-2); }
   .display-options .button[aria-pressed='true'] { background: var(--brand-wash); border-color: var(--brand); }
@@ -433,13 +436,23 @@
   .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .head h1:focus { outline: none; }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* On wider screens put storage beside the count and keep the display controls beside the instructions. */
+  @container page (min-width: 44rem) {
+    .shortlist-page { gap: var(--space-3); }
+    .head, .list-tools, .plan-link p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
+    .dek { margin: 0; }
+    .local, .display-options { margin-inline-start: auto; gap: var(--space-3); }
+    .plan-link { padding-block: var(--space-2); }
+    .compare-bar { padding-block: var(--space-1); }
+    .compare-form { gap: var(--space-3); }
+  }
   @media (max-width: 40rem) {
     .shortlist-page { gap: var(--space-2); }
     .storage { padding: var(--space-2) var(--space-3); }
     .storage.plan-link { gap: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--t-sm); }
     .plan-link p { flex: 1 1 9rem; }
     .plan-link .button { padding-inline: var(--space-2); }
-    .explain { margin: 0; font-size: var(--t-sm); }
+    .explain { font-size: var(--t-sm); }
     .item :global(.title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }
     .item { padding-inline-end: var(--space-2); }
     /* On phones the compare action follows the reader at the bottom, so ticks lower down are one tap away. */
