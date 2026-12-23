@@ -133,8 +133,17 @@
   let week = $derived(compareWeek(items.map(({ offering }) => offering), crossSchool));
   const pairName = ([i, j]: [number, number]) => `${letters[i]}、${letters[j]}`;
   let checkTimes = $derived([...new Set(week.days.flatMap(({ unverified }) => unverified.map(({ pair }) => pairName(pair))))].sort().join(' / '));
-  let overlapping = $derived([...new Set(week.days.flatMap(({ day, overlaps }) =>
-    overlaps.map(({ pair }) => `${pairName(pair)} ${weekday(day)}`)))]);
+  /** 「A 與 B 在週二、週五」: one clause per pair, however many days they share. */
+  let overlapping = $derived.by(() => {
+    const byPair = new Map<string, Set<string>>();
+    for (const { day, overlaps } of week.days) {
+      for (const { pair: [i, j] } of overlaps) {
+        const name = `${letters[i]} 與 ${letters[j]}`;
+        byPair.set(name, (byPair.get(name) ?? new Set()).add(weekday(day)));
+      }
+    }
+    return [...byPair].map(([name, days]) => `${name} 在${[...days].join('、')}`);
+  });
   /** What equal period codes do and do not say on this day, beside the times they are about. */
   function dayNotes({ unverified, shifted, overlaps }: Day) {
     return [...new Set([
@@ -809,7 +818,7 @@
         {#if warnings.length}
           <ul>
             {#if overlapping.length}
-              <li class="warn">跨校上課時間重疊：{overlapping.join('、')}。請核對實際上課週次。</li>
+              <li class="warn">{overlapping.join('；')}上課時間重疊。請核對<a href="#p-schedule" class="on-phone">對應時段</a><span class="on-wide">下方時段</span>與實際上課週次。</li>
             {/if}
             {#each warnings as note}
               <li class="warn">
@@ -1126,7 +1135,7 @@
   .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
   .save-hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
   .desktop .save-hint { margin-block-end: var(--space-3); }
-  .phone, .p-jump, .shared-title, .key-bar, .back > .on-phone { display: none; }
+  .phone, .p-jump, .shared-title, .key-bar, .back > .on-phone, .notes .on-phone { display: none; }
   @media (pointer: coarse) {
     .grid :is(.teacher, .links a, .sub-link, .cand-title, .cand-school a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   }
@@ -1142,8 +1151,9 @@
     .notes { padding: 0 var(--space-2); }
     .notes ul { padding-block: var(--space-1); }
     .p-cell dd { word-break: normal; overflow-wrap: anywhere; }
-    .back > .on-wide { display: none; }
+    .back > .on-wide, .notes .on-wide { display: none; }
     .back > .on-phone { display: inline-flex; }
+    .notes .on-phone { display: inline; }
     /* One compact row per candidate: full name, school, section and its actions. */
     .cands { display: grid; gap: 0; margin: 0; padding: 0; border-block-start: 1px solid var(--line); list-style: none; }
     .cands[hidden] { display: none; }

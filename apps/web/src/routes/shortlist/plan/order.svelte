@@ -1,13 +1,35 @@
 <script lang="ts" module>
-  import type { PlanResponse } from '@unicourse/api-client';
+  import type { Offering, PlanResponse } from '@unicourse/api-client';
 
   /** A display preference only. It is never sent to the solver. */
   export type Order = 'rank' | 'credits';
 
+  type Plan = PlanResponse['plans'][number];
+
+  /** Course names taken at two schools in one plan. Most degrees count such a pair once (see credit-notice.svelte). */
+  export function repeatedCredits(plan: Plan, offerings: Offering[]) {
+    const byTitle = new Map<string, Offering[]>();
+    for (const offering of offerings) {
+      const title = offering.title.trim();
+      if (title && plan.offeringIds.includes(offering.id)) byTitle.set(title, [...(byTitle.get(title) ?? []), offering]);
+    }
+    let repeated = 0;
+    for (const same of byTitle.values()) {
+      if (new Set(same.map(({ school }) => school)).size < 2) continue;
+      const credits = same.map((offering) => offering.credits ?? 0);
+      repeated += credits.reduce((sum, n) => sum + n, 0) - Math.max(...credits);
+    }
+    return Math.round(repeated * 100) / 100;
+  }
+
   /** Solver indices in display order. Plan numbers and exports keep using these indices. */
-  export function arrange(plans: PlanResponse['plans'], order: Order) {
+  export function arrange(plans: PlanResponse['plans'], order: Order, offerings: Offering[]) {
     const ranked = plans.map((_, index) => index);
-    return order === 'credits' ? ranked.sort((a, b) => plans[b].credits - plans[a].credits || a - b) : ranked;
+    if (order !== 'credits') return ranked;
+    // The same course at two schools does not make a plan fuller, so it never leads on those credits.
+    const twice = plans.map((plan) => repeatedCredits(plan, offerings));
+    const distinct = (i: number) => Math.round((plans[i].credits - twice[i]) * 100);
+    return ranked.sort((a, b) => distinct(b) - distinct(a) || twice[a] - twice[b] || a - b);
   }
 </script>
 

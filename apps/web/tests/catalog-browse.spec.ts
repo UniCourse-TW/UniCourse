@@ -230,7 +230,7 @@ test('a department GET keeps the class, query and sort when changing terms witho
     await page.getByRole('navigation', { name: '班次類別' }).getByRole('link', { name: '必修' }).click();
     await page.getByRole('searchbox', { name: '搜尋教師或課程' }).fill('線性');
     await page.getByRole('combobox', { name: '排序' }).selectOption('title');
-    await page.getByRole('button', { name: '套用', exact: true }).click();
+    await page.getByRole('button', { name: '搜尋', exact: true }).click();
     await page.getByRole('navigation', { name: '切換學期' }).getByRole('link', { name: '114-2' }).click();
     await expect(page.getByRole('list', { name: '114-2 學期開課班次' })).toContainText('線性代數');
     await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('title');

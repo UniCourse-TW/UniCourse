@@ -204,14 +204,16 @@
     .clocked article span { overflow: hidden; font-size: var(--t-xs); text-overflow: ellipsis; white-space: nowrap; }
     /* The break between two periods is not class time: it shows the grid behind it. */
     .clocked .rest { display: block; position: absolute; inset-inline: 0; inset-block-start: calc(var(--at) * var(--minute)); block-size: calc(var(--for) * var(--minute)); background: repeating-linear-gradient(135deg, var(--panel) 0 3px, transparent 3px 6px); }
-    .clocked article > :not(.rest) { position: relative; }
+    /* Text keeps the block's own colour behind it, so the hatching never runs through a word. */
+    .clocked article > :not(.rest) { position: relative; inline-size: fit-content; max-inline-size: 100%; background: inherit; }
     .clocked .gaps { position: absolute; inset-inline: var(--space-2); inset-block-start: calc(var(--at) * var(--minute)); block-size: calc(var(--for) * var(--minute)); display: grid; align-content: center; }
     .clocked .interval { margin: 0; padding: 0; border: 0; text-align: center; }
-    .clocked .interval > * { background: var(--panel); }
+    .clocked .interval > * { display: block; inline-size: fit-content; margin-inline: auto; padding-inline: var(--space-1); background: var(--panel); }
+    /* The clock shows from when to when. The exact dates stay in the tooltip, for screen readers and on phones. */
+    .clocked .interval strong + span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     .clocked .tight { z-index: 1; align-content: center; block-size: 0; inset-block-start: calc((var(--at) + var(--for) / 2) * var(--minute)); }
     .clocked .tight .interval { justify-self: end; font-size: var(--t-xs); line-height: 1.2; }
     .clocked .tight .interval > * { display: inline; padding-inline: 4px; border-radius: var(--radius-pill); }
-    .clocked .tight .interval strong + span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     .clocked .none { position: absolute; inset-inline: 0; inset-block-start: var(--space-2); margin: 0; }
     .clocked .none { background: none; }
   }

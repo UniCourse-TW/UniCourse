@@ -222,7 +222,7 @@
         if (result.plans.length) {
           const matched = restore ? result.plans.findIndex(({ offeringIds }) =>
             offeringIds.length === restore.length && offeringIds.every((id) => restore.includes(id))) : -1;
-          index = matched >= 0 ? matched : arrange(result.plans, order)[0] ?? 0;
+          index = matched >= 0 ? matched : arrange(result.plans, order, current)[0] ?? 0;
           feasible = run;
         } else {
           noPlans = run;

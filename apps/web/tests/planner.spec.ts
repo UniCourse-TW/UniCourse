@@ -102,14 +102,13 @@ test('cross-school credit reminders follow included sections and the open plan i
   await solve(page);
   expect((await sent).postDataJSON()).toMatchObject({ offeringIds: [a.id, b.id], requiredIds: [] });
   const warning = page.locator('#plan-results .note').filter({ hasText: '跨校同名' });
-  // The two-school plan has the most credits, so it opens first, with its reminder.
-  await expect(page.locator('#plan-detail')).toContainText('方案 3 · 8 學分 · 2 班 · 時間評分 98 分');
-  await expect(warning).toBeVisible();
-  await page.getByRole('button', { name: /^方案 1/ }).click();
+  // The same course at two schools is not a fuller timetable: its 8 credits never put it first, and it says why.
+  await expect(page.locator('.options button .number')).toHaveText(['方案 1', '方案 2', '方案 3']);
   await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分 · 1 班 · 時間評分 98 分');
   await expect(warning).toHaveCount(0);
   const hints = page.locator('.option-hint');
-  await expect(page.locator('.option-priority')).toHaveText(['最高學分', '評分優先']);
+  await expect(page.locator('.option-priority')).toHaveText(['評分優先', '含跨校同名課']);
+  await expect(page.locator('.decide')).toContainText('方案 3 學分最高：8 學分 · 2 班，但含跨校同名課。');
   await expect(hints).toHaveText(['清華 03', '陽明交大 03']);
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await hints.evaluateAll((items) => items.every((el) =>

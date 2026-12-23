@@ -4,7 +4,7 @@
   import { schoolShort, sectionCode } from '$lib/shortlist-format';
   import { calendar, clock, download, weekdays, type Section } from './calendar';
   import CreditNotice from './credit-notice.svelte';
-  import PlanOrder, { arrange, type Order } from './order.svelte';
+  import PlanOrder, { arrange, repeatedCredits, type Order } from './order.svelte';
   import Week from './week.svelte';
 
   let { result, request, current, term, creditGuide, exportable, showMore, showSections, retryWithMinimum, stale, pending, restorePrevious, hasError, index = $bindable(), order = $bindable() }: {
@@ -28,14 +28,16 @@
   } = $props();
 
   let plan = $derived(result.plans[index]);
-  let shown = $derived(arrange(result.plans, order));
+  let shown = $derived(arrange(result.plans, order, current));
+  let repeats = $derived(result.plans.map((option) => repeatedCredits(option, current) > 0));
   let orderHelp = $derived(`只重排這 ${result.plans.length} 份，沒有重新搜尋，編號不變。${order === 'credits' && shown.every((i, position) => i === position) ? '目前與原排序相同。' : ''}`);
   const round = (n: number) => Math.round(n * 100) / 100;
   // Fewer than five plans from a complete search are every possible combination.
   let exhaustive = $derived(result.complete && result.plans.length < 5);
+  // By the published total, as the solver counts it: the next search must start above every returned plan.
   // The open plan counts as the highest when it ties. Otherwise take the best ranked of the highest.
   let highest = $derived.by(() => {
-    const top = arrange(result.plans, 'credits')[0] ?? 0;
+    const top = result.plans.reduce((best, option, i) => option.credits > (result.plans[best]?.credits ?? -1) ? i : best, 0);
     return plan?.credits === result.plans[top]?.credits ? index : top;
   });
   // The next minimum worth searching: one solver unit (0.01 credit) above every returned plan, so that
@@ -256,7 +258,7 @@
               {#if previews[i].days}<span>{previews[i].days} 天</span>{/if}
               {#if option.uncertain}<span>待確認</span>{/if}</span>
             {#if result.plans[0].credits < result.plans[highest].credits && (i === 0 || option.credits === result.plans[highest].credits)}
-              <span class="option-priority">{i === 0 ? '評分優先' : '最高學分'}</span>
+              <span class="option-priority">{i === 0 ? '評分優先' : repeats[i] ? '含跨校同名課' : '最高學分'}</span>
             {/if}
             {#if hint}<span class="option-hint" title={hint}>{hint}</span>{/if}
           </button>
@@ -269,7 +271,7 @@
           {#if result.plans.length > 1}
             {@const top = result.plans[highest]}
             {#if highest !== index}
-              <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
+              <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}{repeats[highest] ? '，但含跨校同名課' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
             {:else}
               <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
             {/if}

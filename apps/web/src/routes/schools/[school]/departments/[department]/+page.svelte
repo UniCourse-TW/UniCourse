@@ -147,7 +147,7 @@
             <span>搜尋</span>
             <input type="search" name="q" defaultValue={data.query} maxlength="100" placeholder="搜尋本單位課程" aria-label="搜尋教師或課程" />
           </label>
-          <button class="browse-button browse-primary">套用</button>
+          <button class="browse-button browse-primary">搜尋</button>
         </form>
       {/key}
     </div>
