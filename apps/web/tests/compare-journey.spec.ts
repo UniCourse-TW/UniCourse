@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { compareWeek, type WeekOffering } from '../src/routes/shortlist/compare/week';
+import { clashStates, compareWeek, type WeekOffering } from '../src/routes/shortlist/compare/week';
 import { API } from './servers';
 
 const section = (school: string, schedule: [number, string[], string?][], term = '115-1'): WeekOffering => ({
@@ -188,4 +188,24 @@ test('removing the other school keeps verified parts of a mixed meeting', () => 
   const after = compareWeek(own, false).days[0];
   expect(after.meetings).toEqual(before.meetings.filter(({ index }) => index < own.length));
   expect(after.overlaps).toEqual([]);
+});
+
+test('each section is judged against every other one of its term, and never cleared by an unread time', () => {
+  const states = (sections: ReturnType<typeof section>[], sameSchool: number[][] = [], unknown: number[] = []) =>
+    clashStates(sections, compareWeek(sections, new Set(sections.map(({ school }) => school)).size > 1), sameSchool, unknown);
+  const none = { ...section('nthu', []), schedule: null, scheduleText: '時間未定' };
+  // The only partner has no readable time: nothing was compared, so neither side is clear.
+  expect(states([section('nthu', [[2, ['3']]]), none])).toEqual(['open', 'open']);
+  // Another term cannot clash, whatever its times say.
+  expect(states([section('nthu', [[2, ['3']]]), { ...none, term: '114-2' }])).toEqual(['other-term', 'other-term']);
+  // One school: different periods are clear without a clock, and the API's overlap or doubt decides the rest.
+  const pair = [section('ntnu', [[1, ['3']]]), section('ntnu', [[1, ['4', '5']]])];
+  expect(states(pair)).toEqual(['clear', 'clear']);
+  expect(states(pair, [[0, 1]])).toEqual(['clash', 'clash']);
+  expect(states(pair, [], [1])).toEqual(['open', 'open']);
+  // Two schools on one day with an unverified clock stay open even when their period codes differ.
+  expect(states([section('nthu', [[1, ['3']]]), section('ntnu', [[1, ['7']]])])).toEqual(['open', 'open']);
+  expect(states([section('nthu', [[1, ['3']]]), section('ntnu', [[2, ['3']]])])).toEqual(['clear', 'clear']);
+  // A clash with one section outweighs an open question with another.
+  expect(states([section('nthu', [[3, ['2']]]), section('nycu', [[3, ['2']]]), none])).toEqual(['clash', 'clash', 'open']);
 });

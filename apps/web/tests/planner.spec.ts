@@ -1221,6 +1221,14 @@ test('a changed preference opens its plan on a kept timetable and after a failed
   fail = false;
   await page.getByRole('button', { name: '再試一次' }).click();
   await expect(opened).toContainText('方案 1 ·');
+  // After a failure and a new preference, a reload still brings the timetable back.
+  fail = true;
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('暫時無法使用');
+  await page.locator('#plan-settings').getByLabel('高學分優先').check();
+  fail = false;
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(opened).toContainText('方案 2 ·');
 });
 
 test('several short gaps in one place never cover the time of the next class', async ({ page }) => {

@@ -103,3 +103,26 @@ function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]):
   }
   return { unverified, shifted, overlaps };
 }
+
+export type ClashState = 'clash' | 'open' | 'clear' | 'other-term';
+
+/**
+ * What can be said about each section against the others, one pair at a time. Only sections of the same term can clash.
+ * `sameSchool` holds the overlaps the API found and `unknown` the sections it could not check, both by column.
+ * A pair is open when either time cannot be read, or two schools meet on one day and a clock is unverified. Within a
+ * school equal periods are the test, so different periods are clear even without a clock.
+ */
+export function clashStates(offerings: Pick<Offering, 'school' | 'term'>[], week: Week, sameSchool: number[][], unknown: number[]): ClashState[] {
+  const unread = new Set([...unknown, ...week.unlisted.map(({ index }) => index)]);
+  const clashes = [...sameSchool, ...week.days.flatMap(({ overlaps }) => overlaps.map(({ pair }) => pair))];
+  return offerings.map((own, i) => {
+    const pairs = offerings.flatMap((other, j) => j !== i && other.term === own.term ? [j] : []);
+    if (!pairs.length) return 'other-term';
+    if (clashes.some((group) => group.includes(i) && pairs.some((j) => group.includes(j)))) return 'clash';
+    return pairs.some((j) => unread.has(i) || unread.has(j) || (offerings[j].school !== own.school && week.days.some(({ meetings }) => {
+      const mine = meetings.filter(({ index }) => index === i);
+      const theirs = meetings.filter(({ index }) => index === j);
+      return mine.length > 0 && theirs.length > 0 && [...mine, ...theirs].some(({ pending }) => pending);
+    }))) ? 'open' : 'clear';
+  });
+}

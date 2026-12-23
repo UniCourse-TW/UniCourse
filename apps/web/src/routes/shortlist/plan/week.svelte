@@ -127,7 +127,7 @@
       <div class="slots">
       {#each day.items as entry}
         {#if entry.gaps.length}
-          <div class="gaps" class:several={entry.gaps.length > 1} class:tight={entry.free < 75 * entry.gaps.length} style:--at={at(entry.before)} style:--for={at(entry.from) - at(entry.before)}>
+          <div class="gaps" class:several={entry.gaps.length > 1} class:covered={entry.free <= 0} class:tight={entry.free < 75 * entry.gaps.length} style:--at={at(entry.before)} style:--for={at(entry.from) - at(entry.before)}>
             <!-- A short space holds one line: the range, with each gap's times and dates in the tooltip and the list. -->
             {#if entry.gaps.length > 1}<strong class="merged ui-tabular" aria-hidden="true" title={entry.gaps.map(({ note }) => note).join('\n')}>間隔 {Math.min(...entry.gaps.map(({ minutes }) => minutes ?? 0))}–{Math.max(...entry.gaps.map(({ minutes }) => minutes ?? 0))} 分鐘</strong>{/if}
             {#each entry.gaps as gap}
@@ -217,8 +217,10 @@
     .clocked .tight { z-index: 1; align-content: center; block-size: 0; inset-block-start: calc((var(--at) + var(--for) / 2) * var(--minute)); }
     .clocked .tight .interval { justify-self: end; font-size: var(--t-xs); line-height: 1.2; }
     .clocked .tight .interval > * { display: inline; padding-inline: 4px; border-radius: var(--radius-pill); }
-    .clocked .tight.several .interval { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    .clocked :is(.tight.several, .tight.covered) .interval { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     .clocked .tight.several .merged { display: block; justify-self: end; padding-inline: 4px; border-radius: var(--radius-pill); background: var(--panel); color: var(--brand-ink); font-size: var(--t-xs); line-height: 1.2; }
+    /* No space at all, beside an overlapping class: the gap is told in words only. */
+    .clocked .tight.covered .merged { display: none; }
     .clocked .none { position: absolute; inset-inline: 0; inset-block-start: var(--space-2); margin: 0; }
     .clocked .none { background: none; }
   }

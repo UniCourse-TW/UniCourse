@@ -97,7 +97,8 @@
     // The open plan always belongs to the last timetable found, also while its conditions are being edited.
     if (feasible?.result.plans.length) index = arrange(feasible.result.plans, order, current)[0];
     // A retry after a failure follows the new preference too, not the plan that was open before it.
-    if (failed) failed = { ...failed, restore: undefined };
+    // An empty selection matches no plan, and still tells a reload that a timetable had been made.
+    if (failed) failed = { ...failed, restore: failed.restore && [] };
   }
   /** Phones start with the list folded into its count: most plans include everything. */
   let listOpen = $state(true);

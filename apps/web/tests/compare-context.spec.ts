@@ -463,7 +463,7 @@ test('the glance table separates a clash, an open question and times it cannot r
   const row = (label: string) => glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).getByRole('cell');
   for (const suffix of ['', '&diff=1']) {
     await page.goto(compareUrl(ids) + suffix, { waitUntil: 'networkidle' });
-    await expect(row('時段')).toHaveText(['未見重疊', '待確認', '待確認']);
+    await expect(row('時段')).toHaveText(['待確認', '待確認', '待確認']);
     // 「未定」 is published, so only the section without any time says 「未公布」.
     await expect(row('上課日')).toHaveText(['二、四', '見下方', '未公布']);
   }

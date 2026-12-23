@@ -23,7 +23,7 @@
   import { eligibleForPlanner } from '../offerings';
   import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
-  import { compareWeek, type Day, type Meeting } from './week';
+  import { clashStates, compareWeek, type Day, type Meeting } from './week';
 
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
@@ -164,17 +164,9 @@
   /** The facts most choices turn on, one short value each. Full times, rooms and counts follow below. */
   let glance = $derived.by(() => {
     const cell = (text: string | null | undefined) => ({ text: text || '未公布', missing: !text, warn: false });
-    const clashing = new Set(week.days.flatMap(({ overlaps }) => overlaps.flatMap(({ pair }) => pair)));
-    for (const note of notes) if (note.kind === 'schedule_overlap') for (const id of note.offeringIds) clashing.add(items.findIndex(({ offering }) => offering.id === id));
-    // Not a clash and not clear of one: no readable time, or an unverified clock on a day another section of the term meets.
-    const open = new Set(week.unlisted.map(({ index }) => index));
-    // The question is about the pair, so both sides carry it.
-    for (const { meetings } of week.days) for (const { index, pending } of meetings) {
-      if (!pending) continue;
-      for (const other of meetings) {
-        if (other.index !== index && items[other.index].offering.term === items[index].offering.term) open.add(index).add(other.index);
-      }
-    }
+    const columns = (kind: CompareNote['kind']) => notes.filter((note) => note.kind === kind)
+      .map((note) => note.offeringIds.map((id) => items.findIndex(({ offering }) => offering.id === id)));
+    const states = clashStates(items.map(({ offering }) => offering), week, columns('schedule_overlap'), columns('schedule_unknown').flat());
     const days = items.map((_, index) => {
       const listed = week.days.filter(({ meetings }) => meetings.some((meeting) => meeting.index === index)).map(({ day }) => weekday(day).replace('週', ''));
       // Published words without a readable weekday are not 「未公布」: they are printed in full below.
@@ -192,16 +184,16 @@
       { key: 'credits', label: '學分', cells: items.map(({ offering }) => cell(offering.credits == null ? null : displayValue(offering.credits))) },
       { key: 'requirement', label: '必選修', cells: items.map(({ offering }) => cell(requirement(offering))) }
     ];
-    if (clashing.size || open.size) rows.unshift({ key: 'clash', label: '時段', cells: items.map((_, index) => {
-      const clash = clashing.has(index);
-      return { text: clash ? '有重疊' : open.has(index) ? '待確認' : '未見重疊', missing: !clash, warn: clash };
-    }) });
+    const words = { clash: '有重疊', open: '待確認', clear: '未見重疊', 'other-term': '不同學期' };
+    if (states.some((state) => state === 'clash' || state === 'open')) rows.unshift({ key: 'clash', label: '時段', cells: states.map((state) =>
+      ({ text: words[state], missing: state !== 'clash', warn: state === 'clash' })) });
     if (!differencesOnly) return rows;
     // The same test as the rows below, on the full values: two shortened names can look alike.
     return rows.filter(({ key }) => {
       if (key === 'clash') return true;
-      if (key === 'days') return new Set(days).size > 1;
-      const row = groups[0].rows.find((candidate) => candidate.key === key);
+      // Words that cannot be read as a weekday are compared in full, like the times below.
+      if (key === 'days' && !days.some((text) => text.includes('見下方'))) return new Set(days).size > 1;
+      const row = groups[0].rows.find((candidate) => candidate.key === (key === 'days' ? 'schedule' : key));
       return !row || !same(row);
     });
   });
