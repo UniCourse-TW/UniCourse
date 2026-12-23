@@ -255,8 +255,15 @@
     {/if}
     {#if planTerms.some(({ count }) => count)}
       <section class="storage plan-link">
-        <p><strong>可試排班次（限同學期）</strong>
-          <span class="plan-counts">{#each planTerms as { term, count } (term)}<span><span class="mono">{term}</span> {count} 班</span>{/each}</span>
+        <p><strong>清交 · 按學期排課</strong>
+          <span class="plan-counts">
+            {#each planTerms as { term, count } (term)}
+              {#if count}
+                <a href={`/shortlist/plan?term=${encodeURIComponent(term)}`} aria-label={`試排 ${term} 的 ${count} 班`}>{term} {count} 班</a>
+              {/if}
+            {/each}
+          </span>
+
         </p>
         <a class="button" href="/shortlist/plan">清交智慧排課 <span aria-hidden="true">→</span></a>
       </section>
@@ -266,7 +273,7 @@
   {#if items.length}
     <div class="list-tools">
       <p class="explain">
-        <strong>勾選 2–{COMPARE_LIMIT} 班比較</strong>，可跨學期。
+        <strong>勾選 2–{COMPARE_LIMIT} 班比較</strong>，不影響排課。
         {#if items.length === 1}<a href="/#course-search">再找一班 →</a>
         {:else if selection === null}預選最新學期 {defaultPicked.length} 班{#if defaultPicked.length > 1}，同課優先{/if}。{/if}
         {#if enhanced && otherTerms.length && otherTerms.length + 1 !== quickCompare.length}
@@ -344,6 +351,9 @@
                     <ShortlistToggle id={offering.id} label={offeringLabel(offering)} size="compact" removeOnly onremoved={() => focusAfterRemoval(next)} />
                   {/snippet}
                   {#snippet tags()}
+                    {#if !eligibleForPlanner(offering)}
+                      <span>{offering.active ? '可比較 · 排課僅支援清大與陽明交大' : '已下架 · 不納入排課'}</span>
+                    {/if}
                     {#each clashes as clash (clash.id)}
                       {@const ambiguous = clashes.some((other) => other.id !== clash.id && other.text === clash.text)}
                       <a class="clash" href={`#item-${clash.id}`}><span aria-hidden="true">⚠</span> {clash.text}{#if ambiguous}（ID {clash.id}）{/if}</a>
@@ -391,6 +401,8 @@
   .storage p { margin: 0; flex: 1 1 18rem; color: var(--ink-2); }
   .storage strong { color: var(--ink); }
   .plan-link { background: var(--brand-wash); border-color: color-mix(in srgb, var(--brand) 25%, var(--line)); }
+
+  .plan-counts a { display: inline-flex; align-items: center; min-height: var(--target-min); font-weight: 650; }
   .plan-counts { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-variant-numeric: tabular-nums; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
   .button:hover { border-color: var(--brand-ring); }
@@ -447,10 +459,11 @@
     .compare-form { gap: var(--space-3); }
   }
   @media (max-width: 40rem) {
-    .shortlist-page, .compare-form { gap: var(--space-2); }
+    .shortlist-page { gap: var(--space-1); }
+    .compare-form { gap: var(--space-2); }
     .storage { padding: var(--space-2) var(--space-3); }
     .storage.plan-link { gap: var(--space-1); padding: var(--space-1) var(--space-2); font-size: var(--t-sm); }
-    .plan-link p { flex: 1 1 9rem; }
+    .plan-link p { flex: 1 1 10rem; }
     .plan-link .button { padding-inline: var(--space-2); }
     .explain { font-size: var(--t-sm); }
     .item :global(.title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block-start: calc(-1 * var(--space-2)); }

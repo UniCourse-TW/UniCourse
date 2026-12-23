@@ -122,11 +122,15 @@
   onMount(() => {
     // The section whose top has passed the sticky bars most recently is the one being read.
     const update = () => {
-      const line = (chipRow?.getBoundingClientRect().bottom ?? 0) + 24;
+      // Fragment navigation accounts for both the root padding and the heading's scroll margin.
+      const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const line = (chipRow?.getBoundingClientRect().bottom ?? 0) + 1;
       let current = '';
       for (const section of sections) {
         const el = document.getElementById(section.id);
-        if (el && el.getBoundingClientRect().top <= line) current = section.id;
+        if (!el) continue;
+        const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+        if (el.getBoundingClientRect().top <= Math.max(line, padding + margin + 1)) current = section.id;
       }
       if (current !== inView) {
         inView = current;

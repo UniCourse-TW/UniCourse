@@ -117,7 +117,7 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(page.locator('#p-trend').getByText('累計 113 人次・2/2 期有公布')).toBeVisible();
   // A is current, B is older. Their history is shared, but only B has a newer section.
   await expect(history.getByRole('link', { name: /看最新班次/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', '/shortlist/plan');
+  await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', /^\/shortlist\/plan\?compare=\d+\.\d+&at=\d+$/);
   await expect(page.getByRole('img', { name: /114-2 至 115-1 共 2 期/ }).first()).toBeVisible();
   await page.getByRole('link', { name: /回到搜尋結果/ }).first().click();
   await expect(page).toHaveURL(searchUrl);
@@ -130,7 +130,7 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
-  await expect(page.locator('.plan-counts > span')).toHaveText(['115-1 1 班', '114-2 2 班']);
+  await expect(page.locator('.plan-counts > a')).toHaveText(['115-1 1 班', '114-2 2 班']);
   const checked = page.locator('.pick input:checked');
   await expect(checked).toHaveCount(1);
   await expect(checked).toHaveValue(current);

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { compareFields, compareHref, readCompareOrigin } from '$lib/compare-return';
   import { overviewSearchHref } from '$lib/overview-paths';
   import { lastSearch } from '$lib/search-return';
   import SearchReturnLink from '$lib/search-return-link.svelte';
@@ -10,6 +11,13 @@
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+  let origin = $derived(readCompareOrigin(page.url.searchParams));
+  let retryHref = $derived.by(() => {
+    const requested = page.url.searchParams.getAll('term');
+    const params = new URLSearchParams(origin ? compareFields(origin) : {});
+    if (requested.length === 1) params.set('term', requested[0]);
+    return `/shortlist/plan${params.size ? '?' + params : ''}`;
+  });
   let previous = $state<{ query: string; term?: string }>();
   onMount(() => {
     const last = lastSearch();
@@ -49,7 +57,13 @@
 {/snippet}
 
 <header>
-  <a href="/shortlist">← 候選清單</a>
+  <nav aria-label="返回課程">
+    <a href="/shortlist">← 候選清單</a>
+    {#if origin}
+      <a href={compareHref(origin.ids, origin.differences)}>回到並排比較（{origin.ids.length} 班{origin.differences ? '・只看差異' : ''}）</a>
+    {/if}
+    <SearchReturnLink />
+  </nav>
   <h1>清交智慧排課</h1>
   <p>最多產生五份同學期週課表。試排不代表選課成功。</p>
   {#if data.latest}
@@ -67,8 +81,6 @@
 
 {#if data.unavailable}
   {@const terms = data.latest ? '' : '兩校最新匯入學期也暫時查不到。'}
-  {@const requested = page.url.searchParams.getAll('term')}
-  {@const retryHref = requested.length === 1 ? `/shortlist/plan?term=${encodeURIComponent(requested[0])}` : '/shortlist/plan'}
   {#if data.unavailable === 'shortlist'}
     <ErrorState level={2} title="暫時無法讀取帳號的候選清單" description={`目前無法確認存了哪些班次，所以不能排課。${terms}請稍後再試一次。`} {retryHref} />
   {:else}
@@ -87,7 +99,7 @@
     {/if}
     <a href={overviewSearchHref({ ...previous, school: 'nthu' })}>查清大課程 →</a>
     <a href={overviewSearchHref({ ...previous, school: 'nycu' })}>查陽明交大課程 →</a>
-    <div><SearchReturnLink /></div>
+
   </section>
 {:else}
   {#if data.skipped.length}
@@ -114,8 +126,8 @@
   header p + p { color: var(--muted); font-size: var(--t-sm); }
   @media (min-width: 60rem) {
     header { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); }
-    header > a, h1 { flex: 1 0 100%; }
-    header > a { margin: 0; }
+    header nav, h1 { flex: 1 0 100%; }
+
   }
   @media (max-width: 40rem) { header { margin-block-end: var(--space-2); } }
   noscript { display: block; margin-block: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--warn-wash); border-radius: var(--radius-control); }
@@ -125,5 +137,6 @@
   .skipped-list a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
   .skipped-list span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
   section { padding: var(--space-5); border-radius: var(--radius-panel); background: var(--panel); border: 1px solid var(--line); }
-  header > a, section a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 650; }
+  header nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-3); }
+  header nav a, section a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 650; }
 </style>

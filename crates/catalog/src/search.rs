@@ -8,7 +8,8 @@ const FILTERS: &str = "WHERE offering.active AND ($1::text IS NULL OR offering.s
     AND ($3::text IS NULL OR offering.department = $3)
     AND ($6::jsonb IS NULL OR offering.schedule @> $6)
     AND ($7::float8 IS NULL OR offering.credits::float8 = $7)
-    AND (NOT $8::boolean OR offering.capacity > offering.enrolled)";
+    AND (NOT $8::boolean OR offering.capacity > offering.enrolled)
+    AND ($9::text IS NULL OR offering.instructors @> ARRAY[$9::text])";
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SearchOptions<'a> {
@@ -18,6 +19,7 @@ pub struct SearchOptions<'a> {
     pub period: Option<&'a str>,
     pub credits: Option<f64>,
     pub open_seats: bool,
+    pub instructor: Option<&'a str>,
 }
 
 impl SearchOptions<'_> {
@@ -132,7 +134,7 @@ async fn search_rows(
              {FILTERS} {prefilter} {matches}
              ORDER BY {sort_prefix} priority, similarity DESC, term DESC, enrolled DESC NULLS LAST,
                  title, school, id
-             LIMIT 50 OFFSET $9
+             LIMIT 50 OFFSET $10
          ), ordered_page AS (
              SELECT id, total, seat_scale, row_number() OVER (ORDER BY {sort_prefix} priority, similarity DESC,
                  term DESC, enrolled DESC NULLS LAST, title, school, id) AS position FROM page
@@ -151,6 +153,7 @@ async fn search_rows(
         .bind(options.schedule_filter())
         .bind(options.credits)
         .bind(options.open_seats)
+        .bind(options.instructor)
         .bind(options.offset)
         .fetch_all(connection)
         .await
@@ -189,6 +192,7 @@ pub async fn search_page(
             .bind(options.schedule_filter())
             .bind(options.credits)
             .bind(options.open_seats)
+            .bind(options.instructor)
             .fetch_one(&mut *transaction)
             .await?
         }

@@ -84,10 +84,10 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   // School and term are chosen above, so the card leaves them to the heading line and its link name.
   await expect(page.getByRole('group', { name: '已套用的篩選' })).toContainText(/國立清華大學.*115-1 學期/);
   await expect(card.getByRole('link', { name: /國立清華大學 115-1/ })).toBeVisible();
-  await expect(card.getByText(/週二 第 3、4 節\s+· 示範館 101/)).toBeVisible();
+  await expect(card.getByText(/週二 第 3、4 節（10:10–11:00、11:10–12:00）\s+· 示範館 101/)).toBeVisible();
   await expect(card.getByText('（共 2 時段）')).toBeVisible();
   // The second meeting is on the result too, in short form.
-  await expect(card.getByText(/週四 第 3 節\s+· 同地點/)).toBeVisible();
+  await expect(card.getByText(/週四 第 3 節（10:10–11:00）\s+· 同地點/)).toBeVisible();
   await expect(card.getByText(/班次 01/)).toBeVisible();
   // Seats read 「修課 / 名額 人」 with the fill rate; the bar has a tick for the quota.
   await expect(card.locator('.seat-figure').getByText(/^58 \/ 60 人$/)).toBeVisible();
@@ -347,17 +347,18 @@ test('enrolment bars share one track, so their lengths compare across rows', asy
   }
 });
 
-test('the pinned bar leads to the shortlist, and coming back restores the place and the focus', async ({ page }) => {
+test('the saved row leads to the shortlist, and coming back restores the place and the focus', async ({ page }) => {
   await page.goto('/?term=all', { waitUntil: 'networkidle' });
   const results = page.getByRole('region', { name: '搜尋結果' });
   const row = results.getByRole('article').nth(2);
   const id = await row.locator('[data-offering]').getAttribute('data-offering');
   const opened = page.locator(`[data-offering="${id}"]`);
   await row.getByRole('button', { name: /^加入候選/ }).click();
-  const pinned = results.getByRole('link', { name: '候選 1 班，看候選清單' });
+  const pinned = row.getByRole('link', { name: '候選 1 班，看候選清單' });
+  await pinned.scrollIntoViewIfNeeded();
   await expect(pinned).toBeInViewport();
   const scroll = await page.evaluate(() => Math.round(window.scrollY));
-  // A plain DOM click: Playwright's own would first nudge the page to bring the sticky link into view.
+  // A plain DOM click records the exact position without Playwright auto-scrolling.
   await pinned.evaluate((link: HTMLAnchorElement) => link.click());
   await expect(page).toHaveURL('/shortlist');
   await page.getByRole('link', { name: /回到搜尋結果/ }).click();
@@ -372,7 +373,7 @@ test('the pinned bar leads to the shortlist, and coming back restores the place 
 
   // Nothing used yet: the first section in view.
   await page.goto('/?term=all&sort=title', { waitUntil: 'networkidle' });
-  await pinned.click();
+  await results.getByRole('link', { name: '查看全部候選（1 班）' }).click();
   await expect(page).toHaveURL('/shortlist');
   await page.goBack();
   await expect(results.getByRole('article').first().locator('[data-offering]')).toBeFocused();

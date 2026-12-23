@@ -4,7 +4,7 @@ import { weekday } from './format';
 /** One weekly meeting ready to read: 「週四 12:20–13:10、第 5 節」 and its room. */
 export interface ScheduleSlot { time: string; location?: string }
 
-type Source = Pick<Offering, 'schedule' | 'scheduleText'> & Partial<Pick<Offering, 'school'>>;
+type Source = Pick<Offering, 'schedule' | 'scheduleText'> & Partial<Pick<Offering, 'school' | 'term'>>;
 interface Slot { day: number; periods: string[]; location?: string }
 
 const dayCodes = 'MTWRFSU';
@@ -111,28 +111,37 @@ function ordered(school: string | undefined, slots: Slot[]) {
     chronological(slots.filter((slot) => slot.day === day), start));
 }
 
-/**
- * Every meeting of a section, the same wording and order on every page. Text the school published in a form
- * we cannot decode is kept as it is, in its published order.
- */
-export function scheduleSlots({ school, schedule, scheduleText }: Source, compareTerm?: string): ScheduleSlot[] {
-  const readable = (slot: Slot): ScheduleSlot => {
-    const day = weekday(slot.day);
-    if (!compareTerm) return { time: `${day} ${periodText(school, slot.periods)}`, location: slot.location };
-    const periods = chronological([...new Set(slot.periods)], (p) => rank(school, p));
-    const times = periods.map((p) => clock(school, compareTerm, p));
-    const clocks = times.every(Boolean) ? times.join('、') : '起訖時間未確認';
-    return { time: `${day} 第 ${periods.join('、')} 節（${clocks}）`, location: slot.location };
-  };
+/** Keep the weekday and codes for comparison. Raw lines we cannot decode stay in published order. */
+export function meetings({ school, schedule, scheduleText }: Source): (Slot | string)[] {
   const slots = schedule?.filter(({ day, periods }) => day >= 1 && day <= 7 && periods.length);
-  if (slots?.length) return ordered(school, slots.map(({ day, periods, location }) => ({ day, periods, location: location ?? undefined }))).map(readable);
-
+  if (slots?.length) return ordered(school, slots.map(({ day, periods, location }) => ({ day, periods, location: location ?? undefined })));
   const lines = scheduleText?.split(/[;；\r\n]+/).map((line) => line.trim()).filter(Boolean) ?? [];
   const decoded = lines.map(decodeLine);
-  if (decoded.every((line) => line !== null)) return ordered(school, decoded.flat()).map(readable);
-  return lines.flatMap((line, index) => {
+  if (decoded.every((line) => line !== null)) return ordered(school, decoded.flat());
+  return lines.flatMap<Slot | string>((line, index) => {
     const known = decoded[index];
-    return known ? ordered(school, known).map(readable) : [{ time: compareTerm ? `${line}（起訖時間未確認）` : line }];
+    return known ? ordered(school, known) : [line];
+  });
+}
+
+export function periodTimes(school: string | undefined, term: string, codes: string[]) {
+  const periods = chronological([...new Set(codes)], (p) => rank(school, p));
+  const times = periods.map((p) => clock(school, term, p));
+  return { periods, clocks: times.every(Boolean) ? times.join('、') : null };
+}
+
+/** Only published timetables for the given semester may supply a clock time. */
+export function scheduleSlots(source: Source, compareTerm?: string, compact = false): ScheduleSlot[] {
+  const { school, term } = source;
+  return meetings(source).map((slot) => {
+    if (typeof slot === 'string') return { time: compareTerm ? `${slot}（起訖時間未確認）` : slot };
+    const day = weekday(slot.day);
+    const timetable = compareTerm ?? (school === 'nycu' || school === 'nthu' ? term : undefined);
+    const { periods, clocks } = periodTimes(school, timetable ?? '', slot.periods);
+    if (timetable && (compareTerm || !compact || !clocks)) {
+      return { time: `${day} 第 ${periods.join('、')} 節（${clocks ?? '起訖時間未確認'}）`, location: slot.location };
+    }
+    return { time: `${day} ${periodText(school, periods)}`, location: slot.location };
   });
 }
 

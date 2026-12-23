@@ -184,6 +184,8 @@ struct SearchOptions {
     /// If true, require both published counts and capacity greater than enrollment.
     #[param(default = false)]
     open_seats: Option<bool>,
+    /// Exact instructor name in the offering's published list. A blank value is ignored.
+    instructor: Option<String>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -537,7 +539,7 @@ async fn search_page(
     {
         return Err(invalid_query("credits must be finite and non-negative"));
     }
-    ensure_no_nul([options.period.as_deref()])?;
+    ensure_no_nul([options.period.as_deref(), options.instructor.as_deref()])?;
     let options = catalog::SearchOptions {
         sort: options.sort.unwrap_or_default(),
         offset,
@@ -549,6 +551,11 @@ async fn search_page(
             .filter(|p| !p.is_empty()),
         credits: options.credits,
         open_seats: options.open_seats.unwrap_or_default(),
+        instructor: options
+            .instructor
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty()),
     };
     catalog::search_page(&pool, text, &filters, &options)
         .await

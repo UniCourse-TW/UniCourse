@@ -200,16 +200,17 @@ test('a credit shortage is explained before searching and leads the empty result
   const settings = page.locator('.settings');
   const min = page.getByLabel('最低學分', { exact: true });
   await expect(settings).toContainText('最多共 5.5 學分');
-  await expect(settings).toContainText('選 18–21 學分還差 12.5 學分');
+  await expect(settings).toContainText('想排 18–21 學分？還差至少 12.5 學分');
+  await expect(page.getByRole('button', { name: '設定為 18–21 學分' })).toBeHidden();
+  await settings.getByText(/想排 18–21/).click();
   await expect(settings.getByRole('link', { name: '補找清大課程' })).toHaveAttribute('href', '/?school=nthu&term=115-1');
   await expect(settings.getByRole('link', { name: '補找陽明交大課程' })).toHaveAttribute('href', '/?school=nycu&term=115-1');
   const shortcut = page.getByRole('button', { name: '設定為 18–21 學分' });
-  await expect(shortcut).toHaveAccessibleDescription(/還差 12.5 學分/);
   await shortcut.click();
   await expect(min).toHaveAccessibleDescription(/最低 18 學分還差 12.5 學分/);
   await expect(page.locator('#generate')).toContainText('最低 18 還差 12.5 學分');
   await min.fill('5');
-  await expect(settings).toContainText('選 18–21 學分還差 12.5 學分');
+  await expect(settings).toContainText('想排 18–21 學分？還差至少 12.5 學分');
   await min.fill('12');
   await expect(min).toHaveAccessibleDescription(/最低 12 學分還差 6.5 學分/);
   await min.fill('20');
@@ -248,7 +249,7 @@ test('a partial list offers a higher minimum without claiming the returned plans
   await expect(decide).toContainText('比方案 1 多 1 學分。');
   await expect(page.locator('.method')).toContainText('有早八的日子再扣 10 分');
   await expect(page.getByRole('button', { name: /^方案 2/ })).toContainText('待確認');
-  await expect(decide).toContainText('其他組合的學分可能更高。繼續找會把最低學分改為 3.01 並重排');
+  await expect(decide).toContainText('還可以搜尋超過 3 學分的組合');
   await expect(decide).not.toContainText('已全部列出');
   const sent = page.waitForRequest('**/shortlist/plan/solve');
   await decide.getByRole('button', { name: '找超過 3 學分的方案' }).click();
@@ -338,6 +339,7 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   await expect(page.locator('header').filter({ hasText: '本站最新匯入學期' })).toContainText('尚未匯入的學期暫時無法排課');
   await expect(page.getByRole('link', { name: '清大 115-1', exact: true })).toHaveAttribute('href', '/?school=nthu&term=115-1');
   await expect(page.getByRole('link', { name: '陽明交大 115-1', exact: true })).toHaveAttribute('href', '/?school=nycu&term=115-1');
+  await page.getByText(/想排 18–21/).click();
   await page.getByRole('button', { name: '設定為 18–21 學分' }).click();
   await expect(page.getByLabel('最低學分')).toBeFocused();
   await expect(page.getByLabel('最低學分')).toHaveValue('18');

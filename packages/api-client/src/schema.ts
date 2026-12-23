@@ -1831,6 +1831,8 @@ export interface operations {
                 credits?: number;
                 /** @description If true, require both published counts and capacity greater than enrollment. */
                 openSeats?: boolean;
+                /** @description Exact instructor name in the offering's published list. A blank value is ignored. */
+                instructor?: string;
             };
             header?: never;
             path?: never;

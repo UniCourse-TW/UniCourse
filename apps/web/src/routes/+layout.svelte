@@ -53,6 +53,10 @@
    * own bars too, so nothing but content stays on screen.
    */
   let header = $state<HTMLElement>();
+  // The planner already keeps the generate action in reach. Let the site header
+  // scroll away there so it cannot intercept controls above a result or week.
+  let fitHeader: (() => void) | undefined;
+  afterNavigate(() => fitHeader?.());
   onMount(() => {
     if (!header || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
@@ -60,11 +64,12 @@
     const fit = () => {
       const height = header!.offsetHeight;
       const tall = height > window.innerHeight * 0.2;
-      const scrolls = tall || phone.matches;
+      const scrolls = tall || phone.matches || page.url.pathname === '/shortlist/plan';
       root.toggleAttribute('data-large-text', tall);
       root.toggleAttribute('data-shell-static', scrolls);
       root.style.setProperty('--shell-height', scrolls ? '0px' : `${height}px`);
     };
+    fitHeader = fit;
     const observer = new ResizeObserver(fit);
     observer.observe(header);
     window.addEventListener('resize', fit);

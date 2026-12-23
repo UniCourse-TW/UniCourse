@@ -19,7 +19,12 @@ test('the comparison shows verified times alongside sections from another school
   const first = courses.find((c) => c.school === 'nthu' && c.courseCode === 'DEMO201')!;
   const other = courses.find((c) => c.school === 'ntnu')!;
   await page.goto(`/shortlist/compare?ids=${first.id}.${other.id}`);
-  await expect(page.locator('#p-schedule')).toContainText('第 3、4 節（10:10–11:00、11:10–12:00）');
+  const meeting = page.locator('#p-schedule .day').filter({ hasText: '週二' }).locator('.meet');
+  await expect(meeting).toHaveCount(1);
+  await expect(meeting.locator('.known')).toHaveText('10:10–11:00、11:10–12:00');
+  await expect(meeting.locator('.known')).toBeVisible();
+  await expect(meeting.locator('.periods')).toHaveText('第 3、4 節');
+  await expect(meeting.locator('.periods')).toBeVisible();
   await expect(page.locator('#p-schedule .section-tag').first()).toBeVisible();
 });
 

@@ -248,7 +248,7 @@
           {:else}
             <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
           {/if}
-        {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}其他組合的學分可能更高。繼續找會把最低學分改為 {nextTarget} 並重排。{:else}目前條件下沒有學分更高的組合。{/if}
+        {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}還可以搜尋超過 {result.plans[highest].credits} 學分的組合。<span class="sr-only">最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
       </p>
       {#if nextTarget != null}
         {@const target = nextTarget}
@@ -263,7 +263,7 @@
       </div>
       <div class="jumps">
         {#if result.plans.length > 1}<a href="#plan-compare" onclick={() => comparing = true}>比較差異 ↓</a>{/if}
-        <a href="#export">前往匯出 ↓</a>
+        <a href="#export">{file.events.length ? `前往匯出（${file.events.length} 筆）` : '僅供試排 · 查看無法匯出的原因'} ↓</a>
       </div>
     </div>
     <CreditNotice offerings={chosen.map(({ offering }) => offering)} inPlan />

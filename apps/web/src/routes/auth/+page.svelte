@@ -475,7 +475,7 @@
                   if (checked.password) checkPassword(event.currentTarget.value);
                 }}
                 aria-invalid={passwordInvalid || undefined}
-                aria-describedby={describedBy('password-rule', 'password-state', passwordInvalid && 'password-error')} />
+                aria-describedby={describedBy('password-rule', 'password-recovery', 'password-state', passwordInvalid && 'password-error')} />
               {@render passwordToggle()}
             </div>
             <!-- Two rules on two lines: the length (ticked live, with what is missing) and what is allowed. -->
@@ -487,6 +487,7 @@
               {@render capsNote()}
               <p id="password-state" class="rule state" aria-live="polite">{#if passwordLength >= 8 && weakPassword}<span class="weak"><span aria-hidden="true">!</span> 長度夠，但這是常見密碼（或與帳號相同），很容易被猜到</span>{/if}</p>
             </div>
+            <p class="cm-hint" id="password-recovery">請保存密碼。忘記時需用 GitHub 私密回報，維護者通常七天內回覆。</p>
             {#if serverPasswordError}{@render fieldError('password-error', 'password')}
             {:else if checked.password}<p id="password-error" class="field-error" role="alert">{checked.password}</p>{/if}
           </div>

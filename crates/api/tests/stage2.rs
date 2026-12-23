@@ -1290,6 +1290,22 @@ async fn search_pages_sort_and_keep_totals(pool: PgPool) {
     assert_eq!(first.body["seatScale"], 60);
     assert_eq!(first.body["courses"].as_array().unwrap().len(), 50);
     assert_eq!(legacy.body, first.body["courses"]);
+    // The instructor constraint applies before paging and to the empty-page count as well.
+    for (name, offset, total) in [
+        ("%20%E7%8E%8B%E7%A4%BA%E7%AF%84%20", 50, 51),
+        ("%E7%8E%8B%E7%A4%BA%E7%AF%84", 90, 51),
+        ("%E7%8E%8B", 0, 0),
+        ("%20", 90, 51),
+    ] {
+        let url = format!("{path}&instructor={name}&offset={offset}");
+        let filtered = call(&app, "GET", &url, None, None).await;
+        assert_eq!(filtered.status, StatusCode::OK);
+        assert_eq!(filtered.body["total"], total);
+        assert_eq!(
+            filtered.body["courses"].as_array().unwrap().len(),
+            usize::from(offset == 50)
+        );
+    }
     let last = call(
         &app,
         "GET",

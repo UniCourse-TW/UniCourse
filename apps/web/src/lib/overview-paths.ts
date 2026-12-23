@@ -11,6 +11,7 @@ export const searchSorts = [
 export const courseDays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 
 export interface OverviewSearchFilters {
+  instructor?: string;
   day?: number;
   period?: string;
   credits?: number;
@@ -29,6 +30,7 @@ export function overviewSearchHref(filters: Partial<OverviewSearchFilters> & { p
   if (filters.school) params.set('school', filters.school);
   if (filters.term) params.set('term', filters.term);
   if (filters.department) params.set('department', filters.department);
+  if (filters.instructor) params.set('instructor', filters.instructor);
   if (filters.day != null) params.set('day', String(filters.day));
   if (filters.period) params.set('period', filters.period);
   if (filters.credits != null) params.set('credits', String(filters.credits));
@@ -44,12 +46,12 @@ export function schoolHref(school: string) {
   return `/schools/${encodeURIComponent(school)}`;
 }
 
-export function rankingHref(school: string, expanded: boolean, includeNonAcademic: boolean, diverse = false) {
+export function rankingHref(school: string, expanded: boolean, includeNonAcademic: boolean, diverse = Boolean(school)) {
   const params = new URLSearchParams();
   if (school) params.set('rank_school', school);
   if (expanded) params.set('rank_limit', '50');
   if (includeNonAcademic) params.set('include_non_academic', 'true');
-  if (!school && !diverse) params.set('rank_view', 'overall');
+  if (!diverse) params.set('rank_view', 'overall');
   return `/${params.size ? `?${params}` : ''}#ranking`;
 }
 

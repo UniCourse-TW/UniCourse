@@ -30,9 +30,9 @@ function titleVariants(text: string) {
   return [`${title}（${part}）`, `${title}(${part})`, title + part].filter((name) => name !== text);
 }
 
-export function searchSuggestions(query: string, school: string, schools: School[], day?: number) {
-  const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day) =>
-    ({ query, label, school: slug, schoolName, day: weekday });
+export function searchSuggestions(query: string, school: string, schools: School[], day?: number, credits?: number, instructor?: string) {
+  const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day, units = credits, teacher = instructor) =>
+    ({ query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher });
   const code = /^([a-z]{1,10})[\s-]+(\d{2,12})$/i.exec(query);
   if (code) return [proposal(code[1].toUpperCase() + code[2], '試試連寫課號')];
 
@@ -51,16 +51,23 @@ export function searchSuggestions(query: string, school: string, schools: School
   const days = words.filter((word) => courseDays.includes(word));
   const weekday = days.length ? courseDays.indexOf(days[0]) + 1 : day;
   if (days.length > 1 || (day !== undefined && day !== weekday)) return [];
-  if (match || days.length) {
-    const title = words.filter((word, i) => i !== match?.index && word !== days[0]).join(' ');
+  const creditWords = words.filter((word) => /^\d+(?:\.\d+)?學分$/u.test(word));
+  const units = creditWords.length ? Number(creditWords[0].slice(0, -2)) : credits;
+  if (creditWords.length > 1 || (credits !== undefined && credits !== units)) return [];
+  if (match || days.length || creditWords.length) {
+    const title = words.filter((word, i) => i !== match?.index && word !== days[0] && word !== creditWords[0]).join(' ');
     if (!title) return [];
-    const label = match && days.length ? '分開搜尋課名、學校與星期' : match ? '分開搜尋課名與學校' : '把星期設為上課日';
+    const label = creditWords.length ? '依課名與條件查詢' : match && days.length ? '分開搜尋課名、學校與星期' : match ? '分開搜尋課名與學校' : '把星期設為上課日';
     const expanded = courseNames.get(title);
     const names = expanded ? [expanded] : [title, ...titleVariants(title)];
-    return names.map((name) => proposal(name, label, match?.name, match?.slug, weekday));
+    return names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units));
   }
 
   // Limit extra count queries to two keywords. Keep the user's full input until they choose a link.
   if (words.length !== 2) return [];
-  return [...new Set(words)].filter((word) => word.length >= 2).map((word) => proposal(word, '分開查詢關鍵字'));
+  const keywords = [...new Set(words)].filter((word) => word.length >= 2);
+  // Try each order, but only offer an intersection if the catalog confirms the full instructor name.
+  const pairs = !instructor && keywords.length === 2 ? keywords.map((word, index) =>
+    proposal(courseNames.get(word) ?? word, '同時符合關鍵字與教師', '', school, day, credits, keywords[1 - index])) : [];
+  return [...pairs, ...keywords.map((word) => proposal(word, '分開查詢關鍵字'))];
 }

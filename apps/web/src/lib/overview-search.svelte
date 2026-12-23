@@ -31,6 +31,7 @@
   let relaxed = $derived(overviewSearchHref({ ...basic, term: 'all' }));
   let withoutExtra = $derived(overviewSearchHref({ ...basic, school: filters.school, term: filters.term, department: filters.department }));
   let extraLabels = $derived([
+    { name: 'instructor', label: filters.instructor ? `教師 ${filters.instructor}` : '' },
     { name: 'day', label: filters.day == null ? '' : courseDays[filters.day - 1] ?? '星期無效' },
     { name: 'period', label: filters.period ? `第 ${filters.period} 節` : '' },
     { name: 'credits', label: filters.credits == null ? '' : `${filters.credits} 學分` },
@@ -129,22 +130,28 @@
   }
 
   let enhanced = $state(false);
-  let compact = $state(false);
+  let preference = $state<boolean>();
+  let narrow = $state(false);
+  let compact = $derived(preference ?? (narrow && totalPages > 1 && courses.length >= 10));
   onMount(() => {
     enhanced = true;
-    try { compact = sessionStorage.getItem('uc:compact-search') === '1'; } catch { /* Optional display preference. */ }
+    const phone = matchMedia('(max-width: 39rem)');
+    const resize = () => narrow = phone.matches;
+    resize();
+    phone.addEventListener('change', resize);
+    try {
+      const value = sessionStorage.getItem('uc:compact-search');
+      if (value !== null) preference = value === '1';
+    } catch { /* Optional display preference. */ }
+    return () => phone.removeEventListener('change', resize);
   });
 
   function toggleCompact() {
-    compact = !compact;
-    try { sessionStorage.setItem('uc:compact-search', compact ? '1' : '0'); } catch { /* Keep it for this view. */ }
+    preference = !compact;
+    try { sessionStorage.setItem('uc:compact-search', preference ? '1' : '0'); } catch { /* Keep it for this view. */ }
   }
 
   let displayMenu = $state<HTMLDetailsElement>();
-  let jumpNav = $state<HTMLElement>();
-  let pagination = $state<HTMLElement>();
-  let atPagination = $state(false);
-
   /** The section last clicked or focused in the list (a title, a teacher link, 加入…). */
   let operated: string | undefined;
   function trackOperated(list: HTMLElement) {
@@ -161,14 +168,15 @@
   }
 
   /** Where the student is in the list: the section they last used if it is on screen, otherwise the first one that is. */
-  function readingAnchor() {
+  function readingAnchor(goingToShortlist: boolean) {
     const titles = [...document.querySelectorAll<HTMLElement>('.results-list [data-offering]')];
-    const top = Math.max(0, ...[...document.querySelectorAll('.page-pin, .list-head')].map((bar) => bar.getBoundingClientRect().bottom));
+    const top = Math.max(0, document.querySelector('.list-head')?.getBoundingClientRect().bottom ?? 0);
     const onScreen = (title: HTMLElement) => {
       const row = (title.closest('article') ?? title).getBoundingClientRect();
       return row.bottom > top && row.top < window.innerHeight;
     };
-    const place = titles.find((title) => title.dataset.offering === operated && onScreen(title))
+    // A phone user may need to scroll to the site navigation before opening the shortlist.
+    const place = titles.find((title) => title.dataset.offering === operated && (goingToShortlist || onScreen(title)))
       ?? titles.find((title) => title.getBoundingClientRect().top >= top && title.getBoundingClientRect().bottom <= window.innerHeight)
       ?? titles.find(onScreen)
       ?? ((titles[0]?.getBoundingClientRect().top ?? 0) > top ? titles[0] : titles.at(-1));
@@ -184,7 +192,7 @@
     // A saved pixel offset can land several rows away after a rotation, text resize or
     // desktop ↔ phone layout change. Keep the original offset when the original link is still in view.
     const box = target.getBoundingClientRect();
-    const top = Math.max(0, ...[...document.querySelectorAll('.site-header, .page-pin, .list-head')]
+    const top = Math.max(0, ...[...document.querySelectorAll('.site-header, .list-head')]
       .filter((bar) => getComputedStyle(bar).position === 'sticky').map((bar) => bar.getBoundingClientRect().bottom));
     if (box.top < top || box.bottom > innerHeight) target.scrollIntoView({ block: 'center', behavior: 'instant' });
     target.focus({ preventScroll: true });
@@ -203,7 +211,7 @@
         ...extraLabels.map(({ label }) => label), !result.total && '0 班次'].filter(Boolean).join('・'),
       scrollY: Math.round(window.scrollY),
       instructorPath: to?.url.pathname.startsWith('/instructors/') ? to.url.pathname : undefined,
-      anchor: opened && courses.some((course) => course.id === opened) ? opened : readingAnchor()
+      anchor: opened && courses.some((course) => course.id === opened) ? opened : readingAnchor(to?.url.pathname === '/shortlist')
     });
   });
 
@@ -230,16 +238,16 @@
       displayMenu.open = false;
       if (restoreFocus) displayMenu.querySelector('summary')?.focus({ preventScroll: true });
     }
-    updateJump();
+    if (type === 'form') {
+      requestAnimationFrame(() => {
+        // Changing a select preserves its own focus. Explicit submission hands off to the results or the input to fix.
+        if (document.activeElement !== document.body) return;
+        const problem = document.querySelector<HTMLElement>('#course-search [aria-invalid="true"]');
+        if (problem) problem.focus();
+        else document.querySelector<HTMLElement>('.jump-results, .results')?.focus({ preventScroll: true });
+      });
+    }
   });
-
-  function updateJump() {
-    if (!jumpNav || !pagination) return;
-    const footer = pagination.getBoundingClientRect();
-    const navBottom = jumpNav.getBoundingClientRect().bottom;
-    const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-    atPagination = footer.top <= navBottom + 24 || (atEnd && footer.top < window.innerHeight);
-  }
 
   /** Several sections share a title, so the link's name says which one it opens. */
   function which(course: Offering) {
@@ -260,16 +268,16 @@
   }
 </script>
 
-<svelte:window onscroll={updateJump} onresize={updateJump} />
+
 
 <header class="search-header" class:has-results={!!result?.total} id="search-top" tabindex="-1">
   <h1 aria-label={result?.total && filters.query ? `搜尋「${filters.query}」` : undefined}
     title={filters.query && Array.from(filters.query).length > 24 ? filters.query : undefined}>{invalid ? '無法使用這個搜尋條件' : !result ? '暫時無法搜尋' : isEmpty ? filters.query ? `查無「${filters.query}」` : '找不到符合條件的課程'
-    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span class="heading-query">「{filters.query}」</span>{/if}</h1>
+    : filters.query ? '搜尋' : '搜尋課程'}{#if result?.total && filters.query}<span>「{filters.query}」</span>{/if}</h1>
   {#if result?.total}
     <div class="result-actions">
       {#if enhanced && (courses.length > 1 || compact)}
-        <button class="density" aria-pressed={compact} onclick={toggleCompact}>精簡顯示</button>
+        <button class="density" aria-pressed={compact} onclick={toggleCompact} aria-label="精簡顯示">{compact ? '精簡顯示 · 看完整' : '精簡顯示'}</button>
       {/if}
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
@@ -389,11 +397,11 @@
 {/snippet}
 
 <!-- aria-busy sits on the result lists only, so the 「正在搜尋」 status above them is read at once. -->
-<section class="results" aria-label="搜尋結果">
+<section class="results" aria-label="搜尋結果" tabindex="-1">
   {#if !result}
     <div id="search-problem">
     {#if search.invalidExtra}
-      <EmptyState level={2} title="請檢查進階條件" description="星期請選週一到週日，學分需為非負數。一次請輸入一個節次代號。">
+      <EmptyState level={2} title="請檢查進階條件" description={[search.invalidDay && '星期請選週一到週日。', search.invalidCredits && '學分需為非負數。'].filter(Boolean).join('') || '一次請輸入一個節次代號。'}>
         {#snippet action()}<a class="button primary" href={withoutExtra}>清除時段、學分與名額條件</a>{/snippet}
       </EmptyState>
     {:else if invalid}
@@ -415,13 +423,26 @@
       {#if alternative && !pendingFilters}
         <nav class="empty-examples" aria-label="搜尋建議">
           <strong>{alternative.label}</strong>
-          {#each search.alternatives as choice (choice.query)}
+          {#each search.alternatives as choice (overviewSearchHref({ ...filters, ...choice }))}
             <a class="widen found" href={overviewSearchHref({ ...filters, ...choice })}>
-              <span>{[choice.query, choice.schoolName, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
+              <span>{[choice.query, choice.schoolName, choice.instructor && `教師 ${choice.instructor}`, choice.credits != null && choice.credits !== filters.credits && `${choice.credits} 學分`, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
               <span class="ui-tabular">{displayValue(choice.total)} 班</span>
             </a>
           {/each}
         </nav>
+        {#if search.preview.length}
+          <section class="preview" aria-label="建議班次">
+            <h2>{alternative.query}{alternative.instructor ? ` · ${alternative.instructor}` : ''} · {alternative.term === 'all' ? '全部學期' : alternative.term}</h2>
+            {#each search.preview as course (course.id)}
+              <article>
+                <SectionSummary offering={course} linkLabel={which(course)} heading="h3" markLink linkTeachers>
+                  {#snippet actions()}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/snippet}
+                </SectionSummary>
+              </article>
+            {/each}
+            <a class="text-action" href={overviewSearchHref({ ...filters, ...alternative })}>套用建議，查看全部 {displayValue(alternative.total)} 班 →</a>
+          </section>
+        {/if}
       {/if}
       <OverviewSearchForm {schools} {terms} {filters} {departments} bind:expanded bind:pendingFilters empty
         departmentHint={search.departmentProblem === 'missing'
@@ -437,7 +458,7 @@
           <div class="empty-actions">
             <strong>放寬條件</strong>
             {#if extraLabels.length}
-              {@render widen(withoutExtra, '不限時段、學分與名額', search.wider.withoutExtra)}
+              {@render widen(withoutExtra, filters.instructor ? '不限教師、時段、學分與名額' : '不限時段、學分與名額', search.wider.withoutExtra)}
               {#each extraLabels as { name, label }}<FilterChip {url} {name} {label} />{/each}
             {/if}
             {#if filters.term !== 'all'}{@render widen(allTerms, '查全部學期', search.wider.allTerms)}{/if}
@@ -514,14 +535,13 @@
       <div class="result-guide">{@render meterKey()}</div>
     </div>
     {#if pinned || totalPages > 1}
-      <!-- Phones pin one bar while reading: where in the list the student is, the shortlist (the site header has
-           scrolled away; coming back restores this place) and the way to the other pages. Wide screens carry the same position in the sticky column header. -->
-      <div class="page-pin" class:single={totalPages === 1} bind:this={jumpNav}>
+      <!-- Keep the shortcuts in normal flow. Saved rows repeat the path into comparison. -->
+      <div class="page-pin" class:single={totalPages === 1}>
         <span class="pin-context ui-tabular" aria-hidden="true">{[schoolName && schoolShort(schoolName), filters.term !== 'all' && filters.term, range, filters.query && `「${filters.query}」`].filter(Boolean).join('・') || `共 ${displayValue(result.total)} 班`}</span>
-        <a class="pin-saved text-action" href="/shortlist" aria-label={`候選 ${saved} 班，看候選清單`}>
+        <a class="pin-saved text-action" href="/shortlist" aria-label={`查看全部候選（${saved} 班）`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
           候選 <span class="ui-tabular">{saved}</span></a>
-        {#if totalPages > 1}<a class="mobile-jump text-action" href="#search-pagination" aria-current={atPagination ? 'location' : undefined}
+        {#if totalPages > 1}<a class="mobile-jump text-action" href="#search-pagination"
           aria-label={`第 ${search.page}/${totalPages} 頁：跳到分頁`}>第 {search.page}/{totalPages} 頁 <span aria-hidden="true">↓</span></a>{/if}
       </div>
     {/if}
@@ -565,9 +585,15 @@
           {#snippet teacherText(name: string)}{@render markMatch(name)}{/snippet}
           {#snippet actions()}<ShortlistToggle id={course.id} label={offeringLabel(course)} size="compact" />{/snippet}
         </SectionSummary>
+        {#if page.data.shortlist?.ids.includes(course.id)}
+          <div class="saved-actions">
+            <a href="/shortlist" aria-label={`候選 ${saved} 班，看候選清單`}>看候選清單（{saved} 班）→</a>
+            {#if totalPages > 1}<a href="#search-pagination">跳到分頁 ↓</a>{/if}
+          </div>
+        {/if}
       </article>
     {/snippet}
-    <div class="result-footer" class:paged={totalPages > 1} id="search-pagination" tabindex="-1" bind:this={pagination}>
+    <div class="result-footer" class:paged={totalPages > 1} id="search-pagination" tabindex="-1">
       {#if totalPages > 1}
         {#key `${href}|${result.offset}`}
           <Pagination {url} page={search.page} {totalPages} label="班次分頁（結果後）" jump compact showPageWords />
@@ -583,10 +609,6 @@
 
 <style>
   .search-header { overflow-wrap: anywhere; container-type: inline-size; }
-  /* The full query is already in the editable field directly below. */
-  @container (max-width: 20rem) {
-    .heading-query { display: none; }
-  }
   .has-results { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: center; }
   .result-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: end; column-gap: var(--space-2); }
   .jump-results { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
@@ -654,6 +676,8 @@
   /* A match reads as emphasis, not as a selected or visited state. */
   mark { background: none; color: inherit; font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; text-decoration-color: color-mix(in srgb, var(--brand) 70%, transparent); }
   .mobile-jump.text-action { display: none; }
+  .saved-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--space-2); padding-inline: var(--space-2); background: var(--brand-wash); }
+  .saved-actions a { display: inline-flex; align-items: center; min-height: var(--target-min); font-size: var(--t-sm); font-weight: 650; }
   .page-pin, .pin-saved.text-action { display: none; }
   .pin-context { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
   /* Large text: the two links fill the bar, so the position gives way rather than showing half a character. */
@@ -671,6 +695,10 @@
   .widen.found { border-color: var(--brand); background: var(--brand-wash); }
   .widen.found .ui-tabular { color: var(--ink); font-weight: 700; }
   .widen:hover { border-color: var(--brand-ring); text-decoration: underline; }
+  .preview { margin-block: var(--space-3); }
+  .preview h2 { font-size: var(--t-md); margin-block: 0 var(--space-2); }
+  .preview article { padding-block: var(--space-2); border-block-start: 1px solid var(--line); }
+  .preview a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .empty-recovery { container-type: inline-size; margin: var(--space-3) 0 0; padding: clamp(.75rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); overflow-wrap: anywhere; }
   .empty-examples { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); font-size: var(--t-base); }
   .empty-examples .button { border-radius: var(--radius-pill); }
@@ -744,9 +772,9 @@
     .result-top summary { white-space: nowrap; }
     .result-summary { gap: 0 var(--space-2); flex-basis: 100%; }
     .page-pin:not(.single) { display: flex; }
-    .page-pin { position: sticky; top: var(--shell-height); z-index: 4; align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
+    .page-pin { align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
     .mobile-jump.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); margin-inline-start: auto; padding-inline: var(--space-1); font-size: var(--t-sm); }
-    .mobile-jump[aria-current] { font-weight: 700; }
+
     .page-pin ~ .result-footer { scroll-margin-block-start: var(--target-min); }
     .result-footer.paged { justify-content: center; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
     .result-footer.paged .back-to-top { justify-content: center; flex-basis: 100%; }
@@ -756,7 +784,7 @@
   /* The same width at which the site header stops being sticky, and with it its own 候選 link. */
   @media (max-width: 39rem) {
     .page-pin.single { display: flex; }
-    /* Keep both shortcuts away from the right-hand column of save buttons as rows scroll underneath. */
+
     .pin-context { order: 1; text-align: end; }
     .pin-saved.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; }
     .pin-saved svg { flex: none; inline-size: 1.15em; block-size: 1.15em; }
@@ -773,7 +801,7 @@
     .term-word, .clear-word { display: none; }
     .toolbar { padding-inline: var(--space-2); }
     .results { margin-block-start: var(--space-1); }
-    /* The pinned bar carries the page range on phones. */
+    /* The context row carries the page range on phones. */
     .result-top { gap: 0 var(--space-2); }
     .result-summary { order: 1; flex-basis: auto; margin-inline-end: 0; }
     .result-guide { order: 1; flex: 0 1 auto; }

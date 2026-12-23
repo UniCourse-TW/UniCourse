@@ -508,6 +508,15 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "instructor",
+            "in": "query",
+            "description": "Exact instructor name in the offering's published list. A blank value is ignored.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

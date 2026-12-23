@@ -19,10 +19,11 @@
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
-  import { scheduleSlots, unverifiedMatches } from '$lib/schedule';
+  import { scheduleSlots } from '$lib/schedule';
   import { eligibleForPlanner } from '../offerings';
   import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
+  import { compareWeek, type Day, type Meeting } from './week';
 
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
@@ -100,7 +101,15 @@
   // When the capacity fallback is visible, give both rows the same top line without mixing totals.
   let trendMax = $derived(Math.max(trends.enrolled.max, showCapacity ? trends.capacity.max : 0));
   let terms = $derived([...new Set(items.map((item) => item.offering.term))]);
-  let planHref = $derived(terms.length === 1 ? `/shortlist/plan?term=${encodeURIComponent(terms[0])}` : '/shortlist/plan');
+  let planHref = $derived.by(() => {
+    const params = new URLSearchParams();
+    if (terms.length === 1) params.set('term', terms[0]);
+    if (data.ids.length >= 2) {
+      const origin = compareFields({ ids: data.ids, differences: differencesOnly, at: data.ids[0] });
+      for (const [key, value] of Object.entries(origin)) params.set(key, value);
+    }
+    return `/shortlist/plan${params.size ? '?' + params : ''}`;
+  });
   let legend = $derived(legendNames(items.map((item) => item.offering)));
   let sharedTitle = $derived(items.length >= 2 && items.every(({ offering }) => offering.title === items[0].offering.title)
     ? items[0].offering.title : null);
@@ -112,19 +121,25 @@
 
   let crossSchool = $derived(notes.some((note) => note.kind === 'different_schools'));
 
-  let checkTimes = $derived(unverifiedMatches(items.map(({ offering }) => offering))
-    .map(([i, j]) => `${letters[i]}、${letters[j]}`).join(' / '));
-  // Only summarize a complete set of structured meetings within one term.
-  let byDay = $derived.by(() => {
-    if (!items.every(({ offering }) => offering.term === items[0].offering.term && offering.schedule?.length)) return [];
-    return [1, 2, 3, 4, 5, 6, 7].map((day) => ({
-      day,
-      entries: items.flatMap(({ offering }, i) => {
-        const periods = new Set(offering.schedule?.filter((slot) => slot.day === day).flatMap((slot) => slot.periods));
-        return periods.size ? [`${letters[i]} 第 ${[...periods].join('、')} 節`] : [];
-      })
-    })).filter(({ entries }) => entries.length);
-  });
+  /** The meetings by weekday: both layouts put the sections of one day next to each other. */
+  let week = $derived(compareWeek(items.map(({ offering }) => offering), crossSchool));
+  const pairName = ([i, j]: [number, number]) => `${letters[i]}、${letters[j]}`;
+  let checkTimes = $derived([...new Set(week.days.flatMap(({ unverified }) => unverified.map(({ pair }) => pairName(pair))))].sort().join(' / '));
+  /** What equal period codes do and do not say on this day, beside the times they are about. */
+  function dayNotes({ unverified, shifted }: Day) {
+    return [...new Set([
+      ...unverified.map(({ pair, pending }) => `${pairName(pair)} 節次代號相同，${pending.length > 1 ? '鐘點皆' : `${letters[pending[0]]} 鐘點`}未確認`),
+      ...shifted.map(({ pair, period }) => `${pairName(pair)} 同為第 ${period} 節，鐘點不同`)
+    ])];
+  }
+  /** Sections with nothing under a weekday keep one cell for the whole week in the table. */
+  let listed = $derived(new Set(week.days.flatMap(({ meetings }) => meetings.map(({ index }) => index))));
+  let otherTimes = $derived(week.unlisted.some(({ index }) => listed.has(index)));
+  /** Beside a letter on the phone: the school and section, and the term when it differs. */
+  function sectionTag({ offering }: CompareItem) {
+    return [crossSchool ? `${schoolShort(offering.schoolName)} ${offering.classCode ?? ''}`.trim() : '', terms.length > 1 ? offering.term : '']
+      .filter(Boolean).join(' ');
+  }
 
   function comparisonSlots({ offering }: CompareItem) {
     return scheduleSlots(offering, crossSchool ? offering.term : undefined);
@@ -378,13 +393,105 @@
     onclick={(event) => rememberPosition(teacherAnchor(item.offering.id), event.currentTarget.getBoundingClientRect().top)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
 {/snippet}
 
+{#snippet clockText(text: string)}{#each text.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as part, i (i)}{#if i % 2}<span class="clock">{part}</span>{:else}{part}{/if}{/each}{/snippet}
+
+<!-- A verified clock and 「起訖時間未確認」 take the same place, so neither can be read as the other. -->
+{#snippet meetingBody(meeting: Meeting, tag = '')}
+  <span class="when">
+    {#if meeting.pending}<span class="pending">{meeting.main}</span>{:else}<span class="known">{@render clockText(meeting.main)}</span>{/if}
+    {#if meeting.periods.length}<span class="periods">第 {meeting.periods.join('、')} 節</span>{/if}
+  </span>
+  {#if tag || meeting.location}
+    <span class="where">
+      {#if tag}<span class="section-tag" aria-hidden="true">{tag}</span>{/if}
+      {#if meeting.location}<span class="room"><span class="sr-only">地點 </span>{meeting.location}</span>{/if}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet unlistedText(text: string | null)}{#if text}{@render clockText(text)}{:else}{@render missingText('校方未公布上課時間')}{/if}{/snippet}
+
+{#snippet weekIdentity(index: number)}
+  <span class="identity">
+    <span class="letter small">{letters[index]}</span>
+    <span class="cell-name" aria-hidden="true">{legend[index]}</span>
+    <span class="sr-only">{offeringLabel(items[index].offering)}</span>
+  </span>
+{/snippet}
+
+<!-- Phone: one block per weekday, one line per section meeting that day. -->
+{#snippet weekList()}
+  <ul class="week">
+    {#each week.days as day (day.day)}
+      <li class="day">
+        <strong class="day-name">{weekday(day.day)}</strong>
+        <div class="day-body">
+          <ul class="meets">
+            {#each day.meetings as meeting, i (i)}
+              <li class="meet">{@render weekIdentity(meeting.index)}<div class="meet-body">{@render meetingBody(meeting, sectionTag(items[meeting.index]))}</div></li>
+            {/each}
+          </ul>
+          {#each dayNotes(day) as note (note)}<p class="day-note">{note}</p>{/each}
+        </div>
+      </li>
+    {/each}
+    {#if week.unlisted.length}
+      <li class="day unlisted">
+        <span class="day-name"><span class="sr-only">沒有列出星期</span></span>
+        <ul class="meets day-body">
+          {#each week.unlisted as { index, text }, i (i)}
+            {@const tag = sectionTag(items[index])}
+            <li class="meet">{@render weekIdentity(index)}<div class="meet-body"><span class="when">{@render unlistedText(text)}</span>{#if tag}<span class="where"><span class="section-tag" aria-hidden="true">{tag}</span></span>{/if}</div></li>
+          {/each}
+        </ul>
+      </li>
+    {/if}
+  </ul>
+{/snippet}
+
+<!-- Table: one row per weekday, so the same day lines up across the columns. -->
+{#snippet weekRows(row: Row)}
+  {#each week.days as day, n (day.day)}
+    <tr class="week-row">
+      <th scope="row">
+        {#if n === 0}<span class="week-label">{row.label}{#each matches(row) as group (group)}<span class="match-tag">{group} 相同</span>{/each}</span>{:else}<span class="sr-only">{row.label} </span>{/if}
+        <strong class="day-name">{weekday(day.day)}</strong>
+        {#each dayNotes(day) as note (note)}<span class="day-note">{note}</span>{/each}
+      </th>
+      {#each items as item, index (item.offering.id)}
+        {#if listed.has(index)}
+          {@const meetings = day.meetings.filter((meeting) => meeting.index === index)}
+          <td>
+            {#each meetings as meeting, i (i)}<div class="meet-body">{@render meetingBody(meeting)}</div>{:else}<span class="missing">無已知時段</span>{/each}
+          </td>
+        {:else if n === 0}
+          <td rowspan={week.days.length + (otherTimes ? 1 : 0)}>
+            {#each week.unlisted.filter((entry) => entry.index === index) as { text }, i (i)}<div>{@render unlistedText(text)}</div>{/each}
+          </td>
+        {/if}
+      {/each}
+    </tr>
+  {/each}
+  {#if otherTimes}
+    <tr class="week-row">
+      <th scope="row"><span class="sr-only">{row.label} </span>未列星期的時間</th>
+      {#each items as item, index (item.offering.id)}
+        {#if listed.has(index)}
+          <td>{#each week.unlisted.filter((entry) => entry.index === index) as { text }, i (i)}<div>{@render unlistedText(text)}</div>{:else}<span class="missing">無</span>{/each}</td>
+        {/if}
+      {/each}
+    </tr>
+  {/if}
+  {#if row.hint}<tr class="same-line week-hint"><td colspan={items.length + 1}>{row.hint}</td></tr>{/if}
+{/snippet}
+
 {#snippet scheduleCell(item: CompareItem)}
   {@const slots = comparisonSlots(item)}
   {#if slots.length}
     <ul class="lines">
       {#each slots as { time, location }, index (index)}
         <li>
-          {#each time.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as part, i (i)}{#if i % 2}<span class="clock">{part}</span>{:else}{part}{/if}{/each}
+          {@render clockText(time)}
           {#if location}<span class="room">地點 {location}</span>{/if}
         </li>
       {/each}
@@ -654,8 +761,7 @@
           <ul>
             {#each warnings as note}
               <li class="warn">
-                {#if note.kind === 'different_schools'}跨校比較請注意節次、學分與人數統計差異。
-                  {#if checkTimes}{checkTimes} 同日節次代號相同，鐘點未確認，請核對校方課表。{/if}
+                {#if note.kind === 'different_schools'}跨校比較：節次、學分與人數統計方式不同。{#if checkTimes}{checkTimes} 同日同節次但鐘點未確認，請核對校方課表。{/if}
                 {:else if note.kind === 'different_terms'}班次來自不同學期（{note.terms.join('、')}），人數與名額的統計時間不同。
                 {:else}{noteText(note, named, items)}{/if}
               </li>
@@ -692,14 +798,18 @@
                 <tr class="same-line"><td colspan={items.length + 1}>這組項目全部相同</td></tr>
               {/if}
               {#each parts.shown as row (row.key)}
-                {@const allSame = same(row)}
-                {@const pairs = matches(row)}
-                <tr class:same={allSame}>
-                  <th scope="row">{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</th>
-                  {#each desktopCells(row, group) as { item, span } (item.offering.id)}
-                    <td colspan={span} class:shared={span > 1} style:--span={span}>{@render row.cell(item, true)}</td>
-                  {/each}
-                </tr>
+                {#if row.key === 'schedule' && week.days.length}
+                  {@render weekRows(row)}
+                {:else}
+                  {@const allSame = same(row)}
+                  {@const pairs = matches(row)}
+                  <tr class:same={allSame}>
+                    <th scope="row">{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</th>
+                    {#each desktopCells(row, group) as { item, span } (item.offering.id)}
+                      <td colspan={span} class:shared={span > 1} style:--span={span}>{@render row.cell(item, true)}</td>
+                    {/each}
+                  </tr>
+                {/if}
               {/each}
               {#if parts.folded.length}
                 <tr class="same-line">
@@ -741,16 +851,14 @@
               {@const pairs = matches(row)}
               <div class="p-row" class:brief={['teacher', 'credits', 'requirement', 'language'].includes(row.key)} class:same={allSame} id={`p-${row.key}`} tabindex="-1">
                 {#if shortcuts.has(row.key)}<a class="jump-back" href="#compare-jumps">回目錄 ↑</a>{/if}
-                <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</h3>
-                {#if row.key === 'schedule' && byDay.length}
-                  <details class="by-day">
-                    <summary>按星期對照節次</summary>
-                    {#each byDay as { day, entries }}
-                      <p><strong>{weekday(day)}</strong> {entries.join(' · ')}</p>
-                    {/each}
-                  </details>
+                <h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint && row.key !== 'schedule'}<span class="row-hint">{row.hint}</span>{/if}</h3>
+                {#if row.key === 'schedule'}
+                  {@render weekList()}
+                  <!-- The source of the clocks follows them: the times themselves come first. -->
+                  {#if row.hint}<p class="row-hint week-source">{row.hint}</p>{/if}
+                {:else}
+                  {@render phoneValues(row, crossSchool && row.key === 'seats', row.key === 'teacher')}
                 {/if}
-                {@render phoneValues(row, crossSchool && (row.key === 'schedule' || row.key === 'seats'), row.key === 'teacher')}
               </div>
             {/each}
             {#if parts.folded.length}
@@ -824,8 +932,6 @@
   .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
   .limit-note { margin: 0; padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--warn); color: var(--ink-2); font-size: var(--t-base); }
   .limit-note.done { border-inline-start-color: var(--up); }
-  .by-day summary { min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 650; cursor: pointer; }
-  .by-day p { margin: 0; padding-block: var(--space-1); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
   .notes { padding: var(--space-1) var(--space-4); border: 1px solid color-mix(in srgb, var(--info) 30%, var(--line)); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--info) 5%, var(--panel-raised)); }
   .notes h2 { display: inline; margin: 0; font-size: var(--t-base); }
   .notes summary { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; list-style: none; }
@@ -870,6 +976,17 @@
   .clock { white-space: nowrap; }
   .room { display: block; color: var(--ink-2); font-size: var(--t-sm); }
   .lines li + li { margin-block-start: var(--space-1); }
+  .week, .meets { margin: 0; padding: 0; list-style: none; }
+  .meet-body { min-width: 0; }
+  .meet-body + .meet-body { margin-block-start: var(--space-1); }
+  .when, .where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+  .when > *, .where > * { min-width: 0; }
+  .known { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+  /* Unlike a clock in shape as well as colour: a dashed outline around words, never a bold time. */
+  .pending { padding-inline: .35rem; border: 1px dashed var(--warn); border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--t-sm); }
+  .periods { color: var(--ink-2); font-size: var(--t-sm); }
+  .day-name { color: var(--ink); font-size: var(--t-sm); font-weight: 700; }
+  .day-note { display: block; margin: var(--space-1) 0 0; padding-inline-start: var(--space-2); border-inline-start: 2px solid var(--warn); color: var(--ink-2); font-size: var(--t-xs); font-weight: 450; }
   .folded { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; padding: 0; list-style: none; color: var(--ink); font-size: var(--t-base); }
   .folded li { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); }
   .folded-label { color: var(--muted); font-size: var(--t-sm); font-weight: 650; }
@@ -925,6 +1042,10 @@
   .grid tr.group th { padding-block: var(--space-2) var(--space-1); background: var(--brand-wash); color: var(--brand-ink); font-size: var(--t-base); font-weight: 750; }
   .grid tr.group .group-note { display: inline; margin-inline-start: var(--space-2); }
   .grid tr.same td { color: var(--ink-2); }
+  .grid .week-row :is(th, td) { border-block-end-style: dashed; }
+  .week-label { display: block; margin-block-end: var(--space-1); }
+  .grid .week-row .day-name { display: block; font-size: var(--t-base); }
+  .grid .week-hint td { color: var(--muted); font-size: var(--t-xs); }
   .grid td { background: var(--panel-raised); }
   .grid td.shared { text-align: center; background: var(--panel); }
   /* Even in a merged cell the plot occupies at most one column, including its two gutters. */
@@ -972,6 +1093,16 @@
     .p-cell dt { display: flex; flex-wrap: wrap; align-content: start; gap: 2px; max-inline-size: 5.5rem; }
     .p-cell { display: grid; grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); grid-template-columns: subgrid; gap: var(--space-2); align-items: start; font-size: var(--t-base); overflow-wrap: anywhere; }
     .p-cell.only { display: block; }
+    /* Weekday, letter, time: the times of every section start at the same x. */
+    .day { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); gap: var(--space-2); padding-block: var(--space-2); font-size: var(--t-base); }
+    .day:first-child { padding-block-start: var(--space-1); }
+    .day + .day { border-block-start: 1px solid var(--line); }
+    .day-name { line-height: 1.5rem; }
+    .day-body { min-width: 0; }
+    .meet { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1); align-items: start; }
+    .meet + .meet { margin-block-start: var(--space-2); }
+    .meet .letter { inline-size: 1.25rem; block-size: 1.25rem; font-size: var(--t-xs); }
+    .week-source { margin: 0; }
     .p-cell dd { margin: 0; min-width: 0; }
     .trend { inline-size: min(100%, calc(var(--n) * 2.5rem)); }
     .bars { block-size: 3rem; }
@@ -982,7 +1113,7 @@
     .p-row .jump-back { display: none; }
     .p-row:target { box-shadow: inset 3px 0 var(--brand); }
     .p-row:target .jump-back { display: inline-flex; float: right; margin-inline-start: var(--space-1); }
-    .p-row:target dl { clear: both; }
+    .p-row:target :is(dl, .week) { clear: both; }
     /* Added to the page's own scroll padding, so a jump or a focused link stops below the key. */
     .p-group h2, .p-cell, .folded li, .p-row, .phone :is(summary, a, button) { scroll-margin-block-start: calc(var(--key-height, 5rem) - var(--space-2)); }
     .p-row:focus-visible, .p-group h2:focus-visible { outline-offset: -3px; }
@@ -1034,7 +1165,9 @@
     .p-cell.chart dd { flex: 1 1 100%; }
     .p-cell :global(.nums) { white-space: normal; }
     .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }
-    .p-cell .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+    .day, .meet { display: block; }
+    .meet .identity { align-items: center; }
+    :is(.p-cell, .meet) .cell-name { display: inline; color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
   }
   :global(html[data-large-text]) .key, .inline-labels .key { display: none; }
   /* Without the key, keep each short name beside its column letter. */
@@ -1046,6 +1179,8 @@
     }
   }
   :global(html[data-large-text]) .p-cell:not(.only), .inline-labels .p-cell:not(.only) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+  /* Full names need the width: the weekday and each name go above the times they belong to. */
+  :global(html[data-large-text]) :is(.day, .meet), .inline-labels :is(.day, .meet) { display: block; }
   /* With names beside the letters, a chart takes its own full line so all of them keep one width. */
   :global(html[data-large-text]) .p-cell.chart:not(.only) dd, .inline-labels .p-cell.chart:not(.only) dd { flex: 1 1 100%; }
   :global(html[data-large-text]) .p-cell dt, .inline-labels .p-cell dt { max-inline-size: none; align-items: center; gap: 2px var(--space-2); }

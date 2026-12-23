@@ -56,7 +56,7 @@
   let empty = $derived(!request.offeringIds.length);
   // Known before searching: the included sections cannot add up to the minimum, or to the 18-credit shortcut.
   let impossible = $derived(!empty && !inverted && settings.minCredits > creditGuide.total);
-  let goal = $derived(impossible ? settings.minCredits : 18);
+  let goal = $derived(settings.minCredits);
   let missing = $derived(Math.round((goal - creditGuide.total) * 100) / 100);
   let problem = $derived(inverted || empty);
 
@@ -178,7 +178,7 @@
 <!-- Beside the minimum when it cannot be met. Otherwise it only qualifies the 18–21 shortcut and waits below. -->
 {#snippet shortfall()}
   <div class="gap" class:note={impossible}>
-    <p id="credit-gap">{impossible ? `最低 ${goal} 學分` : '選 18–21 學分'}還差 {missing} 學分，請先補找課程{impossible ? '或降低最低學分' : ''}。</p>
+    <p id="credit-gap">最低 {goal} 學分還差 {missing} 學分，請先補找課程或降低最低學分。</p>
     <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
     <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
   </div>
@@ -239,7 +239,9 @@
                 {@const target = creditGuide.pair}
                 <button type="button" onclick={() => setTarget(target)}>多修幾門 · 至少 {target} 學分</button>
               {/if}
-              <button type="button" aria-label="設定為 18–21 學分" aria-describedby={!empty && !inverted && missing > 0 ? 'credit-gap' : undefined} onclick={() => setTarget(18, 21)}>18–21 學分</button>
+              {#if creditGuide.total >= 18}
+                <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>
+              {/if}
             </div>
             {#if !empty}
               <p class="help">每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}</p>
@@ -247,7 +249,14 @@
             {#if impossible}{@render shortfall()}{/if}
           </div>
           <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="只排列找到的最多五份，不改變搜尋、分數、方案編號與匯出內容。" />
-          {#if !empty && !impossible && !inverted && missing > 0}{@render shortfall()}{/if}
+          {#if !empty && !impossible && !inverted && creditGuide.total < 18}
+            <details class="gap">
+              <summary>想排 18–21 學分？還差至少 {Math.round((18 - creditGuide.total) * 100) / 100} 學分</summary>
+              <a href={`/?school=nthu&term=${encodeURIComponent(term)}`}>補找清大課程</a>
+              <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
+              <button type="button" onclick={() => setTarget(18, 21)}>設定為 18–21 學分</button>
+            </details>
+          {/if}
           <label class="inline">跨校緩衝（分鐘）<input id="travel" type="number" inputmode="numeric" required min="0" max="240" step="1" aria-describedby="travel-help" bind:value={settings.travelMinutes} /></label>
           <p class="help" id="travel-help">跨校或不同校區的兩堂課至少間隔多久，可設 0–240 分鐘。</p>
           <label class="tick"><input type="checkbox" aria-describedby="early-help" bind:checked={settings.avoidEarly} />希望避開早八</label>

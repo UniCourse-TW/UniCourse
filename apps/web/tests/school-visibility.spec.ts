@@ -70,7 +70,7 @@ test.describe('without JavaScript', () => {
         await expect(course).toHaveText('線性代數');
         await expect(course).toHaveAccessibleDescription(/DEMO201.*01 班/);
         await expect(card).toContainText('匯入時餘 2 名');
-        await expect(card.locator('.meeting .slot')).toHaveText(['週二 第 3、4 節', '週四 第 3 節']);
+        await expect(card.locator('.meeting .slot')).toHaveText(['週二 第 3、4 節（10:10–11:00、11:10–12:00）', '週四 第 3 節（10:10–11:00）']);
         await expect(card.getByText('示範館 101', { exact: true })).toHaveCount(1);
         await page.getByText('顯示選課代碼').click();
         await expect(card.getByText(/選課代碼 demo-11510-001/)).toBeVisible();

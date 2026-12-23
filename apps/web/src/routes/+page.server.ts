@@ -1,3 +1,4 @@
+import type { SearchPage } from '@unicourse/api-client';
 import { fail, redirect } from '@sveltejs/kit';
 import { safeNext } from '$lib/community-paths';
 import { coverage, hasImportedOfferings } from '$lib/institutions';
@@ -31,6 +32,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const day = params.get('day')?.trim();
   const credits = params.get('credits')?.trim();
   const extra = {
+    instructor: params.get('instructor')?.trim() || undefined,
     day: day ? Number(day) : undefined,
     period: params.get('period')?.trim() || undefined,
     credits: credits ? Number(credits) : undefined,
@@ -55,7 +57,8 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
 
   if (!isSearch) {
     const rankSchool = params.get('rank_school') || '';
-    const diverse = !rankSchool && params.get('rank_view') !== 'overall';
+    const overall = params.get('rank_view') === 'overall';
+    const diverse = !rankSchool && !overall;
     const expanded = params.get('rank_limit') === '50';
     const includeNonAcademic = params.get('include_non_academic') === 'true';
     const rankingQuery = { school: rankSchool || undefined, limit: diverse ? 100 : expanded ? 50 : 10, academic: !includeNonAcademic };
@@ -87,7 +90,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     return {
       schools: schools?.data ?? [], terms: terms?.data ?? [],
       content: {
-        kind: 'overview' as const, defaultTerm: current?.data?.term ?? terms?.data?.[0] ?? null, rankSchool, diverse, expanded, includeNonAcademic, rankings: rankedRows ?? null, recentTerms,
+        kind: 'overview' as const, defaultTerm: current?.data?.term ?? terms?.data?.[0] ?? null, rankSchool, diverse, overall, expanded, includeNonAcademic, rankings: rankedRows ?? null, recentTerms,
         totals: institutions ? coverage(institutions) : null, latest: directory?.data?.updatedAt ?? null, institutions
       }
     };
@@ -132,33 +135,37 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   // Nothing here: count what each wider scope would find, so the way out is a choice, not a guess.
   // `null` means the count is unknown (request failed), which is not the same as 0.
   // Two ways out can lead to the same scope (e.g. only a term was set), so each scope is asked for once.
-  const counts = new Map<string, Promise<number | null>>();
-  const countIn = (wider: Partial<typeof scope>, keyword = query) => {
+  const counts = new Map<string, Promise<SearchPage | null>>();
+  const lookup = (wider: Partial<typeof scope>, keyword = query) => {
     const key = JSON.stringify([keyword, wider]);
     const count = counts.get(key) ?? client.GET('/api/courses/search', {
       params: { query: { ...wider, q: keyword || undefined, sort: 'relevance' } }
-    }).then((response) => response.data?.total ?? null).catch(() => null);
+    }).then((response) => response.data ?? null).catch(() => null);
     counts.set(key, count);
     return count;
   };
+  const countIn = async (wider: Partial<typeof scope>) => (await lookup(wider))?.total ?? null;
   const widerCounts = Promise.all([
     empty && scope.term ? countIn({ ...scope, term: undefined }) : null,
     empty && scope.school && (scope.term || hasExtra) ? countIn({ term: scope.term, ...extra }) : null,
     empty && (scope.school || scope.term || scope.department || hasExtra) ? countIn({}) : null,
     empty && hasExtra ? countIn(courseScope) : null
   ]);
-  const proposals = empty && !departmentProblem ? searchSuggestions(query, school, schools?.data ?? [], extra.day) : [];
+  const proposals = empty && !departmentProblem ? searchSuggestions(query, school, schools?.data ?? [], extra.day, extra.credits, extra.instructor) : [];
   // Verify the proposed query via the same API and filters. Widen only the
   // term if needed, and label that change in the link.
   async function verifySuggestion(suggestion: typeof proposals[number]) {
-    const target = { ...scope, day: suggestion.day, school: suggestion.school || undefined };
-    const total = await countIn(target, suggestion.query);
-    if (total) return { ...suggestion, term, total };
-    if (total !== 0 || !scope.term) return null;
-    const acrossTerms = await countIn({ ...target, term: undefined }, suggestion.query);
-    return acrossTerms ? { ...suggestion, term: 'all', total: acrossTerms } : null;
+    const target = { ...scope, day: suggestion.day, credits: suggestion.credits, instructor: suggestion.instructor, school: suggestion.school || undefined };
+    const match = await lookup(target, suggestion.query);
+    if (match?.total) return { ...suggestion, term, total: match.total, courses: match.courses };
+    if (!match || !scope.term) return null;
+    const across = await lookup({ ...target, term: undefined }, suggestion.query);
+    return across?.total ? { ...suggestion, term: 'all', total: across.total, courses: across.courses } : null;
   }
-  const alternatives = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
+  const choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
+  const alternatives = choices.map(({ courses: _courses, ...choice }) => choice);
+  const preview = choices.length === 1 || (choices[0]?.instructor && !choices[1]?.instructor)
+    ? choices[0].courses.slice(0, 3) : [];
   const nearby = empty && !alternatives.length && !departmentProblem ? await Promise.all([...new Set(fragments)].filter((fragment) => fragment.length >= 2).map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
   }).catch(() => null))) : [];
@@ -188,7 +195,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     terms: term !== 'all' && !options.includes(term) ? [term, ...options] : options,
     content: {
       kind: 'search' as const, filters, page, totalPages, result: result?.data ? { ...result.data, courses: result.data.courses.slice(0, searchPageSize) } : null,
-      alternatives, departmentProblem, suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
+      alternatives, preview, departmentProblem, suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
       invalid, invalidDay, invalidCredits,
       invalidExtra: invalid && hasExtra && !/[\r\n]/.test(query) && Array.from(query).length <= 100,
       departments: departments?.data ?? [...new Set((result?.data?.courses ?? []).flatMap((course) => course.department ? [course.department] : []))].sort()

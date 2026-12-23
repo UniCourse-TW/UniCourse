@@ -65,7 +65,7 @@
   }: Props = $props();
 
   let dense = $derived(compact && !lead);
-  let lines = $derived(givenLines ?? (compact ? scheduleSlots(offering).map(({ time }) => time) : readableScheduleLines(offering)));
+  let lines = $derived(givenLines ?? (compact ? scheduleSlots(offering, undefined, true).map(({ time }) => time) : readableScheduleLines(offering)));
   let shown = $derived(lines.slice(0, scheduleLimit).map((line, i) => {
     const [time, ...place] = parts(line);
     if (!i || !place.length) return line;

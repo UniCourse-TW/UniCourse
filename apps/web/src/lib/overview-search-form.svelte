@@ -156,6 +156,7 @@
     {:else if departmentHint || keywordHint}
       <p class="keyword-hint form-note" class:problem={Boolean(invalidId || departmentHint)} id={hintId}>{departmentHint || keywordHint}{#if empty && ready && filters?.query && !departmentHint}<button type="button" class="clear-keyword" onclick={clearKeyword}>清除關鍵字</button>{/if}</p>
     {:else if applyNote}<p class="apply-note form-note" id={applyNoteId}>{ready ? '換學校或學期會立即更新。其他修改按「搜尋」套用。' : '調整條件後按「搜尋」'}</p>{/if}
+    {#if filters?.instructor}<input type="hidden" name="instructor" value={filters.instructor} />{/if}
     {#if empty && filters?.group}<input type="hidden" name="group" value={filters.group} />{/if}
     {#if filters}
       {#if inlineDepartment}{@render departmentField(filters.department)}{/if}

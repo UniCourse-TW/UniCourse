@@ -119,8 +119,8 @@
     { id: 'years', label: '學年覆蓋', width: 'var(--coverage-year-width)' },
     { id: 'offerings', label: '班次', value: (row) => row.offerings, numeric: true, width: '8rem' }
   ]);
-  let rankHref = $derived(rankingHref(overview.rankSchool, !overview.expanded, overview.includeNonAcademic, overview.diverse));
-  let rankRetry = $derived(rankingHref(overview.rankSchool, overview.expanded, overview.includeNonAcademic, overview.diverse));
+  let rankHref = $derived(rankingHref(overview.rankSchool, !overview.expanded, overview.includeNonAcademic, !overview.overall));
+  let rankRetry = $derived(rankingHref(overview.rankSchool, overview.expanded, overview.includeNonAcademic, !overview.overall));
   let scopeHref = $derived(rankingHref('', overview.expanded, overview.includeNonAcademic, !overview.diverse));
   let rankingPending = $derived(navigating.to?.url.pathname === '/' && navigating.to.url.hash === '#ranking');
 
@@ -219,7 +219,7 @@
     {#snippet actions()}
       <form id="ranking-filters" method="GET" action="/#ranking" class="rank-form" onchange={applySchool}>
         {#if overview.expanded}<input type="hidden" name="rank_limit" value="50" />{/if}
-        {#if !overview.rankSchool && !overview.diverse}<input type="hidden" name="rank_view" value="overall" />{/if}
+        {#if overview.overall}<input type="hidden" name="rank_view" value="overall" />{/if}
         <FilterSelect name="rank_school" label="排行範圍" allLabel="所有學校" value={overview.rankSchool}
           options={schools.map((school) => ({ value: school.slug, label: school.name }))} />
         <noscript><button class="button secondary">套用</button></noscript>

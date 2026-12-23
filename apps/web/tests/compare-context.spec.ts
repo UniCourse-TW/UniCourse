@@ -75,12 +75,17 @@ test('four phone labels keep the school together and rooms apart from the clock 
     const school = page.locator('.legend-name').filter({ hasText: '陽明交通' });
     await expect(school).toBeInViewport({ ratio: 1 });
     expect(await lineCount(school, '陽明交通')).toBe(1);
-    const time = page.locator('#p-schedule .lines li').first();
-    await expect(time).toContainText('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
+    const day = page.locator('#p-schedule .day').filter({ hasText: '週二' });
+    await expect(day.locator('.day-name')).toHaveText('週二');
+    const time = day.locator('.meet');
+    await expect(time).toHaveCount(1);
+    await expect(time.locator('.when')).toHaveText(/^\s*10:10–11:00、11:10–12:00\s+第 3、4 節\s*$/);
     for (const clock of ['10:10–11:00', '11:10–12:00']) expect(await lineCount(time, clock), `${width} ${clock}`).toBe(1);
     await expect(time).not.toContainText('·');
     await expect(time.locator('.room')).toContainText('示範館 101');
     await expect(time.locator('.room')).toHaveCSS('display', 'block');
+    const clockBox = (await time.locator('.when').boundingBox())!;
+    expect((await time.locator('.room').boundingBox())!.y).toBeGreaterThanOrEqual(clockBox.y + clockBox.height - 1);
     await expect(page.locator('#p-schedule')).toContainText('起訖時間未確認');
     expect(await noSideScroll(page)).toBe(true);
   }
@@ -91,7 +96,7 @@ test('the pinned phone key opens a course and comes back to the same comparison 
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl(ids, true), { waitUntil: 'networkidle' });
-  await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', '/shortlist/plan?term=115-1');
+  await expect(page.getByRole('link', { name: /用候選清單排課/ })).toHaveAttribute('href', `/shortlist/plan?term=115-1&compare=${ids.join('.')}&at=${ids[0]}&diff=1`);
   const link = page.locator('.key a').nth(1);
   await page.locator('#p-seats').scrollIntoViewIfNeeded();
   await page.evaluate(() => scrollBy(0, 300));

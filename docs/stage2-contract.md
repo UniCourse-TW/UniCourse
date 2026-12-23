@@ -67,6 +67,8 @@ active offerings only. Institutions without data remain in the directory with em
   the same meeting. `credits` is an exact, finite, non-negative number. `openSeats=true`
   requires published enrollment below published capacity at import time. A missing
   value cannot match its corresponding filter.
+  The optional `instructor` filter matches an entire published name in the offering’s instructor list.
+  It trims surrounding whitespace, ignores blank input and combines with the existing keyword query.
 - `GET /api/schools/{school}/departments/{department}?term=` accepts an optional exact term.
   `total` and `offerings` match the filter, while `terms` always lists all available terms, newest
   first. A known department with no matches in the selected term returns 200 with an empty list.

@@ -175,7 +175,7 @@ test('meetings read from Monday to Sunday in each school\'s own period order', (
 test('course, teacher and department pages word a meeting the same way, with full-size section links', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { courses } = await (await request.get(`${API}/api/courses/search`, { params: { q: 'DEMO202', school: 'nthu', term: '115-1' } })).json();
-  const when = '週一 18:30–19:20、19:30–20:20';
+  const when = '週一 第 a、b 節（18:30–19:20、19:30–20:20）';
   await page.goto(`/courses/${courses[0].id}`);
   await expect(page.locator('.key-facts')).toContainText(when);
   await page.goto(`/schools/nthu/departments/${encodeURIComponent('示範資訊工程學系')}?term=115-1&q=DEMO202`);
