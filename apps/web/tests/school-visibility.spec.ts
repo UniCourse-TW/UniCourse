@@ -57,12 +57,17 @@ test('counts that never change are one sentence that keeps its terms, its gaps a
     const { mount } = await import(svelte);
     const { default: History } = await import(history);
     // 112-2 was never collected.
-    const rows = ['111-1', '111-2', '112-1', '113-1', '113-2', '114-1', '114-2'].map((term) => ({ term, offerings: 3, enrolled: term < '113' ? null : 60 }));
+    const rows = ['111-1', '111-2', '112-1', '113-1', '113-2', '114-1', '114-2'].map((term) => ({ term, offerings: 3, enrolled: null }));
+    // The first terms publish no headcount, and the rest never change.
+    const later = ['111-1', '111-2', '112-1', '112-2', '113-1', '113-2', '114-1', '114-2'].map((term, index) => ({ term, offerings: index, enrolled: index < 2 ? null : 60 }));
+    for (const [label, data] of [['固定', rows], ['部分', later]] as const) {
     const target = document.createElement('section');
-    target.setAttribute('aria-label', '固定');
+    target.setAttribute('aria-label', label);
     document.querySelector('.school-page')!.append(target);
-    mount(History, { target, props: { rows, term: '114-2', termHref: (term: string) => `?term=${term}` } });
+    mount(History, { target, props: { rows: data, term: '114-2', termHref: (term: string) => `?term=${term}` } });
+    }
   }, { svelte: '/@id/svelte', history: '/src/lib/schools-term-history.svelte' });
+  await expect(page.getByRole('region', { name: '部分', exact: true }).locator('.steady')).toHaveText('已公布修課人次 已公布的 6 個學期（112-1 至 114-2）都是 60 人次');
   const unit = page.getByRole('region', { name: '固定', exact: true });
   await expect(unit.locator('.steady')).toHaveText('開課班次 收錄的 7 個學期（111-1 至 114-2）都是 3 班');
   await expect(unit.locator('.plot')).toHaveCount(0);

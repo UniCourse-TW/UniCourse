@@ -53,7 +53,8 @@
     const values = rows.flatMap((row) => row[measure.key] ?? []);
     // The same number in every term is one sentence, not nine equal bars.
     const steady = !schoolLabel && values.length >= 6 && !partial.size && new Set(values).size === 1 ? values[0] : null;
-    return { ...measure, scale: zeroBasedScale(values), plot: values.length >= 6 && steady === null, steady, known: values.length };
+    const published = rows.filter((row) => row[measure.key] !== null).map(({ term }) => term);
+    return { ...measure, span: `${published[0]} 至 ${published[published.length - 1]}`, scale: zeroBasedScale(values), plot: values.length >= 6 && steady === null, steady, known: values.length };
   }));
   let showCharts = $derived(charts.some(({ plot }) => plot));
   let hasSteady = $derived(charts.some(({ steady }) => steady !== null));
@@ -83,8 +84,8 @@
       {/if}
     </ul>
   {/if}
-  {#each charts.filter(({ steady }) => steady !== null) as { key, label, unit, steady, known } (key)}
-    <p class="steady"><strong>{label}</strong> {known === rows.length ? '收錄的' : '已公布的'} {known} 個學期（{rows[0].term} 至 {rows[rows.length - 1].term}）都是 <strong class="ui-tabular">{displayValue(steady)} {unit}</strong></p>
+  {#each charts.filter(({ steady }) => steady !== null) as { key, label, unit, steady, known, span } (key)}
+    <p class="steady"><strong>{label}</strong> {known === rows.length ? '收錄的' : '已公布的'} {known} 個學期（{span}）都是 <strong class="ui-tabular">{displayValue(steady)} {unit}</strong></p>
   {/each}
   <div class="charts" class:school={schoolLabel || hasSteady}>
     {#each charts.filter(({ steady }) => steady === null) as { key, label, unit, scale, plot } (key)}

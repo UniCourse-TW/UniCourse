@@ -148,7 +148,7 @@
   /** The meetings by weekday: both layouts put the sections of one day next to each other. */
   let week = $derived(compareWeek(items.map(({ offering }) => offering), crossSchool));
   const pairName = ([i, j]: [number, number]) => `${letters[i]}、${letters[j]}`;
-  /** 「C 鐘點未確認，與 A 在週三、週五同節次，與 B 同日時段也無法比對」: said once, in the answer. The table marks each such time itself. */
+  /** 「C 鐘點未確認，與 A 在週三、週五同節次，與 B 在週五也無法比對」: said once, in the answer. The table marks each such time itself. */
   let unchecked = $derived.by(() => {
     const found = new Map<number, Map<number, string[]>>();
     for (const { day, unverified } of week.days) {
@@ -161,18 +161,21 @@
       }
     }
     /** Sections of other schools that meet on a day where this one has no clock: different periods settle nothing either. */
-    const beside = (index: number) => items.flatMap(({ offering }, other) => {
+    const beside = (index: number) => new Map(items.flatMap(({ offering }, other): [number, string[]][] => {
       const own = items[index].offering;
       if (other === index || offering.school === own.school || offering.term !== own.term) return [];
-      return week.days.some(({ meetings }) => meetings.some((meeting) => meeting.index === index && meeting.pending)
-        && meetings.some((meeting) => meeting.index === other)) ? [other] : [];
-    });
-    return new Map([...found].map(([index, others]) => {
-      const rest = beside(index).filter((other) => !others.has(other)).map((other) => letters[other]);
+      const days = week.days.filter(({ day, meetings }) => !found.get(index)?.get(other)?.includes(weekday(day))
+        && meetings.some((meeting) => meeting.index === index && meeting.pending) && meetings.some((meeting) => meeting.index === other));
+      return days.length ? [[other, days.map(({ day }) => weekday(day))]] : [];
+    }));
+    /** 「與 A、B 在週三、週五…」: sections that share their days share a clause. */
+    const clauses = (others: Map<number, string[]>, what: string) => {
       const byDays = new Map<string, string[]>();
       for (const [other, days] of [...others].sort(([a], [b]) => a - b)) byDays.set(days.join('、'), [...(byDays.get(days.join('、')) ?? []), letters[other]]);
-      return [index, `${letters[index]} 鐘點未確認，${[...byDays].map(([days, names]) => `與 ${names.join('、')} 在${days}同節次`).join('，')}${rest.length ? `，與 ${rest.join('、')} 同日時段也無法比對` : ''}`];
-    }));
+      return [...byDays].map(([days, names]) => `與 ${names.join('、')} 在${days}${what}`);
+    };
+    return new Map([...found].map(([index, others]) =>
+      [index, [`${letters[index]} 鐘點未確認`, ...clauses(others, '同節次'), ...clauses(beside(index), '也無法比對')].join('，')]));
   });
   /** 「A 與 B 在週二、週五」: one clause per pair, however many days they share. */
   let overlapping = $derived.by(() => {

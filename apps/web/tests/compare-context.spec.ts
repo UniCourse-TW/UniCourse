@@ -813,5 +813,5 @@ test('a section without a clock also names the ones that meet that day in other 
       Object.assign(offering, { schedule: put([put({ day: put(2), periods: put([period]) })]), scheduleText: put(null) });
     }
   });
-  await expect(page.locator('.verdict')).toContainText('C 鐘點未確認，與 A 在週二同節次，與 B 同日時段也無法比對');
+  await expect(page.locator('.verdict')).toContainText('C 鐘點未確認，與 A 在週二同節次，與 B 在週二也無法比對');
 });

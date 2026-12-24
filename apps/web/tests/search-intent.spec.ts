@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { askedHref, equivalentSpelling, nearMisses, searchSuggestions } from '../src/lib/server/search-suggestion';
 import { displayMenu, openDisplay, setCompact } from './display-menu';
+import { API } from './servers';
 
 test('a department draft survives school and term changes and is applied once', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -729,13 +730,38 @@ test('a term in the words that has no such course is named, never swapped for an
   // 計算機程式設計 is taught in 115-1 only.
   for (const scope of ['115-1', 'all']) {
     await page.goto('/?q=' + encodeURIComponent('計算機程式設計 114-2') + '&term=' + scope);
-    await expect(ways, scope).toContainText('未套用：114-2 學期（沒有符合的班次，改查全部學期）');
+    await expect(ways.getByRole('link'), scope).toContainText('計算機程式設計・全部學期（114-2 沒有符合的班次）');
     await expect(page.locator('.results-list')).toHaveCount(0);
   }
   await page.goto('/?q=' + encodeURIComponent('資料結構 114-2 第3節') + '&term=115-1');
-  await expect(ways).toContainText('114-2 學期（沒有符合的班次，改查全部學期）');
+  await expect(ways.getByRole('link').first()).toContainText('全部學期（114-2 沒有符合的班次）');
   for (const href of await ways.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')!))) {
     expect(new URL(href, page.url()).searchParams.get('term')).toBe('all');
+  }
+});
+
+test('two schools each say for themselves whether they have the term in the words', async ({ page }) => {
+  // 線性代數 is at 清大 in both terms; 資料結構 is at 師大 and 交大 in 115-1 only. Both orders, both scopes.
+  const { courses } = await (await page.request.get(`${API}/api/courses/search`, { params: { limit: '50' } })).json() as { courses: { title: string; school: string; term: string }[] };
+  const has = (title: string, school: string, term?: string) => courses.some((course) => course.title === title && course.school === school && (!term || course.term === term));
+  expect([has('資料結構', 'ntnu'), has('資料結構', 'nycu'), has('資料結構', 'ntnu', '114-2'), has('資料結構', 'nycu', '114-2')]).toEqual([true, true, false, false]);
+  const links = page.locator('nav.empty-examples .found');
+  for (const scope of ['115-1', 'all']) for (const pair of ['師大 交大', '交大 師大']) {
+    await page.goto('/?q=' + encodeURIComponent(`資料結構 ${pair} 114-2`) + '&term=' + scope);
+    await expect(links).toHaveCount(2);
+    for (const link of await links.all()) await expect(link).toContainText('全部學期（114-2 沒有符合的班次）');
+    await expect(page.locator('.left-out')).toHaveCount(0);
+  }
+  // Only 清大 has DEMO courses in 114-2: its link keeps the term, and the other one alone says what it could not apply.
+  for (const scope of ['115-1', 'all']) for (const pair of ['清大 交大', '交大 清大']) {
+    await page.goto('/?q=' + encodeURIComponent(`DEMO ${pair} 114-2`) + '&term=' + scope);
+    await expect(links).toHaveCount(2);
+    const [own, other] = [links.filter({ hasText: '清華' }), links.filter({ hasText: '陽明交通' })];
+    await expect(own).toContainText('114-2 學期');
+    await expect(own).toHaveAttribute('href', /term=114-2/);
+    await expect(other).toContainText('全部學期（114-2 沒有符合的班次）');
+    await expect(other).toHaveAttribute('href', /term=all/);
+    await expect(page.locator('.left-out')).toHaveCount(0);
   }
 });
 

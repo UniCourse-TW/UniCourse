@@ -174,9 +174,8 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     if (match?.total) return { ...suggestion, askedTerm, term: askedTerm ?? term, total: match.total, courses: match.courses };
     if (!match || !target.term) return null;
     const across = await lookup({ ...target, term: undefined }, suggestion.query);
-    // A term the reader wrote is not widened in silence.
-    const unapplied = askedTerm ? [...suggestion.unapplied, `${askedTerm} 學期（沒有符合的班次，改查全部學期）`] : suggestion.unapplied;
-    return across?.total ? { ...suggestion, unapplied, askedTerm, term: 'all', total: across.total, courses: across.courses } : null;
+    // Widened from the term the reader wrote: this choice alone says so, since another school may have that term.
+    return across?.total ? { ...suggestion, askedTerm, term: 'all', total: across.total, courses: across.courses } : null;
   }
   let choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
   // One reading that uses every word, in the scope that was asked for: show it, and keep the way back to the words as typed.
@@ -195,7 +194,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     const perSchool = await Promise.all(at.slice(0, 4).map(([school, schoolName]) => verifySuggestion({
       ...only, school, schoolName, period, askPeriod: undefined, label: `選學校，一起套用第 ${period} 節${others}`,
       // The term as written, not the wider one the first suggestion may have needed.
-      term: askedTerm, unapplied: []
+      term: askedTerm
     })));
     choices.push(...perSchool.filter((choice) => choice !== null));
   }
