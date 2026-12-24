@@ -610,6 +610,11 @@
       .top:has(.total):not(:has(.dek)) .head { grid-area: 1 / 1; }
       .top:has(.total):not(:has(.dek)) :global(.return) { grid-area: 1 / 2; justify-self: end; flex-wrap: wrap; align-content: center; justify-content: end; gap: 0 var(--space-1); line-height: 1.4; }
       .top:has(.total):not(:has(.dek)) :global(.return .what) { -webkit-line-clamp: 1; line-clamp: 1; }
+      /* Room to spare on the narrowest phones: system fonts differ in width, and one more line pushes the list down. */
+      @media (max-width: 24rem) {
+        .top:has(.total):not(:has(.dek)) .head { column-gap: var(--space-2); }
+        .top:has(.total):not(:has(.dek)) :global(.return.fallback svg) { display: none; }
+      }
     }
   }
   /* Phones: a section is a few full-width lines. A teacher, a weekday and a credit count name themselves, so their

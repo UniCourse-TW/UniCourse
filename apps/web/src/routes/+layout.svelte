@@ -350,6 +350,10 @@
     .tools { gap: 0; }
     .login { padding-inline: 4px; }
   }
+  /* One row at 360px also where the system font is wide. */
+  @container shell (max-width: 23rem) {
+    .wordmark { gap: var(--space-1); font-size: var(--t-base); }
+  }
   @container shell (max-width: 22rem) {
     .wordmark span { display: none; }
     .wordmark { min-inline-size: 44px; justify-content: center; }

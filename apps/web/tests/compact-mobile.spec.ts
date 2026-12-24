@@ -95,7 +95,7 @@ async function layoutProblems(page: Page, facts = ['.title', '.meta', '.teachers
   }, facts);
 }
 
-for (const [width, share, limit] of [[390, .64, 127], [320, .7, 200]] as const) {
+for (const [width, share, limit] of [[390, .64, 129], [320, .7, 200]] as const) {
   test(`compact results take far less height at ${width}px and lose no fact`, async ({ page }) => {
     await search(page, width);
     const rows = page.locator('.result');
@@ -114,7 +114,8 @@ for (const [width, share, limit] of [[390, .64, 127], [320, .7, 200]] as const) 
     const compact = await heights(page);
     expect(await facts()).toEqual(before);
     expect(average(compact)).toBeLessThan(average(full) * share);
-    // Untimed rows keep their budget, plus the 7px of 14px labels and of giving every fact the same place on every card. The timetable now includes
+    // Untimed rows keep their budget, plus the 7px of 14px labels and of giving every fact the same place on every card,
+    // and 2px because bold digits from another system font sit a fraction lower on their line. The timetable now includes
     // the actual clock intervals (including breaks) or an explicit verification notice.
     const timing = await rows.locator('.when').evaluateAll((cells) => cells.map((cell) =>
       cell.querySelector('.clock') || cell.textContent?.includes('鐘點未確認') ? cell.querySelectorAll('.line').length : 0));
@@ -253,3 +254,12 @@ for (const [width, scale] of [[390, 1], [320, 1], [390, 2], [320, 2]] as const) 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test('the site header keeps its two rows at 360px where the system font is wide', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 844 });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  // Stand in for a system font with wide Latin letters, such as DejaVu Sans on Linux.
+  await page.addStyleTag({ content: '.wordmark span { letter-spacing: .02em !important; }' });
+  const top = (selector: string) => page.locator(`.site-header ${selector}`).evaluate((node) => node.getBoundingClientRect().top);
+  expect(await top('.tools')).toBeLessThan(await top('.wordmark') + 20);
+});
