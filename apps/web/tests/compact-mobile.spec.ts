@@ -57,12 +57,12 @@ async function targetProblems(page: Page) {
 }
 
 /** Text that leaves its result or sits on other text, and values shown out of reading order. */
-async function layoutProblems(page: Page) {
-  return page.locator('.result').evaluateAll((rows) => {
+async function layoutProblems(page: Page, facts = ['.title', '.meta', '.teachers', '.credits', '.when', '.seats']) {
+  return page.locator('.result').evaluateAll((rows, facts) => {
     const problems: string[] = [];
     for (const row of rows) {
       const frame = row.getBoundingClientRect();
-      const blocks = ['.title', '.meta', '.teachers', '.credits', '.when', '.seats'].map((selector) => {
+      const blocks = facts.map((selector) => {
         const rects: DOMRect[] = [];
         const walker = document.createTreeWalker(row.querySelector(selector)!, NodeFilter.SHOW_TEXT);
         while (walker.nextNode()) {
@@ -92,7 +92,7 @@ async function layoutProblems(page: Page) {
     }
     if (document.documentElement.scrollWidth > innerWidth) problems.push('page scrolls sideways');
     return problems;
-  });
+  }, facts);
 }
 
 for (const [width, share, limit] of [[390, .64, 127], [320, .7, 200]] as const) {
@@ -240,3 +240,16 @@ test('adding a candidate from a compact result still works and keeps its targets
   await row.getByRole('button', { name: /移出候選/ }).click();
   await expect(row.getByRole('button', { name: /加入候選/ })).toBeVisible();
 });
+
+for (const [width, scale] of [[390, 1], [320, 1], [390, 2], [320, 2]] as const) {
+  test(`sections under a course heading keep their targets apart at ${width}px, text ×${scale}`, async ({ page }) => {
+    await search(page, width, scale);
+    await page.goto('/?term=all&group=title', { waitUntil: 'networkidle' });
+    await setCompact(page, true);
+    await expect(page.locator('.section-only').first()).toBeVisible();
+    expect(await targetProblems(page)).toEqual([]);
+    // The heading above holds the course, the term and the credits.
+    expect(await layoutProblems(page, ['.title', '.teachers', '.when', '.seats'])).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

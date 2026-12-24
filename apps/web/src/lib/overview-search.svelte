@@ -127,6 +127,8 @@
     menu.value = value;
     menu.dispatchEvent(new Event('change', { bubbles: true }));
     expanded = true;
+    // The order waits in the display menu: show it there, or nothing would say that it was chosen.
+    if (displayMenu?.contains(menu)) displayMenu.open = true;
     await tick();
     menu.focus();
   }
@@ -155,6 +157,18 @@
   }
 
   let displayMenu = $state<HTMLDetailsElement>();
+  function closeDisplay() {
+    if (!displayMenu?.open) return;
+    const restoreFocus = displayMenu.contains(document.activeElement);
+    displayMenu.open = false;
+    if (restoreFocus) displayMenu.querySelector('summary')?.focus({ preventScroll: true });
+  }
+  /** A new order or grouping: out of the way at once, so the list and its 「正在搜尋」 are in view while it loads. */
+  function applyDisplay(event: Event & { currentTarget: HTMLSelectElement }) {
+    applyMenu(event.currentTarget);
+    // A keyboard choice is applied as the focus leaves the menu: let it arrive first.
+    if (!pendingFilters) requestAnimationFrame(closeDisplay);
+  }
   /** The section last clicked or focused in the list (a title, a teacher link, 加入…). */
   let operated: string | undefined;
   function trackOperated(list: HTMLElement) {
@@ -248,11 +262,7 @@
       if (last?.href === page.url.pathname + page.url.search) requestAnimationFrame(() => { unfold(last.anchor); focusSection(last.anchor, last.instructorPath); });
     }
     refocusMenu();
-    if (displayMenu?.open) {
-      const restoreFocus = displayMenu.contains(document.activeElement);
-      displayMenu.open = false;
-      if (restoreFocus) displayMenu.querySelector('summary')?.focus({ preventScroll: true });
-    }
+    closeDisplay();
     if (type === 'form') {
       requestAnimationFrame(() => {
         // Changing a select preserves its own focus. Explicit submission hands off to the results or the input to fix.
@@ -535,10 +545,10 @@
         <summary>排序與顯示 <span class="display-now">{[sortLabel, groupMode === 'title' ? '依課名分組' : groupMode === 'term' ? '依學期分組' : '', enhanced && compact ? '精簡' : ''].filter(Boolean).join('・')}</span></summary>
         <div class="display-options">
           <div class="display-menus">
-            <FilterSelect name="sort" form="course-search" label={groupMode === 'none' ? '排序' : '組內排序'} options={sortOptions} allLabel={null} value={filters.sort}
-              onchange={(event) => applyMenu(event.currentTarget)} />
+            <FilterSelect name="sort" form="course-search" label={groupMode === 'none' ? '排序' : groupMode === 'title' ? '各學期內排序' : '組內排序'} options={sortOptions} allLabel={null} value={filters.sort}
+              onchange={applyDisplay} />
             <FilterSelect name="group" form="course-search" label="分組方式" allLabel="不分組" value={filters.group ?? ''}
-              options={[{ value: 'title', label: '依課名' }, { value: 'term', label: '依學期' }]} onchange={(event) => applyMenu(event.currentTarget)} />
+              options={[{ value: 'title', label: '依課名' }, { value: 'term', label: '依學期' }]} onchange={applyDisplay} />
             <noscript><button class="button secondary" form="course-search">套用排序與分組</button></noscript>
             {#if enhanced && (courses.length > 1 || compact)}
               <!-- Both views are named, and the current one is marked: neither has to be guessed from the other. -->
@@ -548,6 +558,7 @@
               </div>
             {/if}
           </div>
+          {#if groupMode === 'title'}<p>同一門課的學期固定由新到舊。</p>{/if}
           {#if facetEntries.length > 1}
             <p><strong>本頁{facetLabel}</strong> {pendingFilters ? '選取後，和其他修改一起套用。' : `選取後篩選全部結果。`}</p>
             {@render facets()}

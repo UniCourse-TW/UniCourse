@@ -738,3 +738,43 @@ test('large text keeps the filter button and the applied term on one row', async
   expect(button.x + button.width).toBeLessThanOrEqual(chip.x);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('choosing an order closes its menu before the results arrive, for pointer and keyboard alike', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const held = Promise.withResolvers<void>();
+  await page.route('**/__data.json*', async (route) => { await held.promise; await route.continue(); });
+  const summary = displayMenu(page).locator('summary');
+  await openDisplay(page);
+  const sort = page.getByRole('combobox', { name: '排序' });
+  await sort.focus();
+  await sort.selectOption('enrolled');
+  await expect(page.locator('.range.pending')).toBeInViewport();
+  await expect(sort).toBeHidden();
+  await expect(summary).toBeFocused();
+  held.resolve();
+  await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
+  // Arrow presses only choose. Leaving the menu's field applies, and the focus is never lost to the page.
+  await openDisplay(page);
+  await sort.focus();
+  await sort.press('Home');
+  await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
+  await sort.press('Tab');
+  await expect(page).not.toHaveURL(/sort=enrolled/);
+  await expect(sort).toBeHidden();
+  await expect(summary).toBeFocused();
+});
+
+test('a column heading used during an edit shows that its order is waiting', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const start = page.url();
+  await page.getByRole('searchbox').fill('資料');
+  await page.locator('.list-head').getByRole('link', { name: /^修課／名額/ }).click();
+  const sort = page.getByRole('combobox', { name: '排序' });
+  await expect(sort).toBeFocused();
+  await expect(sort).toHaveValue('enrolled');
+  await expect(page).toHaveURL(start);
+  await page.getByRole('button', { name: '套用篩選' }).click();
+  await expect(page).toHaveURL(/sort=enrolled/);
+});

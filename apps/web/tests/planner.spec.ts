@@ -1350,3 +1350,26 @@ test('the pinned bar never leaves half a line of the form above the timetable', 
   expect(bar.bottom).toBeLessThan(results.top);
   expect(bar.top).toBeGreaterThanOrEqual(-1);
 });
+
+test('equal plans are told apart by day only when every day is known', async ({ page }) => {
+  const [a, b] = await openPair(page, () => []);
+  const slot = { start: 610, end: 660, campus: null, location: null, weeks: [1], dates: ['2026-09-07'] };
+  const answer = (second: object[], uncertain: boolean): PlanResponse => ({
+    complete: true, examined: 3, reasons: [],
+    candidates: [[a, [{ ...slot, day: 1 }]], [b, second]].map(([o, slots]) => ({
+      id: (o as Offering).id, school: 'nthu', courseCode: (o as Offering).courseCode, slots, uncertain: o === b && uncertain, partialDates: false, warnings: []
+    })) as PlanResponse['candidates'],
+    plans: [a, b].map((o) => ({ offeringIds: [o.id], credits: 3, score: 98, uncertain: o === b && uncertain, explanations: [] }))
+  });
+  const decide = page.locator('.decide');
+  for (const [json, text] of [
+    [answer([{ ...slot, day: 5 }], false), '2 份都是 3 學分，差在上課日。'],
+    [answer([], true), '2 份都是 3 學分，差在班次，其中 1 份時間待確認。'],
+    [answer([{ ...slot, day: 5 }], true), '2 份都是 3 學分，差在班次，其中 1 份時間待確認。']
+  ] as const) {
+    await page.unroute('**/shortlist/plan/solve');
+    await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json }));
+    await solve(page);
+    await expect(decide).toContainText(text);
+  }
+});

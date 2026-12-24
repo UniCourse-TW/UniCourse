@@ -50,6 +50,15 @@
   });
   /** Every plan adds up to the same: the credits decide nothing, so say what does. */
   let level = $derived(result.plans.length > 1 && result.plans.every(({ credits }) => credits === result.plans[0].credits));
+  let levelText = $derived.by(() => {
+    const total = result.plans.length;
+    const open = result.plans.filter(({ uncertain }, i) => uncertain || !previews[i].days).length;
+    const twice = repeats.filter(Boolean).length;
+    // Days only tell the plans apart when all of them are known: an unpublished time may fall on the same day.
+    const by = !open && new Set(previews.map(({ when }) => when)).size > 1 ? '上課日' : '班次';
+    return [`${total} 份都是 ${plan.credits} 學分，差在${by}`, open && (open < total ? `其中 ${open} 份時間待確認` : '時間都待確認'),
+      twice && twice < total && `其中 ${twice} 份含跨校同名課`].filter(Boolean).join('，');
+  });
   // One-section plans score well and can fill the list. A minimum above any single section leaves them out.
   let singles = $derived(result.plans.filter(({ offeringIds }) => offeringIds.length === 1).length);
   let pairTarget = $derived(singles && !exhaustive && nextTarget == null && creditGuide.pair != null && creditGuide.pair > request.minCredits ? creditGuide.pair : null);
@@ -279,7 +288,7 @@
             {#if skipped}
               <strong>方案 {highest + 1} 有 {top.credits} 學分，但{repeats[index] ? `跨校同名課只算一門後，沒有比方案 ${index + 1} 多` : '含跨校同名課，通常只能認列一門'}，所以先打開方案 {index + 1}。</strong>
             {:else if level}
-              <strong>{result.plans.length} 份都是 {plan.credits} 學分，差在{new Set(previews.map(({ when }) => when)).size > 1 ? '上課日' : '班次'}。</strong>
+              <strong>{levelText}。</strong>
             {:else if highest !== index}
               <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}{repeats[highest] ? '，但含跨校同名課' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
             {:else}

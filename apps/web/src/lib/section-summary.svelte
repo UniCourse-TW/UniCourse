@@ -263,6 +263,15 @@
     .section-summary.dense.section-only .facts > .credits { grid-row: 3; }
     .section-summary.dense.section-only .facts > .seats { grid-row: 4; }
   }
+  /* Very large text on a narrow phone: the teacher's 44px no longer fits between the section and the button. */
+  @container (max-width: 11em) {
+    .section-summary.dense.section-only .title a { margin-block-end: 0; }
+    .section-summary.dense.section-only .facts > .teachers { grid-area: 2 / 1 / auto / 3; }
+    .section-summary.dense.section-only .facts > .when { grid-row: 3; }
+    .section-summary.dense.section-only .facts > .credits { grid-row: 4; }
+    .section-summary.dense.section-only .facts > .seats { grid-row: 5; }
+    .section-only.dense .actions { grid-row-end: span 4; }
+  }
   @media (pointer: coarse) {
     @container (max-width: 45.99rem) { .dense { --hit: var(--target-min); } }
   }
