@@ -750,6 +750,7 @@ test('choosing an order closes its menu before the results arrive, for pointer a
   await sort.focus();
   await sort.selectOption('enrolled');
   await expect(page.locator('.pin-context')).toHaveText('正在搜尋…');
+  await expect(page.locator('.pin-context')).toBeInViewport({ ratio: 1 });
   await expect(sort).toBeHidden();
   await expect(summary).toBeFocused();
   held.resolve();
@@ -803,7 +804,8 @@ test('filters sent while a new order is still loading replace it and fold the pa
   });
   await openDisplay(page);
   await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
-  await expect(page.getByRole('search').getByRole('button', { name: '搜尋中…' }).first()).toBeAttached();
+  await expect(page.locator('.pin-context')).toHaveText('正在搜尋…');
+  await expect(page.locator('.pin-context')).toBeVisible();
   const panel = page.locator('.toggle-filters');
   await panel.click();
   await page.getByRole('combobox', { name: '星期' }).selectOption('2');
@@ -814,4 +816,25 @@ test('filters sent while a new order is still loading replace it and fold the pa
   await expect(page.getByText('結果尚未更新')).toHaveCount(0);
   await expect(page.getByRole('group', { name: '已套用的篩選' })).toContainText('週二');
   held.resolve();
+});
+
+for (const [name, query, size] of [['one result', '/?q=DEMO202&term=115-1', '16px'], ['very large text', '/?q=線性&term=all', '32px']] as const) {
+  test(`loading is said beside the list with ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript((value) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = value; }), size);
+    await page.goto(query, { waitUntil: 'networkidle' });
+    const held = Promise.withResolvers<void>();
+    await page.route('**/__data.json*', async (route) => { await held.promise; await route.continue().catch(() => {}); });
+    await openDisplay(page);
+    await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
+    await expect(page.locator('.result-top, .page-pin').getByText(/^正在搜尋/).filter({ visible: true })).toHaveCount(1);
+    held.resolve();
+  });
+}
+
+test('an abbreviation that finds nothing here still counts what a wider search finds', async ({ page }) => {
+  await page.goto('/?q=線代&school=ntnu&term=115-1', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await page.getByRole('link', { name: /^改搜所有學校 \d+ 班/ }).click();
+  await expect(page.getByRole('article').first()).toContainText('線性代數');
 });

@@ -739,7 +739,7 @@
   .pin-context { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
   /* Large text: the two links fill the bar, so the position gives way rather than showing half a character. */
   .page-pin { container-type: inline-size; }
-  @container (max-width: 16em) { .pin-context { display: none; } }
+  @container (max-width: 16em) { .pin-context:not(.pending) { display: none; } .pin-context.pending ~ .mobile-jump.text-action { display: none; } }
   .head-page { color: var(--brand-ink); font-weight: 500; text-decoration: none; white-space: nowrap; }
   .head-page:hover { text-decoration: underline; }
   .result-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); }
@@ -881,6 +881,9 @@
     .result-top > .imported-note { order: 1; margin-inline: auto 0; }
     /* The bar right above the list says it on phones, in the place of the range, so nothing moves while loading. */
     .result-summary { display: none; }
+    /* No bar, or no room in it for words: the status takes its own line after all. */
+    .result-top:not(:has(~ .page-pin)) .result-summary:has(.pending) { display: flex; }
+    .result-top:not(:has(~ .page-pin)) .result-summary :global(nav) { display: none; }
     .result-top summary { padding-inline: 0; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
     .empty-browse .quick-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-content: center; gap: 0 var(--space-1); line-height: var(--leading-tight); }

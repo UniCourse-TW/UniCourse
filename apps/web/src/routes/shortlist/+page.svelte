@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto, replaceState } from '$app/navigation';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import type { CompareItem } from '@unicourse/api-client';
   import { loginHref } from '$lib/community-paths';
@@ -80,7 +80,14 @@
   /** Phones start with the short rows once the list is longer than two screens. The reader's own choice wins. */
   let narrow = $state(false);
   let density = $state<boolean>();
-  let compact = $derived(density ?? (narrow && items.length > 3));
+  /** Judged when the page opens: removing a section must not unfold the others under the reader's finger. */
+  let long = $state(untrack(() => data.items.length > 3));
+  let compact = $derived(density ?? (narrow && long));
+  const DENSITY_KEY = 'uc:compact-shortlist';
+  function setDensity(value: boolean) {
+    density = value;
+    try { sessionStorage.setItem(DENSITY_KEY, value ? '1' : '0'); } catch { /* Keep it for this view. */ }
+  }
   let picked = $state<string[] | null>(null);
   let selection = $derived(enhanced ? picked : data.compared ?? null);
   let chosen = $derived((selection ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
@@ -123,6 +130,10 @@
   onMount(() => {
     enhanced = true;
     narrow = matchMedia('(max-width: 39rem)').matches;
+    try {
+      const kept = sessionStorage.getItem(DENSITY_KEY);
+      if (kept !== null) density = kept === '1';
+    } catch { /* Optional display preference. */ }
     // Consume the return link once, so a reload respects subsequent edits (including a restored default).
     if (data.compared) {
       setPicked(data.compared);
@@ -383,8 +394,8 @@
         {#if enhanced && (items.length > 3 || compact)}
           <!-- The same control as the search results: both views named, the current one marked. -->
           <div class="density" role="group" aria-label="顯示方式">
-            <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => density = true}>精簡</button>
-            <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => density = false}>完整</button>
+            <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => setDensity(true)}>精簡</button>
+            <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => setDensity(false)}>完整</button>
           </div>
         {/if}
       </div>

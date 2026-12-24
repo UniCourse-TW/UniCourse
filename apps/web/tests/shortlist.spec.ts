@@ -1457,3 +1457,23 @@ test('on a phone the way back shares the title line, and a long teacher name nev
   await back.click();
   await expect(page).toHaveURL(searchUrl);
 });
+
+test('the chosen density stays on the way back, and removing a section does not unfold the rest', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ids = await currentIds(page, 4);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  const rows = page.locator('.item .section-summary.compact');
+  await expect(rows).toHaveCount(4);
+  await page.locator('.item').last().getByRole('button', { name: /^移出候選/ }).click();
+  await expect(rows).toHaveCount(3);
+  await page.getByRole('button', { name: '復原', exact: true }).click();
+  await expect(rows).toHaveCount(4);
+  await page.getByRole('button', { name: '完整顯示' }).click();
+  await expect(rows).toHaveCount(0);
+  await page.locator('.item h3 a').first().click();
+  await page.waitForURL(/\/courses\//);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: '完整顯示' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows).toHaveCount(0);
+});

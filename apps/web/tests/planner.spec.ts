@@ -1428,3 +1428,30 @@ test('one-section plans wait behind their count until one is wanted, and keep th
   await page.locator('#plan-results').getByLabel('依天數評分').check();
   await expect(fold.getByRole('button', { name: /^方案 1/ })).toBeVisible();
 });
+
+test('days are only called the fewest, or stated as a count, when every time is confirmed', async ({ page }) => {
+  let days: [number[], number[]] = [[1, 2], [3]];
+  let open = [false, true];
+  const [a, b] = await openPair(page, () => []);
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: {
+    complete: true, examined: 3, reasons: [],
+    candidates: [a, b].map((o, i) => ({ id: o.id, school: 'nthu', courseCode: o.courseCode, uncertain: open[i], partialDates: false, warnings: [],
+      slots: days[i].map((day) => ({ day, start: 610, end: 660, campus: null, location: null, weeks: [1], dates: ['2026-09-07'] })) })),
+    plans: [a, b].map((o, i) => ({ offeringIds: [o.id], credits: 2 + i, score: 100 - 2 * days[i].length, uncertain: open[i], explanations: [] }))
+  } satisfies PlanResponse }));
+  const first = page.getByRole('button', { name: /^方案 1/ });
+  // A confirmed plan leads an open one with fewer known days.
+  await solve(page);
+  await expect(first).toContainText('時間已確認');
+  await expect(first).not.toContainText('天數最少');
+  await expect(page.locator('#plan-detail')).toContainText('已知 1 天上課 · 時間待確認');
+  // Nothing known about the first one's days is not zero days.
+  [days, open] = [[[], [3]], [true, true]];
+  await solve(page);
+  await expect(first).not.toContainText(/天數最少|時間已確認/);
+  [days, open] = [[[1], [2, 3]], [false, false]];
+  await solve(page);
+  await expect(first).toContainText('天數最少');
+  await expect(page.locator('#plan-detail')).toContainText('2 天上課');
+  await expect(page.locator('#plan-detail')).not.toContainText('已知');
+});

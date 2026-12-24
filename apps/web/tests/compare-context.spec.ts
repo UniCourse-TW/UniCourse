@@ -684,3 +684,16 @@ test('phones read the answers before the caveats, and large text says a shared v
   await expect(notes).toHaveCount(1);
   expect((await notes.boundingBox())!.y).toBeLessThan((await page.getByRole('region', { name: '班次比較表' }).boundingBox())!.y);
 });
+
+test('facts missing from every section are never called the same at large text', async ({ page }) => {
+  const { courses } = await (await page.request.get(`${API}/api/courses/search`, { params: { q: '資料結構', term: '115-1' } })).json() as { courses: { id: string; enrolled: number | null; capacity: number | null }[] };
+  const bare = courses.filter(({ enrolled, capacity }) => enrolled == null && !capacity).slice(0, 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl(bare.map(({ id }) => id)), { waitUntil: 'networkidle' });
+  await enlarge(page, 200);
+  const glance = page.getByRole('table', { name: '重點對照' });
+  const row = glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '滿額率' }) });
+  await expect(row).toHaveText(/滿額率\s*未公布\s*未公布/);
+  await expect(row).not.toHaveClass(/shared/);
+  await expect(glance.locator('tr.shared').filter({ hasText: /未公布|見下方/ })).toHaveCount(0);
+});

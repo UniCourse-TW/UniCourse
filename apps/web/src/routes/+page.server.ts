@@ -147,7 +147,12 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     counts.set(key, count);
     return count;
   };
-  const countIn = async (wider: Partial<typeof scope>) => (await lookup(wider))?.total ?? null;
+  // The way out runs the same search again, so it finds what the equivalent spelling finds there.
+  const spelled = equivalentSpelling(query);
+  const countIn = async (wider: Partial<typeof scope>) => {
+    const total = (await lookup(wider))?.total ?? null;
+    return total === 0 && spelled !== query ? (await lookup(wider, spelled))?.total ?? null : total;
+  };
   const widerCounts = Promise.all([
     empty && scope.term ? countIn({ ...scope, term: undefined }) : null,
     empty && scope.school && (scope.term || hasExtra) ? countIn({ term: scope.term, ...extra }) : null,

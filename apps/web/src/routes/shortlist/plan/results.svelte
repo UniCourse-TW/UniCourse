@@ -52,6 +52,9 @@
   let level = $derived(result.plans.length > 1 && result.plans.every(({ credits }) => credits === result.plans[0].credits));
   /** What the score counts, said in its name: days, and early mornings when asked. Never free time between classes. */
   let scoreName = $derived(request.avoidEarly ? '天數與早八評分' : '天數評分');
+  /** Confirmed plans rank ahead of open ones whatever their days, so the first has the fewest only among confirmed times. */
+  let allKnown = $derived(result.plans.every(({ uncertain }, i) => !uncertain && previews[i].days > 0));
+  let firstLabel = $derived(allKnown ? request.avoidEarly ? '少早八、少天數' : '天數最少' : result.plans[0]?.uncertain ? '' : '時間已確認');
   let levelText = $derived.by(() => {
     const total = result.plans.length;
     const open = result.plans.filter(({ uncertain }, i) => uncertain || !previews[i].days).length;
@@ -282,8 +285,8 @@
               {#if previews[i].days}<span>{previews[i].days} 天</span>{/if}
               {#if option.uncertain}<span>待確認</span>{/if}</span>
             {#if repeats[i]}<span class="option-priority">含跨校同名課</span>
-            {:else if result.plans[0].credits < result.plans[highest].credits && (i === 0 || option.credits === result.plans[highest].credits)}
-              <span class="option-priority">{i === 0 ? request.avoidEarly ? '少早八、少天數' : '天數最少' : '最高學分'}</span>
+            {:else if result.plans[0].credits < result.plans[highest].credits && (i === 0 ? firstLabel : option.credits === result.plans[highest].credits)}
+              <span class="option-priority">{i === 0 ? firstLabel : '最高學分'}</span>
             {/if}
             {#if hint}<span class="option-hint" title={hint}>{hint}</span>{/if}
           </button>
@@ -329,7 +332,7 @@
     {/if}
     <div class="bar detail">
       <div class="title">
-        <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班{#if previews[index].days}{' · '}{previews[index].days} 天上課{/if}{plan.uncertain ? ' · 時間待確認' : ''}</h3>
+        <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班{#if previews[index].days}{' · '}{plan.uncertain ? '已知 ' : ''}{previews[index].days} 天上課{/if}{plan.uncertain ? ' · 時間待確認' : ''}</h3>
       </div>
       <div class="jumps">
         {#if result.plans.length > 1}<a href="#plan-compare" onclick={() => comparing = true}>比較差異 ↓</a>{/if}

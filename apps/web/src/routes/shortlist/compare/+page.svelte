@@ -200,6 +200,13 @@
   /** Rows the glance table already states in full. Phones do not repeat them further down. */
   let covered = $derived(new Set(['credits', 'requirement', ...(items.every(({ offering }) => offering.instructors.length < 2) ? ['teacher'] : [])]));
 
+  /** One published value for every section. Missing facts are no match, and 「見下方」 stands for words that may differ. */
+  function sharedValue({ key, cells }: { key: string; cells: { text: string; note: string; missing: boolean; warn: boolean }[] }) {
+    const [first] = cells;
+    return key !== 'teacher' && cells.length > 1 && !first.missing && !first.text.includes('見下方')
+      && cells.every(({ text, note, missing, warn }) => !missing && text === first.text && note === first.note && warn === first.warn);
+  }
+
   /** The facts most choices turn on, one short value each. Full times, rooms and counts follow below. */
   let glance = $derived.by(() => {
     const cell = (text: string | null | undefined, note = '') => ({ text: text || '未公布', note, missing: !text, warn: false });
@@ -1020,7 +1027,7 @@
             </td></tr>
           {/if}
           {#each glance as row (row.label)}
-            <tr role="row" class:shared={row.key !== 'teacher' && items.length > 1 && row.cells.every(({ text, note }) => text === row.cells[0].text && note === row.cells[0].note)} id={row.key === 'teacher' && covered.has('teacher') ? 'p-teacher' : undefined}><th role="rowheader" scope="row">{row.label}</th>{#each row.cells as cell, index (index)}
+            <tr role="row" class:shared={sharedValue(row)} id={row.key === 'teacher' && covered.has('teacher') ? 'p-teacher' : undefined}><th role="rowheader" scope="row">{row.label}</th>{#each row.cells as cell, index (index)}
               {@const id = items[index].offering.id}
               <td role="cell" data-letter={letters[index]} data-name={tags[index]} class:warn={cell.warn} class:missing={cell.missing} id={row.key === 'teacher' && covered.has('teacher') ? teacherAnchor(id) : undefined}>
                 {#if row.key === 'teacher' && covered.has('teacher') && !cell.missing}{@render teacherCell(items[index])}{:else}{cell.text}{#if cell.note}{' '}<small>{cell.note}</small>{/if}{/if}
