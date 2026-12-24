@@ -181,7 +181,7 @@
   .meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 2px 0 0; overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); }
   .meta > span { position: relative; }
   .meta > span + span::before { content: '・'; position: absolute; inset-inline-end: 100%; inline-size: var(--space-4); color: var(--muted); text-align: center; }
-  .meta .school { color: var(--ink); font-weight: 650; }
+  .meta .school { color: var(--ink); font-weight: 500; }
   .mono { font-family: var(--font-mono); }
   .tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-block-start: var(--space-1); }
   .actions { display: flex; align-items: start; justify-content: end; }

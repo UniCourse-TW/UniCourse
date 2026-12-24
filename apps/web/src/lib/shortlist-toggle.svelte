@@ -94,7 +94,7 @@
     position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1);
     min-block-size: var(--target-min); min-inline-size: var(--target-min); padding-inline: var(--space-3);
     border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised);
-    color: var(--brand-ink); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+    color: var(--brand-ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; touch-action: manipulation;
   }
   button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }
   button.on { border-color: color-mix(in srgb, var(--brand) 45%, var(--control-line)); background: var(--brand-wash); }
@@ -102,7 +102,7 @@
   button[aria-busy='true'] { cursor: progress; opacity: 0.75; }
   /* Icons follow the text size (large-text settings scale them too). */
   svg { flex: none; inline-size: 1.15em; block-size: 1.15em; }
-  .primary button:not(.on) { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+  .primary button:not(.on) { font-weight: 650; border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   .primary button:not(.on):hover { border-color: var(--brand-ink); background: var(--brand-ink); }
   .compact { gap: var(--space-1); justify-content: end; }
   .compact .status { font-size: var(--t-sm); }
@@ -111,9 +111,9 @@
   .compact button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }
   .compact button.on { border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: var(--brand-wash); }
   /* Saved on a course page: the green status says so; 「移出候選」 is a plain secondary button. */
-  .regular button.on { border-color: var(--control-line); background: var(--panel-raised); color: var(--ink-2); font-weight: 600; }
+  .regular button.on { border-color: var(--control-line); background: var(--panel-raised); color: var(--ink-2); font-weight: 500; }
   .regular button.on:hover { background: var(--hover-row); color: var(--ink); }
   /* On the shortlist removing is secondary to ticking for comparison: a quiet outline, no fill. */
-  .remove-only button.on { border-color: var(--line); background: transparent; color: var(--ink-2); font-weight: 600; }
+  .remove-only button.on { border-color: var(--line); background: transparent; color: var(--ink-2); font-weight: 500; }
   .remove-only button.on:hover { border-color: var(--control-line); background: var(--hover-row); color: var(--ink); }
 </style>

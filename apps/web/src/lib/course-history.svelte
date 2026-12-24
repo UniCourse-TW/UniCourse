@@ -453,16 +453,16 @@
   .chart .note .partial-note { flex-basis: 100%; }
   .chart .note .axis-note { flex: 1 1 14rem; }
   /* The exact numbers are one tap away from the chart: a full-size target in the chart frame. */
-  .to-table { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .to-table { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; text-decoration: none; white-space: nowrap; }
   .to-table:hover { background: var(--hover-row); }
   .swipe { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--ink-2); font-size: 0.8125rem; }
   .swipe b { color: var(--ink); }
-  .swipe button { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .swipe button { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 500; cursor: pointer; }
 
   .frame { position: relative; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
   .table-key { display: grid; gap: 2px; padding: var(--space-2) 0.625rem; border-block-end: 1px solid var(--line); background: var(--table-head); color: var(--ink-2); font-size: 0.8125rem; }
   .table-key p { margin: 0; }
-  .key-scope { color: var(--ink); font-weight: 600; }
+  .key-scope { color: var(--ink); font-weight: 500; }
   .key-bars { display: flex; flex-wrap: wrap; gap: 2px var(--space-4); }
   .key-bars span { display: inline-flex; gap: 0.4em; align-items: center; }
   .tk { display: inline-block; inline-size: 14px; block-size: 8px; border-radius: var(--radius-pill); }
@@ -479,7 +479,7 @@
   tbody tr.current > th { box-shadow: inset 3px 0 0 var(--brand); }
   .num { text-align: end; }
   .names { min-inline-size: 6rem; overflow-wrap: anywhere; }
-  .names .others { color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; font-weight: 600; }
+  .names .others { color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; font-weight: 500; }
   .names .others:hover { color: var(--brand-ink); }
   /* The term column takes its content width; the teachers (last) take the rest, so 修課／名額 sits by the term. */
   td.names, thead th:last-child { inline-size: 100%; }
@@ -517,7 +517,7 @@
   td.value .partial-badge { margin-inline-start: var(--space-2); }
   td.sections { inline-size: 1%; }
   .sections { white-space: nowrap; }
-  .sections a { display: inline-flex; align-items: center; min-block-size: 2rem; font-weight: 600; }
+  .sections a { display: inline-flex; align-items: center; min-block-size: 2rem; font-weight: 500; }
   .here { margin-inline-start: var(--space-2); padding: 0 6px; border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 650; }
   .withdrawn { padding: 0 6px; border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
   .more { color: var(--brand-ink); font-size: 0.8125rem; white-space: nowrap; }
@@ -526,7 +526,7 @@
   .sections a { min-block-size: var(--target-min); }
   .collapsible:has(.expand:checked) .gap-row, .collapsible:not(:has(.expand:checked)) .collapse-row { display: none; }
   :is(.gap-row, .collapse-row) td { padding: 0; }
-  :is(.gap-row, .collapse-row) label { display: flex; gap: var(--space-2); align-items: center; justify-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; cursor: pointer; }
+  :is(.gap-row, .collapse-row) label { display: flex; gap: var(--space-2); align-items: center; justify-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; cursor: pointer; }
   :is(.gap-row, .collapse-row) label:hover { background: var(--hover-row); }
   .gap-row td { background: repeating-linear-gradient(to right, var(--control-line) 0 6px, transparent 6px 12px) top / 100% 1px no-repeat, color-mix(in srgb, var(--brand) 5%, var(--panel-raised)); }
   .gap-row .dots { color: var(--muted); font-size: var(--t-lg); line-height: 1; }

@@ -749,7 +749,7 @@ test('choosing an order closes its menu before the results arrive, for pointer a
   const sort = page.getByRole('combobox', { name: '排序' });
   await sort.focus();
   await sort.selectOption('enrolled');
-  await expect(page.locator('.range.pending')).toBeInViewport();
+  await expect(page.locator('.pin-context')).toHaveText('正在搜尋…');
   await expect(sort).toBeHidden();
   await expect(summary).toBeFocused();
   held.resolve();
@@ -803,7 +803,7 @@ test('filters sent while a new order is still loading replace it and fold the pa
   });
   await openDisplay(page);
   await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
-  await expect(page.locator('.range.pending')).toBeVisible();
+  await expect(page.getByRole('search').getByRole('button', { name: '搜尋中…' }).first()).toBeAttached();
   const panel = page.locator('.toggle-filters');
   await panel.click();
   await page.getByRole('combobox', { name: '星期' }).selectOption('2');

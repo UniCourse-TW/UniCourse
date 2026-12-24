@@ -77,7 +77,10 @@
   /** The section whose box was ticked at the cap: its row asks which ticked section it replaces. */
   let swapping = $state<string | null>(null);
   let enhanced = $state(false);
-  let compact = $state(false);
+  /** Phones start with the short rows once the list is longer than two screens. The reader's own choice wins. */
+  let narrow = $state(false);
+  let density = $state<boolean>();
+  let compact = $derived(density ?? (narrow && items.length > 3));
   let picked = $state<string[] | null>(null);
   let selection = $derived(enhanced ? picked : data.compared ?? null);
   let chosen = $derived((selection ?? defaultPicked).filter((id) => items.some((item) => item.offering.id === id)));
@@ -112,7 +115,14 @@
   /** The 4-班 cap and the 2-班 minimum are only enforced once JavaScript runs: a plain form post can
    *  tick any boxes, and the compare page keeps the first four (and explains a short pick). */
   onMount(() => {
+    const phone = matchMedia('(max-width: 39rem)');
+    const resize = () => narrow = phone.matches;
+    phone.addEventListener('change', resize);
+    return () => phone.removeEventListener('change', resize);
+  });
+  onMount(() => {
     enhanced = true;
+    narrow = matchMedia('(max-width: 39rem)').matches;
     // Consume the return link once, so a reload respects subsequent edits (including a restored default).
     if (data.compared) {
       setPicked(data.compared);
@@ -373,8 +383,8 @@
         {#if enhanced && (items.length > 3 || compact)}
           <!-- The same control as the search results: both views named, the current one marked. -->
           <div class="density" role="group" aria-label="顯示方式">
-            <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => compact = true}>精簡</button>
-            <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => compact = false}>完整</button>
+            <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => density = true}>精簡</button>
+            <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => density = false}>完整</button>
           </div>
         {/if}
       </div>
@@ -463,11 +473,11 @@
   .shortlist-page { overflow-wrap: anywhere; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); }
   .head h1 { margin: 0; font-size: var(--t-2xl); line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); }
-  .total { margin: 0; font-size: var(--t-base); font-weight: 650; }
+  .total { margin: 0; font-size: var(--t-base); font-weight: 500; }
   .dek, .stored { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .dek { flex: 1 0 100%; }
-  .dek a, .stored a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
-  .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 650; cursor: pointer; color: var(--brand-ink); }
+  .dek a, .stored a, .review { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
+  .fallback summary { min-block-size: var(--target-min); padding-block: var(--space-2); font-weight: 500; cursor: pointer; color: var(--brand-ink); }
   .fallback form { display: inline-block; margin: var(--space-1); overflow-wrap: anywhere; }
   .tools { display: flex; flex-wrap: wrap; align-items: start; gap: 0 var(--space-4); font-size: var(--t-sm); }
   .imported-note { align-self: center; margin: 0 0 0 auto; color: var(--muted); }
@@ -481,9 +491,9 @@
   .item :global(.tags) { color: var(--ink-2); font-size: var(--t-sm); }
   .notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); font-size: var(--t-base); }
   .notice.error { border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, var(--panel-raised)); color: var(--ink); }
-  .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
   .button:hover { border-color: var(--brand-ring); }
-  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+  .button.primary { font-weight: 650; border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   .button:disabled { border-color: var(--line); background: var(--chip); color: var(--muted); cursor: not-allowed; }
   .button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .empty { padding: var(--space-8) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); text-align: center; }
@@ -503,7 +513,7 @@
   .item, .item :global(:focus) { scroll-margin-block: var(--space-2); }
   .item:target { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .term-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-3); }
-  .term-plan { display: inline-block; align-content: center; min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; }
+  .term-plan { display: inline-block; align-content: center; min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 500; }
   .term-plan .scope { font-weight: 500; }
   .term-group h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font-size: var(--t-lg); }
   .group-count { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
@@ -518,13 +528,13 @@
   .clash { display: inline-flex; align-items: center; min-block-size: var(--target-min); gap: var(--space-1); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-sm); font-weight: 500; }
   .clash span { color: var(--warn); }
   /* Inline padding gives a taller tap target without opening up the line spacing. */
-  .empty-note a { padding-block: 0.75rem; font-weight: 650; }
+  .empty-note a { padding-block: 0.75rem; font-weight: 500; }
   .empty-note { max-inline-size: 32rem; margin: var(--space-3) auto 0 !important; color: var(--muted) !important; font-size: var(--t-sm) !important; }
   .fallback { padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); font-size: var(--t-base); }
   .fallback h2 { margin: 0; font-size: var(--t-md); }
   .fallback p { margin: var(--space-1) 0 var(--space-2); color: var(--ink-2); }
   .fallback ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; padding: 0; list-style: none; }
-  .fallback a, .after-error a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 600; }
+  .fallback a, .after-error a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
   .after-error { margin: 0; }
   .newer a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .newer { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }

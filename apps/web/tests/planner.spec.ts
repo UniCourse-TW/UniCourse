@@ -113,10 +113,10 @@ test('cross-school credit reminders follow included sections and the open plan i
   // The same course at two schools is not a fuller timetable: its 8 credits never put it first, and it says why.
   // Its one-section plans are apart, and the open one of them is in view.
   await expect(page.locator('.options button .number')).toHaveText(['方案 3', '方案 1', '方案 2']);
-  await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分 · 1 班 · 時間評分 98 分');
+  await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分 · 1 班');
   await expect(warning).toHaveCount(0);
   const hints = page.locator('.option-hint');
-  await expect(page.locator('.option-priority')).toHaveText(['含跨校同名課', '評分優先']);
+  await expect(page.locator('.option-priority')).toHaveText(['含跨校同名課', '天數最少']);
   await expect(page.locator('.decide')).toContainText('方案 3 有 8 學分，但含跨校同名課，通常只能認列一門，所以先打開方案 1。');
   // Opening it from there moves the reader to that plan, also by keyboard: the button itself goes away.
   await page.getByRole('button', { name: '看 8 學分的方案 3' }).press('Enter');
@@ -128,7 +128,7 @@ test('cross-school credit reminders follow included sections and the open plan i
   expect(await hints.evaluateAll((items) => items.every((el) =>
     el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight))).toBe(true);
   await page.getByRole('button', { name: /^方案 3/ }).click();
-  await expect(page.locator('#plan-detail')).toContainText('方案 3 · 8 學分 · 2 班 · 時間評分 98 分');
+  await expect(page.locator('#plan-detail')).toContainText('方案 3 · 8 學分 · 2 班');
   await expect(warning).toBeVisible();
   await expect(warning).toContainText(/微積分（一）.*分開加總.*核對.*認列/);
   await expect(warning.getByRole('link')).toHaveAttribute('href', '#sections');
@@ -208,14 +208,14 @@ test('credit targets follow included sections and the highest returned credits o
   await expect(results.locator('#plan-detail')).toContainText(`方案 ${top} · 5.5 學分 · 2 班`);
   await results.getByRole('button', { name: /^方案 1/ }).click();
   await expect(results.locator('.decide')).toContainText(`方案 ${top} 學分最高：5.5 學分 · 2 班`);
-  await expect(results.locator('.decide')).toContainText(/比方案 1 多 .* 學分、多 1 班.*時間評分低 \d+ 分/);
+  await expect(results.locator('.decide')).toContainText(/比方案 1 多 .* 學分、多 1 班.*天數評分低 \d+ 分/);
   await expect(results.locator('.decide')).toContainText('符合條件的組合已全部列出');
   await expect(results.locator('#export')).toContainText('排課不會送出選課申請');
   // Scoring and the search conditions stay available, folded below the week.
   const method = results.locator('.method');
   await expect(method.getByText('分數看上課天數')).toBeHidden();
   await method.locator('summary').click();
-  await expect(method).toContainText('分數看上課天數，每天扣 2 分。學分不加分，同分才比學分。');
+  await expect(method).toContainText('分數看上課天數，每天扣 2 分。空堂長短不計分，學分不加分，同分才比學分。');
   await expect(method).toContainText('0–21 學分 · 跨校緩衝 45 分鐘');
   await expect(method).toContainText(`方案 1：${first.plans[0].explanations.join(' ')}`);
   // Every combination is listed, so there is nothing higher to search for.
@@ -859,7 +859,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(setting).toHaveAccessibleDescription(/決定先打開哪一份.*方案編號、分數與匯出都不變/);
   await setting.getByLabel('高學分優先').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(setting.getByLabel('依時間評分')).toBeChecked();
+  await expect(setting.getByLabel('依天數評分')).toBeChecked();
   await expect(page.locator('#generate')).toContainText('天數少優先');
   await expect(page.getByLabel('最低學分', { exact: true })).toHaveAccessibleDescription(/單班也可能排第一/);
   await page.keyboard.press('ArrowLeft');
@@ -889,15 +889,15 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
   expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 1', '方案 2', '方案 3', '方案 4 · 目前顯示']);
-  await shown.getByLabel('依時間評分').check();
+  await shown.getByLabel('依天數評分').check();
   expect(await names()).toEqual(ranked);
   await expect(card(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(setting.getByLabel('依時間評分')).toBeChecked();
+  await expect(setting.getByLabel('依天數評分')).toBeChecked();
   await shown.getByLabel('高學分優先').check();
   await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
-  await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 時間評分 94 分/ })).toBeVisible();
-  await expect(page.locator('.plans li.current')).toContainText('時間評分 94 分');
+  await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 2 天上課/ })).toBeVisible();
+  await expect(page.locator('.plans li.current')).toContainText('天數評分 94 分');
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: /下載 ICS/ }).click();
   expect((await downloading).suggestedFilename()).toBe('UniCourse-115-1-4.ics');
@@ -1238,7 +1238,7 @@ test('a changed preference opens its plan on a kept timetable and after a failed
   await page.getByLabel('最低學分', { exact: true }).fill('1');
   await expect(page.getByText('這是上次條件的課表')).toBeVisible();
   await page.locator('#plan-compare > summary').click();
-  await page.locator('#plan-results').getByLabel('依時間評分').check();
+  await page.locator('#plan-results').getByLabel('依天數評分').check();
   await expect(opened).toContainText('方案 1 ·');
   await page.getByRole('button', { name: '還原上次條件' }).click();
   await expect(opened).toContainText('方案 1 ·');
@@ -1248,7 +1248,7 @@ test('a changed preference opens its plan on a kept timetable and after a failed
   fail = true;
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('暫時無法使用');
-  await page.locator('#plan-settings').getByLabel('依時間評分').check();
+  await page.locator('#plan-settings').getByLabel('依天數評分').check();
   fail = false;
   await page.getByRole('button', { name: '再試一次' }).click();
   await expect(opened).toContainText('方案 1 ·');
@@ -1425,6 +1425,6 @@ test('one-section plans wait behind their count until one is wanted, and keep th
   // The preference may lead to one of them: its card is then in view.
   await fold.locator('summary').click();
   await page.locator('#plan-compare > summary').click();
-  await page.locator('#plan-results').getByLabel('依時間評分').check();
+  await page.locator('#plan-results').getByLabel('依天數評分').check();
   await expect(fold.getByRole('button', { name: /^方案 1/ })).toBeVisible();
 });

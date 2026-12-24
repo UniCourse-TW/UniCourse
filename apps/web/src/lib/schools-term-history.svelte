@@ -218,7 +218,7 @@
   }
   .values { display: grid; gap: var(--space-1); margin: 0; }
   .values > div { position: relative; display: flex; align-items: center; justify-content: space-between; padding-inline: var(--space-2); border-block-end: 1px solid var(--line); }
-  .values a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); font-weight: 650; }
+  .values a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); font-weight: 500; }
   .values dd { display: flex; align-items: center; gap: var(--space-1); margin: 0; }
   .values .selected { background: var(--brand-wash); }
   .values a::before { content: ''; position: absolute; inset: 0; }

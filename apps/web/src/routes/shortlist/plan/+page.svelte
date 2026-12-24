@@ -149,9 +149,9 @@
   summary { display: list-item; padding-block: var(--space-3); min-block-size: var(--target-min); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; cursor: pointer; }
   .skipped-list { margin: 0 0 var(--space-3); padding: 0; list-style: none; overflow-wrap: anywhere; }
   .skipped-list li { padding-block: var(--space-1) var(--space-2); border-block-start: 1px solid var(--line); }
-  .skipped-list a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
+  .skipped-list a { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
   .skipped-list span { display: block; color: var(--ink-2); font-size: var(--t-sm); }
   section { padding: var(--space-5); border-radius: var(--radius-panel); background: var(--panel); border: 1px solid var(--line); }
   header nav { display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-3); }
-  header nav a, section a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 650; }
+  header nav a, section a { display: inline-flex; align-items: center; min-height: var(--target-min); margin-inline-end: var(--space-4); font-weight: 500; }
 </style>

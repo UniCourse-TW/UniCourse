@@ -63,7 +63,7 @@
     border: 1px solid var(--control-line);
     border-radius: var(--radius-control);
     color: var(--muted);
-    font: 600 var(--t-sm) / var(--leading-tight) var(--font-sans);
+    font: 500 var(--t-sm) / var(--leading-tight) var(--font-sans);
   }
   label { padding-inline-start: var(--space-2); white-space: nowrap; }
   select {

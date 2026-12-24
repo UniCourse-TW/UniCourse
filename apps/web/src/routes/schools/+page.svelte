@@ -406,7 +406,7 @@
   .advanced-panel { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); }
   .advanced-controls { display: flex; align-items: end; gap: var(--space-2); }
   .advanced-controls { flex-wrap: wrap; }
-  .advanced-filters > summary { min-block-size: var(--target-min); align-content: center; cursor: pointer; width: fit-content; color: var(--brand); font-size: var(--t-base); font-weight: 650; }
+  .advanced-filters > summary { min-block-size: var(--target-min); align-content: center; cursor: pointer; width: fit-content; color: var(--brand); font-size: var(--t-base); font-weight: 500; }
   .directory-filter button { cursor: pointer; font-family: inherit; }
   .depth-key i.recent { background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--ink) 40%, transparent) 4px 5px); }
   .depth-key strong { font-variant-numeric: tabular-nums; }
@@ -430,7 +430,7 @@
   table { width: 100%; min-width: 55rem; text-align: start; border-spacing: 0; font-size: var(--t-base); line-height: var(--leading-table); }
   caption { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
   th, td { text-align: start; padding: .18rem .55rem; border-bottom: 1px solid var(--line); background: var(--panel-raised); }
-  th { font-weight: 650; }
+  th { font-weight: 500; }
   thead th { vertical-align: middle; padding-block: 0; height: var(--target-min); background: var(--table-head); white-space: nowrap; }
   thead a { display: inline-flex; align-items: center; min-block-size: var(--target-min); gap: .25rem; }
   .school-name { position: sticky; left: 0; z-index: 1; inline-size: 19%; min-inline-size: 10rem; box-shadow: 1px 0 var(--line); overflow-wrap: anywhere; }

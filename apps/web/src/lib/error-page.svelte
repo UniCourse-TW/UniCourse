@@ -174,14 +174,14 @@
   /* One row: the address that failed (with its status) and the action to report it. */
   .diagnostic { display: grid; gap: 2px; inline-size: 100%; margin: var(--space-1) 0 0; padding: var(--space-2) var(--space-3) var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink-2); font-size: var(--t-base); font-variant-numeric: tabular-nums; }
   .diagnostic p { margin: 0; }
-  .diag-label { font-size: 0.8125rem; font-weight: 600; }
+  .diag-label { font-size: 0.8125rem; font-weight: 500; }
   .diag-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .diag-copy { min-inline-size: var(--target-min); border-color: var(--control-line); background: var(--panel-raised); color: var(--brand-ink); }
   .diag-copy:hover { background: var(--hover-row); }
   .diag-path code { flex: 1 1 auto; min-inline-size: 0; font-family: var(--font-mono); font-size: var(--t-md); color: var(--ink); overflow-wrap: anywhere; word-break: break-all; }
   .diag-report { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; }
   .diag-how { color: var(--ink-2); font-size: 0.8125rem; }
-  .diagnostic a { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; text-underline-offset: 0.15em; }
+  .diagnostic a { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 500; text-underline-offset: 0.15em; }
   .diagnostic a:hover { color: var(--brand-ink); }
   .diagnostic a:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .search-hint { margin: calc(-1 * var(--space-1)) 0 0; color: var(--ink-2); font-size: 0.8125rem; text-wrap: pretty; }
@@ -189,7 +189,7 @@
   .search { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; inline-size: 100%; margin-block-start: var(--space-2); }
   .search-field { display: grid; flex: 1 1 14rem; gap: var(--space-1); }
   .scope-field { display: grid; flex: 0 0 auto; gap: var(--space-1); }
-  .field-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
+  .field-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
   .input-wrap { position: relative; display: block; }
   .input-wrap .icon { position: absolute; inset-block-start: 50%; inset-inline-start: var(--space-3); translate: 0 -50%; color: var(--muted); pointer-events: none; }
   .search input[type='search'] {
@@ -231,17 +231,17 @@
   .actions .secondary { border-color: var(--brand); color: var(--brand-ink); background: var(--panel-raised); }
   .actions .secondary:hover { background: var(--brand-wash); }
   .examples { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0; }
-  .examples-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
+  .examples-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
   .examples ul { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
   /* Outlined brand chips, the same as the empty-search suggestions (a grey fill read as disabled). */
-  .chip { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--brand) 55%, var(--line)); border-radius: var(--radius-pill); color: var(--brand-ink); background: var(--panel-raised); font-size: var(--t-base); font-weight: 600; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
+  .chip { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--brand) 55%, var(--line)); border-radius: var(--radius-pill); color: var(--brand-ink); background: var(--panel-raised); font-size: var(--t-base); font-weight: 500; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
   .chip:hover { color: var(--brand-ink); background: var(--brand-wash); }
   .chip:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .also { display: grid; gap: var(--space-1); inline-size: 100%; margin-block-start: var(--space-4); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
-  .also-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
+  .also-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
   /* The same 44 px link rows on every width (side by side on desktop, stacked on phones). */
   .also ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-  .also a { display: flex; gap: 0.3em; align-items: center; justify-content: space-between; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink-2); font-size: var(--t-base); font-weight: 600; text-decoration: none; }
+  .also a { display: flex; gap: 0.3em; align-items: center; justify-content: space-between; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink-2); font-size: var(--t-base); font-weight: 500; text-decoration: none; }
   .also a:hover { border-color: var(--control-line); }
   .also a { color: var(--brand-ink); }
   .also a[href="/"] { background: transparent; color: var(--ink-2); }

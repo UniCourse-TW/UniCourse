@@ -215,7 +215,7 @@
   .first-buttons { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .cta-button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--brand); border-radius: var(--radius-control); background: var(--brand); color: var(--on-brand) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; }
   .cta-button:hover { filter: brightness(1.08); }
-  .cta-link { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-2); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; text-underline-offset: 0.15em; }
+  .cta-link { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-2); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; text-underline-offset: 0.15em; }
   .ratings :is(h2, p) { margin: 0; }
   .ratings a { color: var(--brand-ink); text-underline-offset: 0.15em; }
   .ratings :is(a, button, input, textarea, summary):focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
@@ -243,7 +243,7 @@
   .first .lead { color: var(--ink); font-size: var(--t-lg); font-weight: 650; }
   .first .cta { font-weight: 650; }
   .sparse-note { margin-block-start: calc(-1 * var(--space-2)) !important; padding: var(--space-2) var(--space-3); border-inline-start: 3px solid var(--warn); background: var(--warn-wash); color: var(--ink); font-size: 0.8125rem; }
-  .sparse-note a { margin-inline-start: var(--space-1); font-weight: 650; }
+  .sparse-note a { margin-inline-start: var(--space-1); font-weight: 500; }
 
   .list { display: grid; margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--line); }
   .list li { padding-block: var(--space-3); border-block-end: 1px solid var(--line); }
@@ -251,18 +251,18 @@
   /* A 44 px tall target that does not change the line height. */
   .who a { padding-block: 0.75rem; margin-block: -0.75rem; }
   .who { display: flex; flex-wrap: wrap; gap: 0.125rem var(--space-3); align-items: baseline; font-size: var(--t-base); }
-  .who a { font-weight: 650; overflow-wrap: anywhere; }
+  .who a { font-weight: 500; overflow-wrap: anywhere; }
   .when { margin-inline-start: auto; color: var(--muted); font-size: 0.8125rem; }
   .text { margin-block-start: var(--space-1) !important; color: var(--ink-2); font-size: var(--t-base); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .more summary { display: flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; list-style: none; cursor: pointer; }
+  .more summary { display: flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   .more summary::-webkit-details-marker, .mine summary::-webkit-details-marker { display: none; }
   .more[open] .closed, .more:not([open]) .opened { display: none; }
   .list + .more { margin-block-start: calc(-1 * var(--space-3)); }
 
   .mine { border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); }
-  .mine summary { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; min-block-size: var(--target-min); padding-inline: var(--space-3); font-size: var(--t-base); font-weight: 650; list-style: none; cursor: pointer; }
+  .mine summary { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; min-block-size: var(--target-min); padding-inline: var(--space-3); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   /* One control: 「編輯評價 ▾」 reads as a single button-like label on the right. */
-  .mine .edit { display: inline-flex; gap: 0.3em; align-items: center; margin-inline-start: auto; color: var(--brand-ink); font-weight: 600; white-space: nowrap; }
+  .mine .edit { display: inline-flex; gap: 0.3em; align-items: center; margin-inline-start: auto; color: var(--brand-ink); font-weight: 500; white-space: nowrap; }
   .mine .caret::before { content: '▾'; }
   .mine[open] .caret::before { content: '▴'; }
   .mine summary:hover .edit { text-decoration: underline; text-underline-offset: 0.15em; }
@@ -291,7 +291,7 @@
   .primary:hover { background: var(--brand-ink); border-color: var(--brand-ink); }
   .danger { margin-inline-start: auto; padding: 0 var(--space-2); border: 0; background: transparent; color: var(--down); text-decoration: underline; text-underline-offset: 0.15em; }
   .login { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); color: var(--ink-2); font-size: var(--t-base); }
-  .login a { font-weight: 650; }
+  .login a { font-weight: 500; }
   .error { padding: var(--space-2) var(--space-3); border: 1px solid var(--down); border-radius: var(--radius-control); background: color-mix(in srgb, var(--down) var(--status-tint), var(--panel-raised)); color: var(--ink); font-size: var(--t-base); }
   .saved { padding: var(--space-2) var(--space-3); border: 1px solid var(--up); border-radius: var(--radius-control); background: color-mix(in srgb, var(--up) var(--status-tint), var(--panel-raised)); color: var(--ink); font-size: var(--t-base); }
 

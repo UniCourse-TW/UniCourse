@@ -225,7 +225,7 @@
   /* The full tile is a jump link with a visible hover and focus treatment. */
   .tile-link { display: block; min-inline-size: var(--target-min); min-block-size: var(--target-min); border-radius: var(--radius-panel); color: inherit !important; text-decoration: none; }
   .tile-link :global(.tile) { block-size: 100%; transition: border-color 0.15s, background-color 0.15s; }
-  .tile-link :global(dt) { color: var(--brand-ink); font-weight: 650; }
+  .tile-link :global(dt) { color: var(--brand-ink); font-weight: 500; }
   .tile-link :global(dt)::after { content: '↓' / ''; margin-inline-start: 0.35em; }
   .tile-link:is(:hover, :focus-visible) :global(.tile) { border-color: var(--brand); background: var(--brand-wash); }
   .tile-link:hover :global(dt) { text-decoration: underline; }
@@ -307,7 +307,7 @@
   .review .text { display: block; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   .review .clamp { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
   .review .none { color: var(--muted); }
-  .more { position: relative; z-index: 1; min-inline-size: var(--target-min); margin-block-start: 2px; padding: 0; border: 0; background: none; color: var(--brand-ink); font: 600 var(--t-sm) / 1.5 var(--font-sans); cursor: pointer; min-block-size: 1.75rem; }
+  .more { position: relative; z-index: 1; min-inline-size: var(--target-min); margin-block-start: 2px; padding: 0; border: 0; background: none; color: var(--brand-ink); font: 500 var(--t-sm) / 1.5 var(--font-sans); cursor: pointer; min-block-size: 1.75rem; }
   .more:hover { text-decoration: underline; }
   .score-cell { white-space: nowrap; }
   .when { color: var(--muted); white-space: nowrap; }

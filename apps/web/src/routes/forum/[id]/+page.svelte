@@ -448,7 +448,7 @@
   .submit-row .status .action { color: var(--brand-ink) !important; text-decoration: underline; text-underline-offset: .2em; }
   li:focus { background: var(--brand-wash); border-radius: var(--radius-control); }
   .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-end: var(--space-3); color: var(--muted); font-size: var(--t-base); }
-  .crumbs a { display: inline-flex; align-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
+  .crumbs a { display: inline-flex; align-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
   .crumbs a:not(:last-child)::after { content: '/' / ''; margin-inline-start: var(--space-2); color: var(--muted); }
   .crumbs a:hover { text-decoration-color: currentColor; }
 
@@ -460,7 +460,7 @@
 
   .post { min-inline-size: 0; padding-block-end: var(--space-3); border-block-end: 1px solid var(--line); }
   .kicker { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; font-size: var(--t-sm); }
-  .kicker a { display: inline-flex; align-items: center; justify-content: center; padding-inline: var(--space-2); border-radius: var(--radius-control); color: var(--ink-2); background: var(--chip); text-decoration: none; font-weight: 600; }
+  .kicker a { display: inline-flex; align-items: center; justify-content: center; padding-inline: var(--space-2); border-radius: var(--radius-control); color: var(--ink-2); background: var(--chip); text-decoration: none; font-weight: 500; }
   .kicker a:hover { color: var(--brand-ink); text-decoration: underline; }
   h1 { margin-block-start: var(--space-2) !important; font-size: clamp(1.375rem, 3.5vw, 1.625rem) !important; }
   .meta { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: start; margin-block-start: var(--space-2); color: var(--muted); font-size: var(--t-sm); line-height: 1.5; }
@@ -531,7 +531,7 @@
     border-radius: var(--radius-pill);
     color: var(--ink-2);
     background: var(--panel-raised);
-    font: 600 var(--t-base) / 1 var(--font-sans);
+    font: 500 var(--t-base) / 1 var(--font-sans);
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -550,7 +550,7 @@
     border-radius: var(--radius-control);
     color: var(--muted) !important;
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     text-decoration: none;
     cursor: pointer;
     list-style: none;
@@ -607,7 +607,7 @@
     min-block-size: var(--target-min);
     color: var(--ink-2);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     list-style: none;
     cursor: pointer;
   }
@@ -628,7 +628,7 @@
   .sub { margin-block-start: var(--space-1) !important; color: var(--muted); font-size: 0.8125rem; }
   .others-box { margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
   .others-title { margin: 0; }
-  .new-post { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 600; text-decoration: none; }
+  .new-post { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 500; text-decoration: none; }
   .new-post:hover { text-decoration: underline; }
   /* The compact fact rows pair left-aligned labels with right-aligned values. */
   .facts { display: grid; margin: var(--space-2) 0; border-block-start: 1px solid var(--line); }
@@ -640,17 +640,17 @@
   .others-empty { display: grid; margin-block-start: var(--space-3); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
   .star { color: var(--warn); }
   .others { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-  .others a { display: block; font-weight: 600; line-height: 1.45; text-decoration: none; }
+  .others a { display: block; font-weight: 500; line-height: 1.45; text-decoration: none; }
   .others a:hover { text-decoration: underline; }
   .others .n { color: var(--muted); font-size: var(--t-sm); }
-  .all { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); font-weight: 600; }
+  .all { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
 
   .replies { min-inline-size: 0; }
   .replies-head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: baseline; justify-content: space-between; }
   .replies h2 { font-size: var(--t-xl) !important; }
   .sort-tools { display: flex; gap: var(--space-2); align-items: center; color: var(--muted); font-size: var(--t-sm); }
   .sort { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--chip); font-size: var(--t-sm); }
-  .sort a { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--ink-2); font-weight: 600; text-decoration: none; }
+  .sort a { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--ink-2); font-weight: 500; text-decoration: none; }
   .sort a[aria-current='true'] { color: var(--ink); background: var(--panel-raised); box-shadow: inset 0 0 0 1px var(--line); }
   .replies ol { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
   /* Each reply hangs off a left rule, so its votes and tools visibly belong to it, not to the post above. */

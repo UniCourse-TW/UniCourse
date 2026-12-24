@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { shortlistUi } from '$lib/shortlist-ui.svelte';
   import type { CompareItem, CompareNote } from '@unicourse/api-client';
   import { averageScore } from '$lib/community-format';
-  import { compareFields, compareHref, courseAnchor, rememberPosition, returnedTo, savedPosition, teacherAnchor } from '$lib/compare-return';
+  import { compareFields, compareHref, courseAnchor, rememberFolds, rememberPosition, returnedTo, savedFolds, savedPosition, teacherAnchor } from '$lib/compare-return';
   import { compareTerms, fillRatio, nearlyFull } from '$lib/course-history';
   import { isHttpUrl, requirement, weekday } from '$lib/format';
   import { instructorHref, schoolHref } from '$lib/overview-paths';
@@ -46,13 +46,16 @@
   }
   /** The browser's own Back button returns to the same view too. */
   const folds = () => [...document.querySelectorAll<HTMLDetailsElement>('.phone details')];
+  const reopen = (open: boolean[] = []) => folds().forEach((fold, i) => { fold.open = open[i] ?? fold.open; });
+  const view = () => compareHref(data.ids, differencesOnly);
+  beforeNavigate(() => rememberFolds(view(), folds().map((fold) => fold.open)));
   export const snapshot: Snapshot<{ differencesOnly: boolean; showCandidates: boolean; open: boolean[]; top: number }> = {
     capture: () => ({ differencesOnly, showCandidates, open: folds().map((fold) => fold.open), top: scrollY }),
     restore: async (value) => {
       ({ differencesOnly, showCandidates } = value);
       await tick();
       // The router has scrolled already, while everything was still folded.
-      folds().forEach((fold, i) => { fold.open = value.open?.[i] ?? fold.open; });
+      reopen(value.open);
       const back = () => scrollTo({ top: value.top, behavior: 'instant' });
       back();
       // With a fragment in the address the router puts its own, folded position back in a timeout. This one follows it.
@@ -452,6 +455,8 @@
     const linked = page.url.hash.startsWith('#p-') && document.getElementById(page.url.hash.slice(1));
     if (linked) unfold(linked);
     const returned = type === 'link' || type === 'enter' ? returnedTo(page.url.hash) : null;
+    // The return links lead back to the comparison as it was left, like the browser's own Back button.
+    if (returned || (page.url.hash === '#compare-plan' && (type === 'link' || type === 'enter'))) reopen(savedFolds(view()));
     if (returned) {
       if (returned.target === 'course') showCandidates = true;
       // After the router's own fragment handling, which runs in a timeout and would take the focus away.
@@ -814,6 +819,37 @@
   </div>
 {/snippet}
 
+<!-- What limits the comparison. Wide screens read it first; phones after the answers it is about. -->
+{#snippet caveats()}
+  {#if notes.length}
+    <!-- Conflicts and withdrawn sections always stay visible, even if other notes are folded. -->
+    <section class="notes" aria-label="比較前先看：資料口徑不同的地方">
+      {#if warnings.length}
+        <ul>
+          {#if overlapping.length}
+            <li class="warn">{overlapping.join('；')}上課時間重疊。請核對<a href="#p-schedule" class="on-phone">對應時段</a><span class="on-wide">下方時段</span>與實際上課週次。</li>
+          {/if}
+          {#each warnings as note}
+            <li class="warn">
+              {#if note.kind === 'different_schools'}跨校比較：節次、學分與人數統計方式不同。{#if checkTimes}{checkTimes} 同日同節次但鐘點未確認，請核對校方課表。{/if}
+              {:else if note.kind === 'different_terms'}班次來自不同學期（{note.terms.join('、')}），人數與名額的統計時間不同。
+              {:else}{noteText(note, named, items)}{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if info.length}
+        <details bind:open={notesOpen}>
+          <summary><h2>比較資料說明<span class="notes-count">（{info.length} 項）</span></h2></summary>
+          <ul>
+            {#each info as note}<li>{noteText(note, named, items)}</li>{/each}
+          </ul>
+        </details>
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+
 <svelte:head>
   <title>{items.length ? `比較 ${items.length} 個班次` : '比較候選班次'}｜UniCourse</title>
   <meta name="robots" content="noindex" />
@@ -847,7 +883,7 @@
       <p class="stored">
         {#if allDemo}<Badge label="全為示範資料" tone="demo" />{/if}
         {#if !unsaved.length && !data.shortlist.unavailable}
-          {data.shortlist.source === 'account' ? `候選清單存在帳號 @${data.user?.username ?? ''}` : '候選清單存在這個瀏覽器（未登入）'}
+          <span class="on-wide">{data.shortlist.source === 'account' ? `候選清單存在帳號 @${data.user?.username ?? ''}` : '候選清單存在這個瀏覽器（未登入）'}</span>
         {/if}
       </p>
     {/if}
@@ -885,35 +921,8 @@
     {#if data.requested > items.length + missing || missing > 0}
       <p class="limit-note">{data.requested > data.ids.length ? `一次最多比較 ${data.ids.length} 班，只顯示前 ${data.ids.length} 班。` : ''}{missing > 0 ? `有 ${missing} 個班次已找不到，沒有列出。` : ''}</p>
     {/if}
-    {#if notes.length}
-      <!-- Conflicts and withdrawn sections always stay visible, even if other notes are folded. -->
-      <section class="notes" aria-label="比較前先看：資料口徑不同的地方">
-        {#if warnings.length}
-          <ul>
-            {#if overlapping.length}
-              <li class="warn">{overlapping.join('；')}上課時間重疊。請核對<a href="#p-schedule" class="on-phone">對應時段</a><span class="on-wide">下方時段</span>與實際上課週次。</li>
-            {/if}
-            {#each warnings as note}
-              <li class="warn">
-                {#if note.kind === 'different_schools'}跨校比較：節次、學分與人數統計方式不同。{#if checkTimes}{checkTimes} 同日同節次但鐘點未確認，請核對校方課表。{/if}
-                {:else if note.kind === 'different_terms'}班次來自不同學期（{note.terms.join('、')}），人數與名額的統計時間不同。
-                {:else}{noteText(note, named, items)}{/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-        {#if info.length}
-          <details bind:open={notesOpen}>
-            <summary><h2>比較資料說明<span class="notes-count">（{info.length} 項）</span></h2></summary>
-            <ul>
-              {#each info as note}<li>{noteText(note, named, items)}</li>{/each}
-            </ul>
-          </details>
-        {/if}
-      </section>
-    {/if}
-
     <div class="desktop">
+      {@render caveats()}
       {#if needsCandidates}<p class="limit-note save-hint" id="compare-save-wide" tabindex="-1">先在要保留的班次旁按「加入」，再換班。</p>{/if}
       {#if verdict.length}
         <!-- The answer first; the table below is where it comes from. -->
@@ -1011,7 +1020,7 @@
             </td></tr>
           {/if}
           {#each glance as row (row.label)}
-            <tr role="row" id={row.key === 'teacher' && covered.has('teacher') ? 'p-teacher' : undefined}><th role="rowheader" scope="row">{row.label}</th>{#each row.cells as cell, index (index)}
+            <tr role="row" class:shared={row.key !== 'teacher' && items.length > 1 && row.cells.every(({ text, note }) => text === row.cells[0].text && note === row.cells[0].note)} id={row.key === 'teacher' && covered.has('teacher') ? 'p-teacher' : undefined}><th role="rowheader" scope="row">{row.label}</th>{#each row.cells as cell, index (index)}
               {@const id = items[index].offering.id}
               <td role="cell" data-letter={letters[index]} data-name={tags[index]} class:warn={cell.warn} class:missing={cell.missing} id={row.key === 'teacher' && covered.has('teacher') ? teacherAnchor(id) : undefined}>
                 {#if row.key === 'teacher' && covered.has('teacher') && !cell.missing}{@render teacherCell(items[index])}{:else}{cell.text}{#if cell.note}{' '}<small>{cell.note}</small>{/if}{/if}
@@ -1020,6 +1029,7 @@
           {/each}
         </tbody>
       </table>
+      {@render caveats()}
       {#each groups as group (group.key)}
         {@const parts = split(group.rows.filter((row) => !covered.has(row.key)))}
         {@const fold = group.key === 'reviews' || (group.key === 'course' && parts.shown.some((row) => row.key === 'history'))}
@@ -1101,7 +1111,7 @@
 <style>
   .compare-page { container: comparison / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: var(--space-4); min-width: 0; }
   .back { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
-  .back > a { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
+  .back > a { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-size: var(--t-base); font-weight: 500; text-decoration: none; }
   .back > a:hover { text-decoration: underline; }
   .back.bottom { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
   .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
@@ -1125,8 +1135,8 @@
   .empty h2 { margin: 0; font-size: var(--t-lg); }
   .empty p { margin: var(--space-2) 0 var(--space-4); color: var(--ink-2); font-size: var(--t-base); }
   .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
-  .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-weight: 650; text-decoration: none; }
-  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-weight: 500; text-decoration: none; }
+  .button.primary { font-weight: 650; border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
 
   .letter { display: inline-grid; place-items: center; flex: none; inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-weight: 750; font-size: var(--t-base); }
   .letter.small { inline-size: 1.5rem; block-size: 1.5rem; font-size: var(--t-sm); }
@@ -1136,7 +1146,7 @@
   .cand-title, .cand-school a { display: inline-flex; align-items: center; min-block-size: max(24px, 1.5rem); }
   .cand-title { font-size: var(--t-md); font-weight: 700; line-height: var(--leading-tight); text-decoration: none; }
   .cand-title:hover { text-decoration: underline; }
-  .cand-school a { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .cand-school a { color: var(--ink); font-weight: 500; text-decoration: none; }
   .cand-school a:hover { text-decoration: underline; }
   .short-school { display: none; }
   .cand-code { color: var(--muted); font-size: var(--t-sm); font-weight: 450; }
@@ -1169,7 +1179,7 @@
   .folded-label { color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .grid tr.same-line th, .grid tr.same-line td { background: var(--panel); }
   .series-data { margin-block-start: var(--space-1); font-size: var(--t-sm); }
-  .series-data summary { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; cursor: pointer; }
+  .series-data summary { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 500; cursor: pointer; }
   .series-data ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--ink-2); }
   .series-data li { white-space: nowrap; }
   .blank-terms { margin: 0; color: var(--muted); }
@@ -1238,6 +1248,7 @@
   .verdict .warn::before { content: '⚠ '; color: var(--warn); }
   .verdict .open::before { content: '? '; color: var(--warn); }
   .verdict .clear::before { content: '✓ '; color: var(--up); }
+  .desktop > .notes { margin-block-end: var(--space-3); }
   .desktop .save-hint { margin-block-end: var(--space-3); }
   .phone, .p-jump, .shared-title, .key-bar, .glance, .back > .on-phone, .limit-note .on-phone, .notes .on-phone { display: none; }
   @media (pointer: coarse) {
@@ -1255,9 +1266,9 @@
     .notes { padding: 0 var(--space-2); }
     .notes ul { padding-block: var(--space-1); }
     .p-cell dd { word-break: normal; overflow-wrap: anywhere; }
-    .back > .on-wide, .notes .on-wide { display: none; }
+    .back > .on-wide, .notes .on-wide, .stored .on-wide, .stored:not(:has(.badge)) { display: none; }
     .back > .on-phone { display: inline-flex; }
-    .limit-note .on-phone { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 600; }
+    .limit-note .on-phone { display: inline-flex; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
     .notes .on-phone { display: inline; }
     /* One compact row per candidate: full name, school, section and its actions. */
     .cands { display: grid; gap: 0; margin: 0; padding: 0; border-block-start: 1px solid var(--line); list-style: none; }
@@ -1330,7 +1341,7 @@
     .together .warn { padding-inline: var(--space-1); border-radius: var(--radius-control); }
     .together .open { font-weight: 600; }
     .together .warn::before { content: '⚠ '; color: var(--warn); }
-    .together a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); font-size: var(--t-sm); font-weight: 600; }
+    .together a { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); font-size: var(--t-sm); font-weight: 500; }
     .enhanced .key { position: static; z-index: auto; margin-block-start: calc(-1 * var(--space-3)); box-shadow: none; }
     /* No height of its own, so nothing below moves when it appears or opens. */
     .key-bar { position: sticky; inset-block-start: var(--shell-height, 0px); z-index: 5; display: block; block-size: 0; visibility: hidden; }
@@ -1407,6 +1418,9 @@
   :global(html[data-large-text]) .glance td[data-name] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
   :global(html[data-large-text]) .glance td[data-name]::before { content: attr(data-letter) ' ' attr(data-name); color: var(--ink-2); font-size: var(--t-sm); }
   :global(html[data-large-text]) .glance .teacher { justify-content: start; }
+  /* The same value for every section takes one line; the others stay for screen readers. */
+  :global(html[data-large-text]) .glance .shared td ~ td { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  :global(html[data-large-text]) .glance .shared td::before { content: '各班相同'; }
   /* The same where the text is large for the width, however tall the window is. */
   @container comparison (max-width: 17rem) {
     .phone .glance thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1418,6 +1432,8 @@
     .phone .glance td[data-name] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
     .phone .glance td[data-name]::before { content: attr(data-letter) ' ' attr(data-name); color: var(--ink-2); font-size: var(--t-sm); }
     .phone .glance .teacher { justify-content: start; }
+    .phone .glance .shared td ~ td { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+    .phone .glance .shared td::before { content: '各班相同'; }
   }
   /* Without the key, keep each short name beside its column letter. */
   .cell-name, .section-tag { display: none; }

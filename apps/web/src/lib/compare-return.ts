@@ -57,6 +57,26 @@ export function rememberPosition(at: string, top: number) {
   }
 }
 
+const FOLDS = 'uc:compare-folds';
+
+/** Which parts of one comparison were open, for this tab: the way back shows what the reader had opened. */
+export function rememberFolds(view: string, open: boolean[]) {
+  try {
+    sessionStorage.setItem(FOLDS, JSON.stringify({ view, open }));
+  } catch {
+    // Storage blocked: the parts start folded again.
+  }
+}
+
+export function savedFolds(view: string): boolean[] {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(FOLDS) ?? 'null') as { view?: unknown; open?: unknown } | null;
+    return value?.view === view && Array.isArray(value.open) ? value.open.map(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function savedPosition(at: string): number | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as { at?: unknown; top?: unknown } | null;

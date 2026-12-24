@@ -38,7 +38,7 @@
   p { margin: 0; color: var(--ink-2); }
   strong { color: var(--ink); }
   ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-  button { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding: var(--space-1) var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+  button { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding: var(--space-1) var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 500; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
   li button { inline-size: 100%; block-size: 100%; }
   button:hover { border-color: var(--brand-ring); }
   .cancel { justify-self: start; border-color: transparent; background: none; color: var(--ink-2); text-decoration: underline; text-underline-offset: 0.2em; }

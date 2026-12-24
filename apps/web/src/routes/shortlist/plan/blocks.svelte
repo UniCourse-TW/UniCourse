@@ -102,7 +102,7 @@
   ul { padding: 0; margin: var(--space-2) 0 0; list-style: none; }
   li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-block-end: 1px solid var(--line); }
   li button { flex: none; border-color: transparent; background: transparent; }
-  summary { padding-block: var(--space-3); min-height: var(--target-min); font-weight: 650; color: var(--brand-ink); cursor: pointer; }
+  summary { padding-block: var(--space-3); min-height: var(--target-min); font-weight: 500; color: var(--brand-ink); cursor: pointer; }
   .custom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: var(--space-2); }
   p { margin: var(--space-2) 0; font-size: var(--t-sm); color: var(--muted); }
   p[role="alert"] { color: var(--down); }

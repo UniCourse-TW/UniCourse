@@ -1,7 +1,7 @@
 import type { School } from '@unicourse/api-client';
 import { courseDays } from '../overview-paths';
 
-// Exact, standalone terms only. These labels propose a link on a miss and never
+// Exact, standalone terms only, each with one reading. They are tried after the original words missed, and never
 // participate in catalog matching, scoring, or the original search request.
 const courseNames = new Map([
   ['線代', '線性代數'], ['資結', '資料結構'], ['普心', '普通心理學'],
@@ -32,9 +32,11 @@ function titleVariants(text: string) {
 
 const halfWidth = (text: string) => text.replace(/[Ａ-Ｚａ-ｚ０-９－]/gu, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
-/** Try only a spelling equivalent, and only after the original query missed.
+/** Try only a spelling equivalent or the one name an abbreviation stands for, and only after the original query missed.
  * A different school, term, course name or section must remain an explicit choice. */
 export function equivalentSpelling(query: string) {
+  const name = courseNames.get(query);
+  if (name) return name;
   const ascii = halfWidth(query);
   const code = /^([a-z]{1,10})\s*(\d{2,12})$/i.exec(ascii);
   if (code) return code[1] + code[2];

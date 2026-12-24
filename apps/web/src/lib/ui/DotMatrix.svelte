@@ -118,7 +118,7 @@
     align-content: center;
     border-radius: var(--radius-control);
     color: var(--brand-ink);
-    font: 600 var(--t-sm) / var(--leading-body) var(--font-sans);
+    font: 500 var(--t-sm) / var(--leading-body) var(--font-sans);
     cursor: pointer;
     touch-action: manipulation;
   }

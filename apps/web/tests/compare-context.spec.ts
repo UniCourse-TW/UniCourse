@@ -638,3 +638,49 @@ test('at very large text a shortcut keeps the heading of the part it opens in vi
     await expect(page.locator(title)).toBeInViewport({ ratio: 1 });
   }
 });
+
+test('the return link shows the parts that were open, in either view', async ({ page }) => {
+  const ids = await requiredIds(page);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+  await openTimes(page);
+  await page.locator('.p-fold > summary').filter({ hasText: '歷年資料' }).click();
+  const teacher = page.locator(`[data-teacher="${ids[1]}"]:visible`);
+  await teacher.click();
+  await page.getByRole('link', { name: /回到並排比較/ }).first().click();
+  await expect(teacher).toBeFocused();
+  await expect(page.locator('#p-schedule .meet').first()).toBeVisible();
+  await expect(page.locator('#p-trend')).toBeVisible();
+  await expect(page.locator('#p-reviews')).toBeHidden();
+  // The planner's way back is the same comparison too.
+  await page.getByRole('link', { name: /用候選清單排課/ }).click();
+  await page.getByRole('link', { name: /回到並排比較/ }).click();
+  await expect(page.locator('#compare-plan')).toBeFocused();
+  await expect(page.locator('#p-trend')).toBeVisible();
+  // Another comparison starts folded.
+  await page.goto(compareUrl(ids.slice(0, 2)), { waitUntil: 'networkidle' });
+  await expect(page.locator('#p-trend')).toBeHidden();
+});
+
+test('phones read the answers before the caveats, and large text says a shared value once', async ({ page }) => {
+  // One course in two terms: its credits and its history are the same in both columns.
+  const [current, , , older] = await fourIds(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl([current, older]), { waitUntil: 'networkidle' });
+  const glance = page.getByRole('table', { name: '重點對照' });
+  const notes = page.locator('.notes:visible');
+  await expect(notes).toHaveCount(1);
+  expect((await notes.boundingBox())!.y).toBeGreaterThan((await glance.boundingBox())!.y);
+  await enlarge(page, 200);
+  const shared = glance.locator('tr.shared').first();
+  await expect(shared).toBeVisible();
+  const lines = await shared.getByRole('cell').evaluateAll((cells) => cells.filter((cell) => getComputedStyle(cell).clipPath === 'none').length);
+  expect(lines).toBe(1);
+  // Screen readers still get one value per section.
+  await expect(shared.getByRole('cell')).toHaveCount(2);
+  await page.evaluate(() => document.querySelectorAll('style').forEach((style) => { if (style.textContent?.includes('200%')) style.remove(); }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(notes).toHaveCount(1);
+  expect((await notes.boundingBox())!.y).toBeLessThan((await page.getByRole('region', { name: '班次比較表' }).boundingBox())!.y);
+});

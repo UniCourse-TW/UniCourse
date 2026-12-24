@@ -297,7 +297,7 @@
     return `${course.classCode ? `班次 ${course.classCode}` : course.courseCode} ${course.title}（${course.schoolName} ${course.term}${course.isDemo ? '，示範資料' : ''}）`;
   }
   function keywordMatch(text: string) {
-    const query = filters.query;
+    const query = search.matchedSpelling ?? filters.query;
     const start = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
     return start < 0 ? null : [text.slice(0, start), text.slice(start, start + query.length), text.slice(start + query.length)] as const;
   }
@@ -322,7 +322,7 @@
     </div>
   {/if}
   {#if search.matchedSpelling}
-    <p class="dek">原寫法沒有相符班次，已用「{search.matchedSpelling}」搜尋。其他條件不變。</p>
+    <p class="dek"><span>「{filters.query}」沒有相符班次，以下是<strong>「{search.matchedSpelling}」</strong>的結果。</span></p>
   {/if}
   <!-- The scope is said once: here when nothing matched, otherwise by the menus and chips below. -->
   {#if isEmpty || !result}
@@ -584,7 +584,7 @@
     {#if pinned || totalPages > 1}
       <!-- Keep the shortcuts in normal flow. Saved rows repeat the path into comparison. -->
       <div class="page-pin" class:single={totalPages === 1}>
-        <span class="pin-context ui-tabular">{range || '匯入時名額，非即時'}</span>
+        <span class="pin-context ui-tabular" class:pending>{pending ? '正在搜尋…' : range || '匯入時名額，非即時'}</span>
         <a class="pin-saved text-action" href="/shortlist" aria-label={`候選 ${saved} 班，查看全部候選`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
           候選 <span class="ui-tabular">{saved}</span></a>
@@ -693,7 +693,7 @@
   .dek strong { color: var(--ink); }
   .toolbar { margin-block-start: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
   .active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--t-sm); }
-  .active-chip, .clear, .quick-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); padding-inline: var(--space-3); border-radius: var(--radius-pill); font-weight: 600; }
+  .active-chip, .clear, .quick-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); padding-inline: var(--space-3); border-radius: var(--radius-pill); font-weight: 500; }
   .active-chip { background: var(--brand-wash); color: var(--brand-ink); text-decoration: none; }
   .active-chip.default-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--control-line); color: var(--ink-2); font-weight: 550; }
   .active-filters .clear { gap: 0; }
@@ -735,18 +735,19 @@
   .saved-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--space-2); padding-inline: var(--space-2); background: var(--brand-wash); }
   .saved-actions a { display: inline-flex; align-items: center; min-height: var(--target-min); font-size: var(--t-sm); font-weight: 500; }
   .page-pin, .pin-saved.text-action { display: none; }
+  .pin-context.pending { color: var(--brand-ink); font-weight: 650; }
   .pin-context { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); text-overflow: ellipsis; white-space: nowrap; }
   /* Large text: the two links fill the bar, so the position gives way rather than showing half a character. */
   .page-pin { container-type: inline-size; }
   @container (max-width: 16em) { .pin-context { display: none; } }
-  .head-page { color: var(--brand-ink); font-weight: 650; text-decoration: none; white-space: nowrap; }
+  .head-page { color: var(--brand-ink); font-weight: 500; text-decoration: none; white-space: nowrap; }
   .head-page:hover { text-decoration: underline; }
   .result-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); }
   .demo-note { margin: 0; color: var(--muted); font-size: var(--t-base); }
   .demo-note { margin-block-start: var(--space-1); font-size: var(--t-sm); }
   .empty-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-3); font-size: var(--t-base); }
   .empty-actions strong { flex-basis: 100%; }
-  .widen { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); font-weight: 600; text-decoration: none; }
+  .widen { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); font-weight: 500; text-decoration: none; }
   .widen .ui-tabular { white-space: nowrap; color: var(--ink-2); font-size: var(--t-sm); }
   .widen.found { border-color: var(--brand); background: var(--brand-wash); }
   .widen.found .ui-tabular { color: var(--ink); font-weight: 700; }
@@ -769,10 +770,10 @@
 
   .empty-browse ul { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); column-gap: var(--space-5); list-style: none; padding: 0; margin: 0; }
   .text-action { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); }
-  .button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target-min); padding-inline: var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); text-decoration: none; font: inherit; font-weight: 650; cursor: pointer; }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target-min); padding-inline: var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); text-decoration: none; font: inherit; font-weight: 500; cursor: pointer; }
   .button:hover { text-decoration: underline; }
   .secondary { border-color: var(--control-line); background: transparent; color: var(--brand-ink); }
-  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+  .button.primary { font-weight: 650; border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   /* Results: one list of SectionSummary rows on every viewport. The list owns the column template, so the
      wide header row and each row's facts share the same tracks (SectionSummary reads --summary-cols). */
   .results-list {
@@ -806,11 +807,11 @@
   .group-heading + .part-heading { border-block-start: 0; }
   .part-heading + .result { border-block-start: 1px solid var(--line); }
   .older { border-block-start: 1px solid var(--line); }
-  .older > summary { min-block-size: var(--target-min); padding-inline: var(--space-3); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+  .older > summary { min-block-size: var(--target-min); padding-inline: var(--space-3); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; cursor: pointer; }
   .older > summary:hover { background: var(--hover-row); }
   .older > summary:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
   .group-count { color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
-  .sort-link { display: inline-flex; align-items: center; gap: 2px; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 650; text-decoration: none; }
+  .sort-link { display: inline-flex; align-items: center; gap: 2px; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 500; text-decoration: none; }
   .sort-link span { font-size: var(--t-xs); font-weight: 500; }
   .sort-link:hover { text-decoration: underline; }
   .sort-link.active { font-weight: 750; text-decoration: underline; text-underline-offset: .25em; }
@@ -878,7 +879,8 @@
     .result-top { gap: 0 var(--space-2); }
     .result-summary { order: 1; flex-basis: auto; margin-inline-end: 0; }
     .result-top > .imported-note { order: 1; margin-inline: auto 0; }
-    .result-summary:not(:has(.pending)) { display: none; }
+    /* The bar right above the list says it on phones, in the place of the range, so nothing moves while loading. */
+    .result-summary { display: none; }
     .result-top summary { padding-inline: 0; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
     .empty-browse .quick-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-content: center; gap: 0 var(--space-1); line-height: var(--leading-tight); }

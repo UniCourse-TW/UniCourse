@@ -171,7 +171,7 @@ test('community read failures name the affected view and retry the original addr
 });
 
 test('a suggested section has an offline copy even before applying the suggestion', async ({ page }) => {
-  await page.goto('/?q=線代&term=all', { waitUntil: 'networkidle' });
+  await page.goto('/?q=線代+清大&term=all', { waitUntil: 'networkidle' });
   const id = await page.locator('.preview [data-offering]').first().getAttribute('data-offering');
   // Transfer just the public search cache to the separate origin used to simulate an outage.
   const copies = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key === 'uc:offline:search-index' || key.startsWith('uc:offline:search:?')));

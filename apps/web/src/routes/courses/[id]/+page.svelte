@@ -509,22 +509,22 @@
   .save-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
   .to-list { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .nowrap { white-space: nowrap; }
-  .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 500; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
   .button:hover { background: var(--hover-row); }
-  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand) !important; }
+  .button.primary { font-weight: 650; border-color: var(--brand); background: var(--brand); color: var(--on-brand) !important; }
   .button.primary:hover { border-color: var(--brand-ink); background: var(--brand-ink); }
   .course-page :focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 
   .notices { display: grid; gap: var(--space-2); margin-block-start: calc(-1 * var(--space-3)); }
   .notice { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); color: var(--ink-2); font-size: var(--t-base); overflow-wrap: anywhere; }
   .notice.demo { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--warn-wash); color: var(--ink); }
-  .notice a { margin-inline-start: var(--space-2); font-weight: 600; }
+  .notice a { margin-inline-start: var(--space-2); font-weight: 500; }
 
   .course-stats { container-type: inline-size; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
   .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tile { display: grid; align-content: start; gap: var(--space-1); min-inline-size: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
-  .tile dt { color: var(--ink-2); font-size: var(--t-base); font-weight: 650; }
+  .tile dt { color: var(--ink-2); font-size: var(--t-base); font-weight: 500; }
   .tile dd { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: baseline; margin: 0; min-inline-size: 0; }
   .tile .value { font-size: var(--t-3xl); font-weight: 600; line-height: var(--leading-tight); overflow-wrap: anywhere; }
   .tile small { color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
@@ -535,7 +535,7 @@
   .tile.link-tile:hover .note a { color: var(--brand-ink); text-decoration: underline; }
   .tile.link-tile:has(.note a:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .tile.link-tile .note a:focus-visible { outline: none; }
-  .tile .note a { font-weight: 600; }
+  .tile .note a { font-weight: 500; }
   .tile .mine-note b { color: var(--ink); font-weight: 700; }
   .tile .note { color: var(--ink-2); font-size: 0.8125rem; text-wrap: pretty; }
   .tile .note a { color: var(--ink-2); text-decoration: none; }
@@ -571,8 +571,8 @@
 
   .section-rail { display: contents; }
   .section-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; margin-block: calc(-1 * var(--space-3)); font-size: var(--t-base); }
-  .section-links a { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
-  .section-links .num { color: var(--ink-2); font-weight: 600; }
+  .section-links a { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
+  .section-links .num { color: var(--ink-2); font-weight: 500; }
   .section-links a.here { text-decoration-thickness: 2px; }
   .course-page :is(#history, #forum-title, #about-title, #notes), .course-page :global(:is(#ratings, #external-reviews, #external-mine)) { scroll-margin-block-start: 7.5rem; }
   .community { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
@@ -613,7 +613,7 @@
     .actions :global(.shortlist-toggle button:not(.on)) { inline-size: 100%; }
     .actions .button { flex: 1 1 auto; }
     .actions-note { text-align: start; }
-    .notes-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; font-size: var(--t-base); font-weight: 600; }
+    .notes-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; font-size: var(--t-base); font-weight: 500; }
     .tiles { gap: var(--space-2); }
     .tile { padding: var(--space-3); }
     .tile .value { font-size: var(--t-2xl); }

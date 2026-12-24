@@ -386,7 +386,7 @@
   .metadata { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .search-panel { margin-block-start: var(--space-5); padding: var(--space-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-panel); }
   .popular { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-start: var(--space-2); color: var(--muted); font-size: var(--t-sm); }
-  .popular a { display: inline-flex; align-items: center; min-height: var(--target-min); padding-inline: var(--space-3); border-radius: var(--radius-pill); background: var(--panel-raised); border: 1px solid var(--line); color: var(--brand-ink); font-weight: 630; text-decoration: none; }
+  .popular a { display: inline-flex; align-items: center; min-height: var(--target-min); padding-inline: var(--space-3); border-radius: var(--radius-pill); background: var(--panel-raised); border: 1px solid var(--line); color: var(--brand-ink); font-weight: 500; text-decoration: none; }
   .popular a:hover { background: var(--brand-wash); }
   .home-section { display: grid; gap: var(--section-content-gap); margin-block-start: var(--section-gap); }
   .snapshot { margin-block-start: var(--space-5); }
@@ -402,7 +402,7 @@
   .ranking-views [aria-current] { border-color: var(--brand-ring); background: var(--brand-wash); }
   .ranking-method summary { width: fit-content; align-content: center; min-height: var(--target-min); color: var(--brand-ink); cursor: pointer; font-size: var(--t-base); }
   .ranking-method p { max-width: 46rem; margin: 0; color: var(--muted); font-size: var(--t-base); }
-  .button { display: inline-flex; justify-content: center; align-items: center; gap: var(--space-1); min-height: var(--target-min); padding-inline: var(--space-2); border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--brand-ink); font: 650 var(--t-base) / var(--leading-table) var(--font-sans); text-decoration: none; cursor: pointer; }
+  .button { display: inline-flex; justify-content: center; align-items: center; gap: var(--space-1); min-height: var(--target-min); padding-inline: var(--space-2); border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--brand-ink); font: 500 var(--t-base) / var(--leading-table) var(--font-sans); text-decoration: none; cursor: pointer; }
   .secondary { border-color: var(--control-line); }
   .button:hover { background: var(--brand-wash); }
   .mobile-ranking, .more-ranking { display: none; }
@@ -424,7 +424,7 @@
   .metric[data-estimate='true'] :global(.fill) { background: repeating-linear-gradient(125deg, var(--brand) 0 2px, transparent 2px 4px); }
   .unpublished { color: var(--muted); }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .recent-coverage summary, .recent-coverage a { min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 600; }
+  .recent-coverage summary, .recent-coverage a { min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 500; }
   .recent-coverage summary { cursor: pointer; }
   .recent-coverage a { display: inline-block; }
   .recent-coverage ul { list-style: none; padding: 0; margin: 0; }
@@ -465,7 +465,7 @@
     .mobile-ranking li { position: relative; display: grid; grid-template-columns: 1rem minmax(0, 1fr); column-gap: var(--space-2); align-items: center; padding: 2px var(--space-3); }
     .mobile-ranking li + li { border-top: 1px solid var(--line); }
     .more-ranking { display: block; border-block-start: 1px solid var(--line); }
-    .more-ranking summary { width: fit-content; min-height: var(--target-min); padding-inline: var(--space-3); align-content: center; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; cursor: pointer; }
+    .more-ranking summary { width: fit-content; min-height: var(--target-min); padding-inline: var(--space-3); align-content: center; color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; cursor: pointer; }
     .more-ranking[open] .show-ranking, .more-ranking:not([open]) .hide-ranking { display: none; }
     .mobile-ranking li:not(:has(.rank-number)) { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
     .mobile-ranking li:not(:has(.rank-number)) .mobile-course { grid-column: 2; }

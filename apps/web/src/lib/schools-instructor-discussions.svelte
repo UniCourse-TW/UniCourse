@@ -92,7 +92,7 @@
   .course-review-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; }
   .course-review-list a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .article-list li { padding-block: var(--space-2); border-block-start: 1px solid var(--line); overflow-wrap: anywhere; }
-  .article-list a, summary { display: block; width: fit-content; min-block-size: var(--target-min); align-content: center; font-weight: 650; }
+  .article-list a, summary { display: block; width: fit-content; min-block-size: var(--target-min); align-content: center; font-weight: 500; }
   summary { display: list-item; color: var(--brand-ink); cursor: pointer; }
   .link-end, .browse-button, .ptt-search { white-space: nowrap; }
   .outbound { display: grid; gap: var(--space-1); }

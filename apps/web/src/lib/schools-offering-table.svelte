@@ -289,7 +289,7 @@
   .table-view .browse-course-cell { gap: .08rem; padding-block: .15rem; }
   .course-link { display: grid; justify-items: start; color: var(--brand-ink); text-decoration: none; }
   .course-link:hover strong, .course-link:focus-visible strong { text-decoration: underline; text-underline-offset: .2em; }
-  .offer-code { font: 600 var(--t-sm) / var(--leading-table) var(--font-mono); overflow-wrap: anywhere; }
+  .offer-code { font: 500 var(--t-sm) / var(--leading-table) var(--font-mono); overflow-wrap: anywhere; }
   .offering-ids { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
   .department-table .browse-course-cell { max-inline-size: 18em; }
   .course-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); }
@@ -341,7 +341,7 @@
   /* The section link is a full touch target; the row's own padding gives back part of the added height. */
   .instructor-list :global(.section-summary .title a) { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   .instructor-list .rating-sample { min-block-size: var(--target-min); }
-  .more-sections > summary { inline-size: 100%; padding-inline: var(--space-3); border-block-start: 1px solid var(--line); font-weight: 650; }
+  .more-sections > summary { inline-size: 100%; padding-inline: var(--space-3); border-block-start: 1px solid var(--line); font-weight: 500; }
   .more-sections > summary:hover { background: var(--brand-wash); }
   @media (max-width: 40rem) {
     .table-view { display: none; }

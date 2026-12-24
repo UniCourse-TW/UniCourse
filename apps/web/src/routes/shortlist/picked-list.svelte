@@ -88,7 +88,7 @@
 <style>
   .picked { flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; font-size: var(--t-sm); overflow-wrap: anywhere; }
   .picked[open] { flex: 1 0 100%; }
-  summary { inline-size: fit-content; max-inline-size: 100%; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 650; cursor: pointer; }
+  summary { inline-size: fit-content; max-inline-size: 100%; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 500; cursor: pointer; }
   .preset { color: var(--ink-2); font-weight: 450; }
   .panel { box-sizing: border-box; padding: var(--space-1) var(--space-3) var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-card); background: var(--panel-raised); }
   .panel:focus { outline: none; }
@@ -99,7 +99,7 @@
   .where { display: block; }
   /* School, term, code and class wrap as units, so a code never splits while it fits on a line. */
   .part { display: inline-block; max-inline-size: 100%; }
-  button { scroll-margin-block: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: none; color: var(--brand-ink); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer; }
+  button { scroll-margin-block: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: none; color: var(--brand-ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
   button:hover { border-color: var(--brand-ring); background: var(--brand-wash); }
   summary:focus-visible, a:focus-visible, button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   p { margin: var(--space-2) 0 0; color: var(--ink-2); }

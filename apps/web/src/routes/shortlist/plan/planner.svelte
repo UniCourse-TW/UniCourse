@@ -435,7 +435,7 @@
   .sections > summary .names { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   /* Room for the whole list: nothing to fold, unless it was folded on a narrower screen. */
   @media (min-width: 40.01rem) { .sections[open] > summary { display: none; } }
-  .choices summary { color: var(--brand-ink); padding-block: var(--space-3); min-block-size: var(--target-min); font-weight: 650; cursor: pointer; }
+  .choices summary { color: var(--brand-ink); padding-block: var(--space-3); min-block-size: var(--target-min); font-weight: 500; cursor: pointer; }
   @container planner (max-width: 49rem) { .uc-plan .editor { gap: var(--space-3); margin-block-start: var(--space-2); } }
   /* Two columns: the sections run beside both condition panels. */
   @container planner (min-width: 49.01rem) {

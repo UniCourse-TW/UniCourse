@@ -213,11 +213,11 @@
   .cm-dek { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .cm-dek :is(.who-line, .dek-link) { font-size: var(--t-base); }
   .dek-link { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); }
-  .jump-link { display: none; color: var(--ink-2) !important; font-weight: 600; }
+  .jump-link { display: none; color: var(--ink-2) !important; font-weight: 500; }
   .cm-panel:focus { outline: none; }
   .cm-panel:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .preview-fold { display: none; }
-  .preview-fold summary { display: flex; gap: var(--space-1) var(--space-2); flex-wrap: wrap; align-items: center; min-block-size: var(--target-min); padding-block: var(--space-1); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; list-style: none; cursor: pointer; }
+  .preview-fold summary { display: flex; gap: var(--space-1) var(--space-2); flex-wrap: wrap; align-items: center; min-block-size: var(--target-min); padding-block: var(--space-1); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   .preview-fold .chev { margin-inline-start: auto; }
   .preview-fold summary::-webkit-details-marker { display: none; }
   .preview-fold[open] .chev { rotate: 180deg; }
@@ -240,7 +240,7 @@
      updated page one tap away. */
   .ok { display: inline-flex; gap: 0.3em; align-items: center; padding: 0 var(--space-2); border-radius: var(--radius-pill); color: var(--ink); background: color-mix(in srgb, var(--up) var(--status-tint), var(--panel-raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--up) 45%, transparent); font-size: var(--t-base); font-weight: 650; line-height: 1.9; }
   .ok .tick { color: color-mix(in srgb, var(--up) 80%, var(--ink)); font-weight: 800; }
-  .see { display: inline-flex; min-inline-size: var(--target-min); gap: 0.25em; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); font-weight: 600; }
+  .see { display: inline-flex; min-inline-size: var(--target-min); gap: 0.25em; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); font-weight: 500; }
   .no-school { color: var(--muted); }
   .preview-note { color: var(--ink-2); }
   @media (max-width: 56rem) { .preview-note { display: none; } }

@@ -133,7 +133,7 @@
   ul { padding-inline-start: 1.25rem; }
   strong { color: var(--ink); }
   .where { display: inline-block; font-size: var(--t-sm); }
-  .summary summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 650; cursor: pointer; }
+  .summary summary { inline-size: fit-content; min-block-size: var(--target-min); align-content: center; color: var(--brand-ink); font-weight: 500; cursor: pointer; }
   summary:focus-visible, .button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .actions, .discard form { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .actions form { margin: 0; }
@@ -145,9 +145,9 @@
   .discard[open] summary::after { content: '▴'; }
   .discard form { margin-block-start: var(--space-2); padding: var(--space-3); border: 1px solid color-mix(in srgb, var(--down) 45%, var(--line)); border-radius: var(--radius-card); background: var(--panel-raised); }
   .discard p { flex: 1 0 100%; }
-  .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); box-sizing: border-box; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); box-sizing: border-box; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
   .button:hover { border-color: var(--brand-ring); }
-  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+  .button.primary { font-weight: 650; border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   .button.danger { border-color: var(--down); background: var(--down); color: var(--on-brand); }
   .button:disabled { border-color: var(--line); background: var(--chip); color: var(--muted); cursor: not-allowed; }
   @media (max-width: 40rem) {

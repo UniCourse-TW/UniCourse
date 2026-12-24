@@ -75,7 +75,7 @@
     border-radius: var(--radius-control);
     color: var(--brand-ink);
     background: var(--panel-raised);
-    font-weight: 600;
+    font-weight: 500;
     text-decoration: none;
     touch-action: manipulation;
   }

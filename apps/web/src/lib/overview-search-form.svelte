@@ -220,7 +220,7 @@
 
 <style>
   form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) minmax(0, 8.5rem) auto; gap: var(--space-2); align-items: end; }
-  label { min-width: 0; display: grid; gap: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 680; }
+  label { min-width: 0; display: grid; gap: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   input, select, button { width: 100%; min-height: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: var(--t-base) / var(--leading-table) var(--font-sans); }
   input::placeholder { color: var(--muted); }
   .keyword { min-width: 0; display: grid; gap: var(--space-1); }
@@ -260,7 +260,7 @@
   .numeric-field { min-width: 0; }
   .numeric-field p { margin: var(--space-1) 0 0; color: var(--down); font-size: var(--t-sm); }
   :is(input, select)[aria-invalid='true'] { border-color: var(--down); box-shadow: inset 0 0 0 1px var(--down); }
-  summary { width: fit-content; min-height: var(--target-min); padding-inline: 0 var(--space-2); align-content: center; border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; cursor: pointer; }
+  summary { width: fit-content; min-height: var(--target-min); padding-inline: 0 var(--space-2); align-content: center; border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; cursor: pointer; }
   summary:hover { background: var(--brand-wash); }
   summary span { color: var(--muted); font-weight: 500; }
   .advanced-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 12rem); gap: var(--space-2); max-width: 35rem; padding-block-end: var(--space-2); }
@@ -307,7 +307,7 @@
     .result-filters .form-foot { column-gap: var(--space-1); }
     .result-filters summary { padding-inline-end: 0; }
     .result-filters > .department-field label { display: flex; align-items: center; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); }
-    .result-filters > .department-field label > span { flex: none; padding-inline-start: var(--space-2); color: var(--muted); font-weight: 600; }
+    .result-filters > .department-field label > span { flex: none; padding-inline-start: var(--space-2); color: var(--muted); font-weight: 500; }
     .result-filters > .department-field input { flex: 1; min-width: 0; border: 0; background: transparent; }
     .result-filters > .department-field label:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
     .result-filters > .department-field input:focus-visible { outline: none; }

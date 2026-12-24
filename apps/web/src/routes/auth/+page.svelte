@@ -544,7 +544,7 @@
   .go-on { margin-block-start: var(--space-4); }
   .signed-in { display: grid; margin-block-start: var(--space-1); border-block-end: 1px solid var(--line); }
   .rows-head { padding-block-end: var(--space-1); border-block-end: 1px solid var(--line); color: var(--ink-2); font-size: 0.8125rem !important; font-weight: 650; }
-  .compose { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; }
+  .compose { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; }
   .signed-in a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: center; min-block-size: 3.5rem; padding: var(--space-2) var(--space-1); color: var(--ink); text-decoration: none; }
   .signed-in a + a { border-block-start: 1px solid var(--line); }
   .signed-in a:hover { background: var(--hover-row); }
@@ -552,7 +552,7 @@
   .signed-in a:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-control); }
   .row-title { grid-column: 1; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; }
   .row-sub { grid-column: 1; color: var(--ink-2); font-size: 0.8125rem; }
-  .row-go { grid-column: 2; grid-row: 1 / span 2; color: var(--brand-ink); font-size: var(--t-lg); font-weight: 650; }
+  .row-go { grid-column: 2; grid-row: 1 / span 2; color: var(--brand-ink); font-size: var(--t-lg); font-weight: 500; }
 
   /* Two tabs under a hairline; the current one carries the brand underline, the same mark as the site nav. */
   .tabs {
@@ -615,7 +615,7 @@
   .cm-input::placeholder { color: var(--muted); opacity: 1; }
   .auth .cm-hint { font-size: 0.8125rem; }
   /* A small text action at the end of a label row (忘記密碼？). */
-  .field-action { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: calc(-1 * var(--space-2)); padding: 0 var(--space-2) 0 var(--space-4); border: 0; background: none; color: var(--brand-ink); font: 600 0.8125rem / 1 var(--font-sans); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
+  .field-action { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: calc(-1 * var(--space-2)); padding: 0 var(--space-2) 0 var(--space-4); border: 0; background: none; color: var(--brand-ink); font: 500 0.8125rem / 1 var(--font-sans); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
   .cm-form[aria-busy='true'] .field-action { color: var(--ink-2); }
   .field-action:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
   /* In flight the shortcut steps out of sight but keeps its place, so nothing moves. */
@@ -686,7 +686,7 @@
   .suggest-chip b { color: var(--brand-ink); }
   .suggest-chip:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   /* 「是你的帳號？改用它登入」 follows the conflict on the same line (wrapping under it on phones), padded to touch height. */
-  .use-login { display: inline-block; margin-inline-start: var(--space-2); padding-block: 0.7rem; margin-block: -0.7rem; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.15em; white-space: nowrap; }
+  .use-login { display: inline-block; margin-inline-start: var(--space-2); padding-block: 0.7rem; margin-block: -0.7rem; color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 0.15em; white-space: nowrap; }
   .use-login:hover { color: var(--brand-ink); }
   .use-login:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
   /* A taken name already passed the format: the ticks step aside (still read via aria-describedby). */
@@ -723,7 +723,7 @@
      adding height. */
   .terms { margin-block-start: var(--space-1) !important; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.6; text-wrap: pretty; }
   .terms-end { white-space: nowrap; }
-  .terms a { padding: 0.8rem 0; color: var(--brand-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.15em; }
+  .terms a { padding: 0.8rem 0; color: var(--brand-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 0.15em; }
   .terms a:hover { color: var(--ink); }
   .terms a:focus-visible { outline: var(--focus-ring); outline-offset: -0.6rem; border-radius: 4px; }
   .after { display: grid; justify-items: center; margin-block-start: calc(-1 * var(--space-1)); text-align: center; color: var(--ink-2); font-size: 0.8125rem; }
@@ -740,7 +740,7 @@
   .auth .cm-btn.quiet { margin-block-start: calc(-1 * var(--space-2)); color: var(--brand-ink) !important; }
   /* The optional block is a text disclosure under the password field; opened, the field follows. */
   /* The whole row is the control, with a chevron at its end (not a bare 「＋」 before the text). */
-  .optional summary { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; justify-content: flex-start; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block: 1px solid var(--line); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; list-style: none; cursor: pointer; }
+  .optional summary { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; justify-content: flex-start; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block: 1px solid var(--line); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   .optional summary:hover { background: var(--hover-row); }
   /* The marker leads the label, like the site's other disclosures. */
   .optional .chev::before { content: '▸'; color: var(--brand-ink); }

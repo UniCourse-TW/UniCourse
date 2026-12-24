@@ -283,7 +283,7 @@
     content: ''; position: absolute; inset: 0;
   }
   .unit-section :global(tr:focus-within), .mobile-rank li:focus-within { background: var(--hover-row); }
-  .rank-measures .recent, .desktop-rank .browse-code:not(.older) { color: var(--ink); font-weight: 650; }
+  .rank-measures .recent, .desktop-rank .browse-code:not(.older) { color: var(--ink); font-weight: 500; }
   .unit-section :global(td), .unit-section :global(th) { padding-inline: var(--unit-table-gutter, .625rem); }
   .chart-header { gap: 0 var(--space-4); }
   .latest-term { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
@@ -301,7 +301,7 @@
   .back-to-top { justify-self: start; align-content: center; min-block-size: var(--target-min); font-size: var(--t-base); }
   .edition { white-space: nowrap; }
   .unit-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-1) var(--space-2); align-items: end; }
-  .unit-filter button { font: inherit; font-weight: 650; cursor: pointer; }
+  .unit-filter button { font: inherit; font-weight: 500; cursor: pointer; }
   .unit-sort:not([open]) > summary { white-space: nowrap; }
   .unit-sort > summary { min-block-size: var(--target-min); min-inline-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); cursor: pointer; }
   .unit-sort[open] { grid-column: 1 / -1; }

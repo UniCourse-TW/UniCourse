@@ -151,12 +151,12 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await expect(action).toBeFocused();
   await action.click();
   await expect(page).toHaveURL(`/shortlist/compare?ids=${current}.${older}`);
-  const details = page.locator('.notes details');
+  const details = page.locator('.notes details:visible');
   await expect(details).not.toHaveAttribute('open');
   await details.locator('summary').click();
   await page.getByRole('button', { name: '只看差異' }).click();
   await expect(details).not.toHaveAttribute('open');
-  await expect(page.locator('.notes .warn').filter({ hasText: '不同學期' })).toBeVisible();
+  await expect(page.locator('.notes .warn:visible').filter({ hasText: '不同學期' })).toBeVisible();
   await expect(page.locator('.phone .cands')).toBeHidden();
   await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
   await expect(page.locator('.phone .cands')).toBeVisible();
@@ -425,7 +425,7 @@ test('sections of two schools with no published teacher are not 「相同」', a
   await page.goto(`/shortlist/compare?ids=${pair.map((course) => course!.id).join('.')}`);
   const teacher = page.locator('#p-teacher');
   await expect(teacher).toBeVisible();
-  await expect(page.locator('.notes .warn').filter({ hasText: '跨校比較' })).toBeVisible();
+  await expect(page.locator('.notes .warn:visible').filter({ hasText: '跨校比較' })).toBeVisible();
   await expect(teacher.getByText('全部相同')).toHaveCount(0);
 });
 
@@ -1072,6 +1072,9 @@ test('compact shortlist keeps choices, times and seat counts and can restore all
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
   const toggle = page.getByRole('button', { name: '精簡顯示' });
+  // A longer list starts compact on phones; the other view is one tap away and stays.
+  await expect(toggle).toHaveAttribute('aria-pressed', String(page.viewportSize()!.width < 600));
+  await page.getByRole('button', { name: '完整顯示' }).click();
   const rows = page.locator('.term-group ul').first();
   const before = (await rows.boundingBox())!.height;
   const seats = await rows.locator('.seats').allTextContents();
@@ -1408,13 +1411,12 @@ test('a phone shows the first section early, with hours, unknowns and both actio
     await expect(page.locator('.compare-top a, .compare-top button')).toHaveCount(1);
     // Periods and published hours stay, and unconfirmed hours and missing facts say so.
     await expect(first.locator('.when')).toContainText('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
-    await expect(first.locator('.when')).toContainText('示範館 101');
     await expect(page.locator(`#item-${older} .when`)).toContainText('鐘點未確認');
     const unknown = page.locator('.item').filter({ has: page.locator('.teachers .missing') }).first();
     await expect(unknown.locator('.teachers')).toHaveText(/教師\s*未公布/);
     expect((await unknown.locator('.teachers dt').boundingBox())!.width).toBeGreaterThan(20);
     // A hidden label is still read out.
-    await expect(first.locator('.when dt')).toHaveText('時間地點');
+    await expect(first.locator('.when dt')).toHaveText('上課時間');
     for (const control of [first.getByRole('button', { name: /^移出候選/ }), first.locator('h3 a'), first.locator('.teachers a'), first.locator('.pick')]) {
       const box = (await control.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(42);

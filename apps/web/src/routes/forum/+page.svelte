@@ -324,7 +324,7 @@
     border-radius: var(--radius-control);
     color: var(--brand-ink);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     list-style: none;
   }
@@ -344,7 +344,7 @@
     border-radius: var(--radius-control);
     background: var(--panel-raised);
     color: var(--muted);
-    font: 600 var(--t-sm) / var(--leading-tight) var(--font-sans);
+    font: 500 var(--t-sm) / var(--leading-tight) var(--font-sans);
   }
   .code-field span { padding-inline-start: var(--space-2); white-space: nowrap; }
   .code-field input { inline-size: 8.5rem; padding-inline: var(--space-2); border: 0; background: transparent; font-family: var(--font-mono); }
@@ -356,7 +356,7 @@
     min-block-size: var(--target-min);
     padding-inline: var(--space-2);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .types { margin-block: var(--space-3) var(--space-4); }
   .applied { order: 3; flex-basis: 100%; }

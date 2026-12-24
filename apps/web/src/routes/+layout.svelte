@@ -245,8 +245,8 @@
   .tabs a:focus-visible { outline-offset: -3px; }
   .theme-form[aria-busy="true"] button { cursor: progress; }
   .tabs { align-self: stretch; gap: var(--space-2); }
-  .tabs a { display: flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block-end: 2px solid transparent; color: var(--ink-2); font-weight: 650; white-space: nowrap; text-decoration: none; }
-  .tabs a[aria-current] { border-block-end-color: var(--brand); color: var(--brand-ink); }
+  .tabs a { display: flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block-end: 2px solid transparent; color: var(--ink-2); font-weight: 500; white-space: nowrap; text-decoration: none; }
+  .tabs a[aria-current] { font-weight: 650; border-block-end-color: var(--brand); color: var(--brand-ink); }
   .tools { min-width: 0; gap: var(--space-1); margin-inline-start: auto; }
   /* Enlarged text can exhaust a row even above the phone viewport breakpoint. */
   .bar, .tools, .tabs { flex-wrap: wrap; row-gap: 0; }
@@ -255,11 +255,11 @@
   /* Icons grow with the root text size (150 % text), like the labels next to them. */
   .icon-action svg { inline-size: 1.2rem; block-size: 1.2rem; }
   /* One current-page style across the header: the same underline as the tabs. */
-  .nav-shortlist[aria-current] { color: var(--brand-ink); box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
+  .nav-shortlist[aria-current] { font-weight: 650; color: var(--brand-ink); box-shadow: inset 0 -2px 0 var(--brand); border-radius: 0; }
   /* On the search page itself the shortcut only marks the place; it must not compete with 「搜尋」. */
   /* The 查課 tab already marks the page; the search shortcut only takes the brand colour. */
   .nav-search[aria-current] { color: var(--brand-ink); }
-  .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 650; text-decoration: none; }
+  .nav-shortlist { position: relative; display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); color: var(--ink-2); font-size: var(--t-base); font-weight: 500; text-decoration: none; }
   /* The word stays on phones too: a bare bookmark icon is not obviously「候選清單」. */
   .nav-shortlist .count { min-inline-size: 1.25rem; padding-inline: .3rem; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); line-height: 1.25rem; text-align: center; }
   .nav-shortlist { white-space: nowrap; }
@@ -283,7 +283,7 @@
   }
   .nav-search span { display: none; }
   @media (min-width: 56rem) {
-    .nav-search { display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); font-size: var(--t-base); font-weight: 650; }
+    .nav-search { display: inline-flex; gap: var(--space-1); align-items: center; padding-inline: var(--space-2); font-size: var(--t-base); font-weight: 500; }
     .nav-search span { display: inline; }
   }
   [data-shell-theme='dark'] .set-light { display: inline-grid; }
@@ -291,10 +291,10 @@
     .site-header:not([data-shell-theme]) .set-dark { display: none; }
     .site-header:not([data-shell-theme]) .set-light { display: inline-grid; }
   }
-  .login { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target-min); min-width: var(--target-min); padding-inline: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; white-space: nowrap; text-decoration: none; }
+  .login { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target-min); min-width: var(--target-min); padding-inline: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; white-space: nowrap; text-decoration: none; }
   .login:hover { border-color: var(--brand-ring); }
   .account { position: relative; }
-  .account summary { display: flex; gap: var(--space-1); padding-inline: var(--space-2); list-style: none; font-weight: 650; }
+  .account summary { display: flex; gap: var(--space-1); padding-inline: var(--space-2); list-style: none; font-weight: 500; }
   .account summary::-webkit-details-marker { display: none; }
   .account summary .handle { max-width: clamp(5rem, 14vw, 12rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Phones show an initial instead of a clipped @handle; the menu still names the account. */
@@ -322,7 +322,7 @@
   .footer-mark:focus-visible::after { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .footer-inner nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
   .footer-group { display: grid; grid-template-columns: repeat(2, max-content); column-gap: var(--space-3); }
-  .footer-group > span { grid-column: 1 / -1; color: var(--ink); font-weight: 650; }
+  .footer-group > span { grid-column: 1 / -1; color: var(--ink); font-weight: 500; }
   .footer-inner nav a { display: grid; align-items: center; min-height: var(--target-min); color: var(--ink-2); }
   @media (max-width: 39rem) {
     /* Phones: the header scrolls away (also before hydration), so page bars pin at the very top. */

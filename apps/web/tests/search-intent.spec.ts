@@ -87,14 +87,29 @@ for (const [query, facet, value, label] of [
   });
 }
 
-test('a verified expansion is optional and preserves filters, grouping and sort', async ({ page }) => {
-  await page.goto('/?q=線代&school=nthu&term=115-1&credits=3&sort=title&group=term');
-  await expect(page.getByRole('heading', { name: '搜尋建議「線代」' })).toBeVisible();
+test('an abbreviation with one meaning lists its course at once and says so', async ({ page }) => {
+  await page.goto('/?q=線代&school=nthu&term=all&sort=title&group=term', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('搜尋「線代」');
+  await expect(page.locator('.search-header .dek')).toHaveText('「線代」沒有相符班次，以下是「線性代數」的結果。');
+  await expect(page.locator('.results-list article')).toHaveCount(2);
+  await expect(page.locator('.results-list mark').first()).toHaveText('線性代數');
+  // The words, the filters and the address stay the reader's own.
   await expect(page.getByRole('searchbox')).toHaveValue('線代');
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ q: '線代', school: 'nthu', term: 'all', sort: 'title', group: 'term' });
+  // Nothing in this scope under the full name either: the usual ways out remain.
+  await page.goto('/?q=線代&school=nycu&term=115-1');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('線代');
+  await expect(page.locator('.results-list')).toHaveCount(0);
+});
+
+test('a verified expansion is optional and preserves filters, grouping and sort', async ({ page }) => {
+  await page.goto('/?q=線代+清大&term=115-1&credits=3&sort=title&group=term');
+  await expect(page.getByRole('heading', { name: '搜尋建議「線代 清大」' })).toBeVisible();
+  await expect(page.getByRole('searchbox')).toHaveValue('線代 清大');
   await expect(page.getByRole('link', { name: / 0 班$/ })).toHaveCount(0);
   const suggestion = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
-  await expect(suggestion).toHaveAccessibleName('線性代數 1 班');
-  expect(new URL(page.url()).searchParams.get('q')).toBe('線代');
+  await expect(suggestion).toHaveAccessibleName('線性代數・國立清華大學 1 班');
+  expect(new URL(page.url()).searchParams.get('q')).toBe('線代 清大');
   await suggestion.click();
   await expect(page.locator('.results-list article')).toHaveCount(1);
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
@@ -415,7 +430,7 @@ test('a native disclosure opened while scripts are loading stays open after hydr
 });
 
 test('a suggested section regains focus after visiting a course or the shortlist across widths', async ({ page }) => {
-  await page.goto('/?q=線代&term=all', { waitUntil: 'networkidle' });
+  await page.goto('/?q=線代+清大&term=all', { waitUntil: 'networkidle' });
   const row = page.locator('.preview article').last();
   const title = row.locator('[data-offering]');
   await title.click();
@@ -433,7 +448,7 @@ test('a suggested section regains focus after visiting a course or the shortlist
 });
 
 test('editing a suggested search takes the reader straight to their original words', async ({ page }) => {
-  await page.goto('/?q=線代&term=all', { waitUntil: 'networkidle' });
+  await page.goto('/?q=線代+清大&term=all', { waitUntil: 'networkidle' });
   await expect(page.getByRole('searchbox')).toBeInViewport({ ratio: 1 });
   const preview = page.getByRole('region', { name: '建議班次' });
   const apply = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
@@ -443,7 +458,7 @@ test('editing a suggested search takes the reader straight to their original wor
   await expect(edit).toBeInViewport();
   await edit.click();
   await expect(page.getByRole('searchbox')).toBeFocused();
-  await expect(page.getByRole('searchbox')).toHaveValue('線代');
+  await expect(page.getByRole('searchbox')).toHaveValue('線代 清大');
 });
 
 test('a list of period codes can be corrected without losing the other filters', async ({ page }) => {
@@ -482,14 +497,15 @@ test('full-width codes resolve directly while weekday suggestions wait for confi
   expect(equivalentSpelling('微積分 （一）')).toBe('微積分（一）');
   expect(equivalentSpelling('微積分 (一)')).toBe('微積分（一）');
   expect(equivalentSpelling('微積分（二）')).toBe('微積分(二)');
-  for (const unchanged of ['DEMO201 01', '線代', '線代 清大', '微積分一', 'DEMO-201']) {
+  expect(equivalentSpelling('線代')).toBe('線性代數');
+  for (const unchanged of ['DEMO201 01', '線代 清大', '微積分一', 'DEMO-201']) {
     expect(equivalentSpelling(unchanged)).toBe(unchanged);
   }
   for (const query of ['ＤＥＭＯ２０１', 'DEMO 201']) {
     await page.goto('/?term=115-1&school=nthu&sort=enrolled&q=' + encodeURIComponent(query));
     await expect(page.getByRole('searchbox')).toHaveValue(query);
     await expect(page.locator('.results-list article')).toContainText('線性代數');
-    await expect(page.locator('.search-header')).toContainText('已用「DEMO201」搜尋');
+    await expect(page.locator('.search-header')).toContainText('以下是「DEMO201」的結果');
     expect(new URL(page.url()).searchParams.get('q')).toEqual(query);
   }
   for (const [query, expected] of [['線代 星期二', '線性代數・週二'], ['禮拜二 線代', '線性代數・週二']]) {

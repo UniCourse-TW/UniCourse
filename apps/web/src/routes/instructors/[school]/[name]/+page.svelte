@@ -225,7 +225,7 @@
   .instructor-page :global(.section-header p) { text-wrap: balance; }
   .back-to-top { display: inline-grid; align-items: center; justify-self: start; min-block-size: var(--target-min); }
   .instructor-units p { margin-block-end: var(--space-2); }
-  .instructor-units summary { min-block-size: var(--target-min); cursor: pointer; align-content: center; width: fit-content; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; }
+  .instructor-units summary { min-block-size: var(--target-min); cursor: pointer; align-content: center; width: fit-content; color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; }
   .instructor-units a { display: inline-grid; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); }
   .filter-hint { align-self: center; margin: 0; }
   /* FilterBar's own 套用 button is replaced by auto-apply plus the <noscript> button. */
@@ -234,7 +234,7 @@
   .noscript-apply {
     display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-3);
     border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink);
-    font: inherit; font-weight: 600; cursor: pointer;
+    font: inherit; font-weight: 500; cursor: pointer;
   }
   .noscript-apply:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .instructor-filters :global(.field) { flex: 0 1 auto; }

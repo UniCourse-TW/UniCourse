@@ -50,6 +50,8 @@
   });
   /** Every plan adds up to the same: the credits decide nothing, so say what does. */
   let level = $derived(result.plans.length > 1 && result.plans.every(({ credits }) => credits === result.plans[0].credits));
+  /** What the score counts, said in its name: days, and early mornings when asked. Never free time between classes. */
+  let scoreName = $derived(request.avoidEarly ? '天數與早八評分' : '天數評分');
   let levelText = $derived.by(() => {
     const total = result.plans.length;
     const open = result.plans.filter(({ uncertain }, i) => uncertain || !previews[i].days).length;
@@ -162,7 +164,7 @@
     return classCode && current.some((o) => o.id !== distinct.id && o.title === title) ? `班次 ${classCode}` : title;
   }
 
-  /** How plan `a` differs from plan `b`, e.g. 多 4 學分、多 1 班、多 1 天、時間評分低 2 分. */
+  /** How plan `a` differs from plan `b`, e.g. 多 4 學分、多 1 班、多 1 天、天數評分低 2 分. */
   function difference(a: number, b: number) {
     const [x, y] = [result.plans[a], result.plans[b]];
     const score = round(x.score - y.score);
@@ -171,7 +173,7 @@
       [x.offeringIds.length - y.offeringIds.length, '班'],
       [previews[a].days - previews[b].days, '天']
     ] as const).filter(([n]) => round(n)).map(([n, unit]) => `${n > 0 ? '多' : '少'} ${Math.abs(round(n))} ${unit}`);
-    if (score) parts.push(`時間評分${score > 0 ? '高' : '低'} ${Math.abs(score)} 分`);
+    if (score) parts.push(`${scoreName}${score > 0 ? '高' : '低'} ${Math.abs(score)} 分`);
     return parts.join('、');
   }
 
@@ -281,7 +283,7 @@
               {#if option.uncertain}<span>待確認</span>{/if}</span>
             {#if repeats[i]}<span class="option-priority">含跨校同名課</span>
             {:else if result.plans[0].credits < result.plans[highest].credits && (i === 0 || option.credits === result.plans[highest].credits)}
-              <span class="option-priority">{i === 0 ? '評分優先' : '最高學分'}</span>
+              <span class="option-priority">{i === 0 ? request.avoidEarly ? '少早八、少天數' : '天數最少' : '最高學分'}</span>
             {/if}
             {#if hint}<span class="option-hint" title={hint}>{hint}</span>{/if}
           </button>
@@ -327,7 +329,7 @@
     {/if}
     <div class="bar detail">
       <div class="title">
-        <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班 · 時間評分 {plan.score} 分{plan.uncertain ? ' · 時間待確認' : ''}</h3>
+        <h3 id="plan-detail" tabindex="-1" aria-live="polite" aria-atomic="true">方案 {index + 1} · {plan.credits} 學分 · {chosen.length} 班{#if previews[index].days}{' · '}{previews[index].days} 天上課{/if}{plan.uncertain ? ' · 時間待確認' : ''}</h3>
       </div>
       <div class="jumps">
         {#if result.plans.length > 1}<a href="#plan-compare" onclick={() => comparing = true}>比較差異 ↓</a>{/if}
@@ -392,7 +394,7 @@
             {@const preview = previews[i]}
             <li class:current={i === index}>
               <strong>方案 {i + 1}{i === index ? ' · 目前顯示' : ''}</strong>
-              <span class="ui-tabular">{option.credits} 學分 · {option.offeringIds.length} 班 · 時間評分 {option.score} 分{option.uncertain ? ' · 待確認' : ''}</span>
+              <span class="ui-tabular">{option.credits} 學分 · {option.offeringIds.length} 班 · {scoreName} {option.score} 分{option.uncertain ? ' · 待確認' : ''}</span>
               <span class="when">{preview.days ? `已知 ${preview.days} 天 · ` : ''}{preview.when}</span>
               <span class="courses">
                 {#if i !== index}<strong>比方案 {index + 1}　{preview.change}</strong>{/if}
@@ -425,10 +427,10 @@
     </details>
   {/if}
   <details class="method">
-    <summary>{plan ? '時間評分方式與排課運算明細' : '排課運算明細'}</summary>
+    <summary>{plan ? `${scoreName}方式與排課運算明細` : '排課運算明細'}</summary>
     {#if plan}
       {@render conditions()}
-      <p>分數看上課天數，每天扣 2 分{request.avoidEarly ? '，有早八的日子再扣 10 分' : ''}。學分不加分，同分才比學分。</p>
+      <p>分數看上課天數，每天扣 2 分{request.avoidEarly ? '，有早八的日子再扣 10 分' : ''}。空堂長短不計分，學分不加分，同分才比學分。</p>
       <p class="why ui-tabular">方案 {index + 1}：{deduction}。學分不加分{chosen.length === 1 ? `，最低 ${request.minCredits} 學分時單班也會列入` : ''}。</p>
       <p>方案 {index + 1}：{plan.explanations.join(' ')}</p>
     {/if}
@@ -470,7 +472,7 @@
   .courses strong { color: var(--brand-ink); }
   h3 { font-size: var(--t-lg); }
   .bar { margin-block-end: var(--space-2); }
-  .bar a, .relax a { display: inline-flex; align-items: center; min-height: var(--target-min); font-weight: 650; }
+  .bar a, .relax a { display: inline-flex; align-items: center; min-height: var(--target-min); font-weight: 500; }
   .relax { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
   .export { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-4); margin-block-start: var(--space-4); border-radius: var(--radius-card); background: var(--panel); border: 1px solid var(--line); }
   .export div { flex: 1 1 18rem; }
@@ -479,5 +481,5 @@
   .warnings { margin: 0; padding-inline-start: 0; }
   details { margin-block-start: var(--space-2); }
   details > ul { margin-block: 0 var(--space-3); padding-inline-start: var(--space-5); }
-  summary { padding-block: var(--space-3); min-height: var(--target-min); cursor: pointer; font-weight: 650; }
+  summary { padding-block: var(--space-3); min-height: var(--target-min); cursor: pointer; font-weight: 500; }
 </style>

@@ -39,7 +39,7 @@
 {/if}
 
 <style>
-  .return { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); max-inline-size: 100%; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; text-decoration: none; overflow-wrap: anywhere; }
+  .return { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); max-inline-size: 100%; color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
   .return:hover { text-decoration: underline; }
   .return svg { flex: none; inline-size: 1em; block-size: 1em; }
   .what { min-inline-size: 0; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); font-weight: 450; }
