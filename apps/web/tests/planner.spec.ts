@@ -435,7 +435,8 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   await refresh;
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('link', { name: /查看排課結果/ })).toHaveAttribute('href', '#plan-results');
-  await page.getByText(/核對方案 2 的/).click();
+  await page.locator('.method > summary').click();
+  await expect(page.getByRole('heading', { name: /核對方案 2 的/ })).toBeVisible();
   await expect(page.locator('.roster').getByText('必留')).toBeVisible();
   await expect(page.getByLabel('跨校緩衝（分鐘）')).toHaveValue('45');
   await expect(page.getByLabel('希望避開早八')).toBeChecked();
@@ -997,7 +998,7 @@ test('phones lead with the term, credits and sections, and fold the other condit
   // It was about 2270px with two sections before the conditions were folded.
   expect(await top('#plan-results')).toBeLessThan(1800);
   await expect(page.locator('#export')).toContainText('只匯出已核實的上課日期');
-  await expect(page.locator('.roster')).toContainText('核對方案 1 的 1 個班次');
+  await expect(page.locator('.method')).toContainText('核對方案 1 的 1 個班次');
 });
 
 test('two sections that clash are offered as a trial, and the bar links make no claim about direction', async ({ page }) => {
@@ -1454,4 +1455,18 @@ test('days are only called the fewest, or stated as a count, when every time is 
   await expect(first).toContainText('天數最少');
   await expect(page.locator('#plan-detail')).toContainText('2 天上課');
   await expect(page.locator('#plan-detail')).not.toContainText('已知');
+});
+
+test('a list cut short says before the plans how it was picked, and leads with finding more credits', async ({ page }) => {
+  const [a, b] = await openPair(page, (ids) => [...ids, ...ids, ids[0]].map((id, i) => ({ offeringIds: [id], credits: 1, score: 98 - i, uncertain: false, explanations: [] })));
+  expect(a.credits! + b.credits!).toBeGreaterThan(1);
+  await solve(page);
+  const decide = page.locator('.decide');
+  await expect(decide).toContainText('這些課表依天數評分挑出，可能還有學分更高的組合。');
+  const find = decide.getByRole('button', { name: '找超過 1 學分的方案' });
+  await expect(find).toHaveClass(/primary/);
+  expect((await decide.boundingBox())!.y).toBeLessThan((await page.locator('#plan-results .options').first().boundingBox())!.y);
+  // Someone who asked for few days is told the same, without being pushed to more credits.
+  await page.locator('#plan-settings').getByLabel('依天數評分').check();
+  await expect(find).not.toHaveClass(/primary/);
 });

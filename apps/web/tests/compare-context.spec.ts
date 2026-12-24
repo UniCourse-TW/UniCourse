@@ -163,11 +163,11 @@ test('every jump on a phone keeps the four letters named above the row it opens'
     const glance = page.getByRole('table', { name: '重點對照' });
     await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
     // Another test may be rating one of these courses, which adds a row for it.
-    await expect(glance.getByRole('rowheader').filter({ hasNotText: '站內評價' })).toHaveText([/^時段/, '教師', '上課日', '滿額率', '學分', '必選修', '歷年人次', '外站討論']);
+    await expect(glance.getByRole('rowheader').filter({ hasNotText: '站內評價' })).toHaveText([/^時段/, '教師', '開始上課', '修課／名額', '學分', '必選修', '歷年人次↓', '外站討論↓']);
     await expect(glance.getByRole('row', { name: /^教師/ }).getByRole('cell')).toHaveCount(4);
-    const menu = page.getByRole('navigation', { name: '跳到比較項目' });
-    for (const [label, target] of [['教師', '#p-teacher'], ['修課人數／名額', '#p-seats'], ['歷年', '#p-course'], ['評價', '#p-reviews'], ['班次資訊與操作', '#compare-sections']]) {
-      await menu.getByRole('link', { name: label, exact: true }).click();
+    // The table is the contents too: a row with more to say leads to it.
+    for (const [label, target] of [[/^時段/, '#p-schedule'], [/^歷年人次/, '#p-course'], [/^外站討論/, '#p-reviews']] as const) {
+      await glance.getByRole('rowheader').getByRole('link', { name: label }).click();
       await expect(page.locator(target)).toBeFocused();
       for (const name of await names.all()) await expect(name).toBeInViewport({ ratio: 1 });
       const box = (await key.boundingBox())!;
@@ -449,7 +449,7 @@ test.describe('without JavaScript', () => {
     const ids = await requiredIds(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(compareUrl(ids));
-    await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name: '評價' }).click();
+    await page.getByRole('table', { name: '重點對照' }).getByRole('link', { name: /^外站討論/ }).click();
     for (const name of await page.getByRole('list', { name: '班次代號' }).getByRole('listitem').all()) await expect(name).toBeInViewport({ ratio: 1 });
     await page.getByRole('link', { name: '只看差異' }).click();
     await expect(page).toHaveURL(compareUrl(ids, true));
@@ -484,7 +484,7 @@ test('the glance table separates a clash, an open question and times it cannot r
     // Only the two sections without a readable time are in question. One section alone is compared with nothing.
     await expect(row('時段').locator('span')).toHaveText(['B、C 時間待確認']);
     // 「未定」 is published, so only the section without any time says 「未公布」.
-    await expect(row('上課日')).toHaveText(['二、四', '見下方', '未公布']);
+    await expect(row('開始上課')).toHaveText(['二 10:10 四 10:10', '見下方', '未公布']);
   }
   // Wide screens open with the same answer, above the table.
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -570,7 +570,7 @@ for (const fragment of ['none', 'shortcut', 'return link'] as const) test(`the b
     await part('歷年資料').click();
   } else {
     if (fragment === 'shortcut') {
-      await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name: '歷年', exact: true }).click();
+      await page.getByRole('table', { name: '重點對照' }).getByRole('link', { name: /^歷年人次/ }).click();
       await expect(page).toHaveURL(/#p-course$/);
     } else await part('歷年資料').click();
     await part('班次資訊與操作').click();
@@ -620,10 +620,10 @@ test.describe('jumps without JavaScript', () => {
     const ids = await requiredIds(page);
     await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const [name, part] of [['歷年', '#p-history'], ['評價', '#p-links'], ['班次資訊與操作', '#compare-candidates'], ['上課時間地點', '#p-schedule .meet']]) {
+    for (const [name, part] of [[/^歷年人次/, '#p-history'], [/^外站討論/, '#p-links'], [/^時段/, '#p-schedule .meet']] as const) {
       await page.goto(compareUrl(ids));
       await expect(page.locator(part).first()).toBeHidden();
-      await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name, exact: true }).click();
+      await page.getByRole('table', { name: '重點對照' }).getByRole('link', { name }).click();
       await expect(page.locator(part).first()).toBeInViewport();
     }
   });
@@ -633,8 +633,8 @@ test('at very large text a shortcut keeps the heading of the part it opens in vi
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '200%'; }));
   await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
-  for (const [name, title] of [['歷年', '#course-title'], ['評價', '#reviews-title']]) {
-    await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name, exact: true }).click();
+  for (const [name, title] of [[/^歷年人次/, '#course-title'], [/^外站討論/, '#reviews-title']] as const) {
+    await page.getByRole('table', { name: '重點對照' }).getByRole('link', { name }).click();
     await expect(page.locator(title)).toBeInViewport({ ratio: 1 });
   }
 });
@@ -692,8 +692,22 @@ test('facts missing from every section are never called the same at large text',
   await page.goto(compareUrl(bare.map(({ id }) => id)), { waitUntil: 'networkidle' });
   await enlarge(page, 200);
   const glance = page.getByRole('table', { name: '重點對照' });
-  const row = glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '滿額率' }) });
-  await expect(row).toHaveText(/滿額率\s*未公布\s*未公布/);
+  const row = glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '修課／名額' }) });
+  await expect(row).toHaveText(/修課／名額\s*未公布\s*未公布/);
   await expect(row).not.toHaveClass(/shared/);
   await expect(glance.locator('tr.shared').filter({ hasText: /未公布|見下方/ })).toHaveCount(0);
+});
+
+test('a missing quota hides no headcount, and two sections open with their times', async ({ page }) => {
+  const { courses } = await (await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '50' } })).json() as { courses: { id: string; enrolled: number | null; capacity: number | null; schedule: unknown[] | null }[] };
+  // A quota of 0 beside students is 「not published」 here as everywhere else.
+  const counted = courses.filter(({ enrolled, capacity, schedule }) => enrolled && !capacity && schedule?.length).slice(0, 1);
+  const full = courses.find(({ enrolled, capacity, id }) => enrolled && capacity && id !== counted[0].id)!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl([counted[0].id, full.id]), { waitUntil: 'networkidle' });
+  const cells = page.getByRole('table', { name: '重點對照' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: '修課／名額' }) }).getByRole('cell');
+  await expect(cells).toHaveText([`${counted[0].enrolled}／未公布`, `${full.enrolled}／${full.capacity} ${Math.round(100 * full.enrolled! / full.capacity!)}%`]);
+  await expect(page.locator('#p-schedule .meet').first()).toBeVisible();
+  await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
+  await expect(page.locator('#p-schedule')).toBeHidden();
 });

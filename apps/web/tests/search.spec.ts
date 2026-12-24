@@ -202,6 +202,7 @@ test('uses one result list with a sticky column header and keeps all parts insid
   await page.getByRole('combobox', { name: '分組方式' }).selectOption('term');
   await expect(page.getByRole('heading', { level: 2, name: /^114-2 學期/ })).toContainText('本頁 1 班');
   await header.getByRole('link', { name: /^課程/ }).click();
+  await expect(page).toHaveURL(/[?&]sort=title(&|$)/);
   await openDisplay(page);
   await expect(page.getByRole('combobox', { name: '組內排序' })).toHaveValue('title');
   await page.keyboard.press('Escape');
@@ -749,7 +750,7 @@ test('choosing an order closes its menu before the results arrive, for pointer a
   const sort = page.getByRole('combobox', { name: '排序' });
   await sort.focus();
   await sort.selectOption('enrolled');
-  await expect(page.locator('.pin-context')).toHaveText('正在搜尋…');
+  await expect(page.locator('.pin-context')).toHaveText('搜尋中…');
   await expect(page.locator('.pin-context')).toBeInViewport({ ratio: 1 });
   await expect(sort).toBeHidden();
   await expect(summary).toBeFocused();
@@ -804,7 +805,7 @@ test('filters sent while a new order is still loading replace it and fold the pa
   });
   await openDisplay(page);
   await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
-  await expect(page.locator('.pin-context')).toHaveText('正在搜尋…');
+  await expect(page.locator('.pin-context')).toHaveText('搜尋中…');
   await expect(page.locator('.pin-context')).toBeVisible();
   const panel = page.locator('.toggle-filters');
   await panel.click();
@@ -827,7 +828,7 @@ for (const [name, query, size] of [['one result', '/?q=DEMO202&term=115-1', '16p
     await page.route('**/__data.json*', async (route) => { await held.promise; await route.continue().catch(() => {}); });
     await openDisplay(page);
     await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
-    await expect(page.locator('.result-top, .page-pin').getByText(/^正在搜尋/).filter({ visible: true })).toHaveCount(1);
+    await expect(page.locator('.result-top, .page-pin').getByText(/^搜尋中/).filter({ visible: true })).toHaveCount(1);
     held.resolve();
   });
 }

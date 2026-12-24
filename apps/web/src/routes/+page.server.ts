@@ -4,7 +4,7 @@ import { safeNext } from '$lib/community-paths';
 import { coverage, hasImportedOfferings } from '$lib/institutions';
 import { overviewSearchHref, searchExamples, searchPageSize, searchSorts, type OverviewSearchFilters } from '$lib/overview-paths';
 import { catalog } from '$lib/server/catalog';
-import { equivalentSpelling, nearMisses, searchSuggestions } from '$lib/server/search-suggestion';
+import { askedHref, equivalentSpelling, nearMisses, searchSuggestions } from '$lib/server/search-suggestion';
 import type { Actions, PageServerLoad } from './$types';
 
 /** 「微積分（一）」 and 「微積分 二」 are the same course name for a misspelling. */
@@ -171,6 +171,12 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     return across?.total ? { ...suggestion, term: 'all', total: across.total, courses: across.courses } : null;
   }
   let choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
+  // One reading that uses every word, in the scope that was asked for: show it, and keep the way back to the words as typed.
+  const [only] = choices;
+  if (choices.length === 1 && only.complete && only.term === term && !params.has('exact')) {
+    const { query: words, school, day, credits } = only;
+    redirect(307, overviewSearchHref({ ...filters, query: words, school, day, credits }) + '&asked=' + encodeURIComponent(query));
+  }
   const nearby = empty && !choices.length && !departmentProblem ? await Promise.all([...new Set([...fragments.filter((fragment) => fragment.length >= 2), ...ends])].map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
   }).catch(() => null))) : [];
@@ -181,7 +187,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   if (!codePrefix && suggestions.length) {
     // A likely misspelling gets the same counted links and preview as any other suggestion.
     const corrected = await Promise.all(suggestions.slice(0, 3).map((text) => verifySuggestion({
-      query: text, label: '你是不是要找', school, schoolName: '', day: extra.day, credits: extra.credits, instructor: extra.instructor, classCode: ''
+      query: text, label: '你是不是要找', school, schoolName: '', day: extra.day, credits: extra.credits, instructor: extra.instructor, classCode: '', complete: false
     })));
     choices = corrected.filter((choice) => choice !== null);
     if (choices.length) suggestions = [];
@@ -206,6 +212,8 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .sort((left, right) => right.terms.length - left.terms.length || right.offerings - left.offerings)
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
+  const asked = params.get('asked')?.trim().slice(0, 100) ?? '';
+  const askedBefore = asked && asked !== query && result?.data?.total ? askedHref(asked, filters, schools?.data ?? []) : null;
   const invalid = Boolean(invalidDay || invalidCredits || invalidPeriod || result?.response.status === 400);
 
   return {
@@ -214,7 +222,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     content: {
       kind: 'search' as const, filters, page, totalPages, result: result?.data ? { ...result.data, courses: result.data.courses.slice(0, searchPageSize) } : null,
       alternatives, preview, departmentProblem, suggestions, exampleQueries, browseSchools, wider: { allTerms, allSchools, everywhere, withoutExtra },
-      invalid, invalidDay, invalidCredits, invalidPeriod, matchedSpelling,
+      invalid, invalidDay, invalidCredits, invalidPeriod, matchedSpelling, asked: askedBefore ? { query: asked, href: askedBefore } : null,
       invalidExtra: invalid && hasExtra && !/[\r\n]/.test(query) && Array.from(query).length <= 100,
       departments: departments?.data ?? [...new Set((result?.data?.courses ?? []).flatMap((course) => course.department ? [course.department] : []))].sort()
     }

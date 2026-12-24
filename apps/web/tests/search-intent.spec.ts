@@ -103,7 +103,7 @@ test('an abbreviation with one meaning lists its course at once and says so', as
 });
 
 test('a verified expansion is optional and preserves filters, grouping and sort', async ({ page }) => {
-  await page.goto('/?q=線代+清大&term=115-1&credits=3&sort=title&group=term');
+  await page.goto('/?q=線代+清大&term=115-1&credits=3&sort=title&group=term&exact=1');
   await expect(page.getByRole('heading', { name: '搜尋建議「線代 清大」' })).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveValue('線代 清大');
   await expect(page.getByRole('link', { name: / 0 班$/ })).toHaveCount(0);
@@ -138,7 +138,7 @@ test('a no-JS suggestion separates a known school and discloses a wider term', a
 });
 
 test('school aliases must be unambiguous, available and compatible with the selected school', async ({ page }) => {
-  await page.goto('/?q=NTHU+線代');
+  await page.goto('/?q=NTHU+線代&exact=1');
   await expect(page.getByRole('link', { name: '線性代數・國立清華大學 1 班' })).toBeVisible();
   for (const query of ['微積分+清大&school=ntnu', '清大+微積分+師大', '微積分清大', '師大+線代']) {
     await page.goto('/?q=' + query);
@@ -191,7 +191,7 @@ test('a missed course code or two keywords offer counted choices without submitt
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
     q: '王示範', school: 'nthu', term: '115-1', credits: '3'
   });
-  await page.goto('/?q=線性代數+週二&term=115-1');
+  await page.goto('/?q=線性代數+週二&term=115-1&exact=1');
   await page.getByRole('link', { name: '線性代數・週二 1 班' }).click();
   await expect(page.locator('.results-list article')).toContainText('線性代數');
   expect(new URL(page.url()).searchParams.get('day')).toBe('2');
@@ -259,7 +259,7 @@ test('malformed numeric filters keep the original input and explain corrections 
 
 test('a suggested search can combine the school, weekday and alternate title spelling', async ({ page }) => {
   for (const query of ['清大 週二 線代', '週二 線性代數 清大', '線性代數 清大 週二']) {
-    await page.goto('/?q=' + encodeURIComponent(query) + '&term=115-1&credits=3');
+    await page.goto('/?q=' + encodeURIComponent(query) + '&term=115-1&credits=3&exact=1');
     const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
     await expect(link).toHaveAccessibleName(/線性代數・國立清華大學・週二 1 班/);
     await expect(page.getByRole('searchbox')).toHaveValue(query);
@@ -328,7 +328,7 @@ test('editing an advanced condition keeps the manually opened desktop panel usab
 });
 
 test('suggestions combine weekday, credits and school while preserving explicit filters', async ({ page }) => {
-  const query = '/?q=線代+週二+清大+3學分&term=115-1';
+  const query = '/?q=線代+週二+清大+3學分&term=115-1&exact=1';
   await page.goto(query);
   const preview = page.getByRole('region', { name: '建議班次' });
   await expect(preview.getByRole('article')).toContainText('10:10–11:00');
@@ -430,7 +430,7 @@ test('a native disclosure opened while scripts are loading stays open after hydr
 });
 
 test('a suggested section regains focus after visiting a course or the shortlist across widths', async ({ page }) => {
-  await page.goto('/?q=線代+清大&term=all', { waitUntil: 'networkidle' });
+  await page.goto('/?q=線代+清大&term=all&exact=1', { waitUntil: 'networkidle' });
   const row = page.locator('.preview article').last();
   const title = row.locator('[data-offering]');
   await title.click();
@@ -448,7 +448,7 @@ test('a suggested section regains focus after visiting a course or the shortlist
 });
 
 test('editing a suggested search takes the reader straight to their original words', async ({ page }) => {
-  await page.goto('/?q=線代+清大&term=all', { waitUntil: 'networkidle' });
+  await page.goto('/?q=線代+清大&term=all&exact=1', { waitUntil: 'networkidle' });
   await expect(page.getByRole('searchbox')).toBeInViewport({ ratio: 1 });
   const preview = page.getByRole('region', { name: '建議班次' });
   const apply = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
@@ -509,7 +509,7 @@ test('full-width codes resolve directly while weekday suggestions wait for confi
     expect(new URL(page.url()).searchParams.get('q')).toEqual(query);
   }
   for (const [query, expected] of [['線代 星期二', '線性代數・週二'], ['禮拜二 線代', '線性代數・週二']]) {
-    await page.goto('/?term=115-1&q=' + encodeURIComponent(query));
+    await page.goto('/?term=115-1&exact=1&q=' + encodeURIComponent(query));
     await expect(page.getByRole('searchbox')).toHaveValue(query);
     const link = page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link');
     await expect(link).toHaveAccessibleName(expected + ' 1 班');
@@ -624,4 +624,35 @@ test('the form keeps one visible submit button after a rotation, and Back drops 
   await expect(page).toHaveURL(/school=nthu/);
   await expect(school).toHaveValue('nthu');
   await expect(form.getByRole('status')).toHaveCount(0);
+});
+
+test('words with one complete reading are applied as filters, and the original words are one step back', async ({ page }) => {
+  await page.goto('/?q=' + encodeURIComponent('線代 清大 週二') + '&term=115-1&credits=3&sort=title', { waitUntil: 'networkidle' });
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('搜尋「線性代數」');
+  await expect(page.locator('.results-list article')).toHaveCount(1);
+  const applied = page.getByRole('group', { name: '已套用的篩選' });
+  for (const chip of ['國立清華大學', '週二', '3 學分']) await expect(applied).toContainText(chip);
+  await expect(page.locator('.search-header')).toContainText('已把「線代 清大 週二」拆成課名與篩選條件');
+  // Another change leaves the note behind; the filters it set stay ordinary filters.
+  await page.getByRole('link', { name: '改回原搜尋' }).click();
+  await expect(heading).toHaveText('搜尋建議「線代 清大 週二」');
+  const original = new URL(page.url()).searchParams;
+  expect([original.get('school'), original.get('day'), original.get('credits'), original.get('sort')]).toEqual([null, null, '3', 'title']);
+  await page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link').click();
+  await expect(heading).toHaveText('搜尋「線性代數」');
+  await expect(page.locator('.search-header')).not.toContainText('拆成');
+});
+
+test('a wider term, a dropped word or a second reading still waits for a choice', async ({ page }) => {
+  // Only another term has it, a teacher and a course each match alone, and a made-up note changes nothing.
+  for (const query of ['微積分 清大&term=115-1', '線性代數 王示範&term=115-1', '線性代數 量子&term=all']) {
+    const [words, scope] = query.split('&term=');
+    await page.goto(`/?q=${encodeURIComponent(words)}&term=${scope}`);
+    await expect(page.getByRole('searchbox')).toHaveValue(words);
+    await expect(page.locator('.results-list')).toHaveCount(0);
+  }
+  await page.goto('/?q=線性代數&term=115-1&asked=' + encodeURIComponent('隨便寫的字'));
+  await expect(page.locator('.results-list article').first()).toBeVisible();
+  await expect(page.locator('.search-header')).not.toContainText('隨便寫的字');
 });

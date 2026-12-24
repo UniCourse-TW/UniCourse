@@ -321,6 +321,9 @@
       <a class="jump-results ui-tabular" href="#search-results"><span class="sr-only">看結果，</span><span>共 {displayValue(result.total)} 班次</span> ↓</a>
     </div>
   {/if}
+  {#if search.asked}
+    <p class="dek"><span>已把「{search.asked.query}」拆成課名與篩選條件。</span> <a class="text-action" href={search.asked.href}>改回原搜尋</a></p>
+  {/if}
   {#if search.matchedSpelling}
     <p class="dek"><span>「{filters.query}」沒有相符班次，以下是<strong>「{search.matchedSpelling}」</strong>的結果。</span></p>
   {/if}
@@ -579,12 +582,12 @@
           {/if}
         </div>
       </details>
-      <p class="imported-note" class:pinned class:solo={totalPages === 1}>名額為匯入時資料，非即時</p>
+      <p class="imported-note" class:pinned class:solo={totalPages === 1} class:waiting={pending && !pinned && totalPages === 1}><span>名額為匯入時資料，非即時</span>{#if pending && !pinned && totalPages === 1}<strong>搜尋中…</strong>{/if}</p>
     </div>
     {#if pinned || totalPages > 1}
       <!-- Keep the shortcuts in normal flow. Saved rows repeat the path into comparison. -->
       <div class="page-pin" class:single={totalPages === 1}>
-        <span class="pin-context ui-tabular" class:pending>{pending ? '正在搜尋…' : range || '匯入時名額，非即時'}</span>
+        <span class="pin-context ui-tabular" class:pending>{pending ? '搜尋中…' : range || '匯入時名額，非即時'}</span>
         <a class="pin-saved text-action" href="/shortlist" aria-label={`候選 ${saved} 班，查看全部候選`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.75h11a.75.75 0 0 1 .75.75v15.6l-6.25-4.2-6.25 4.2V4.5a.75.75 0 0 1 .75-.75Z" /></svg>
           候選 <span class="ui-tabular">{saved}</span></a>
@@ -689,7 +692,7 @@
   /* While new results load, the old ones stay readable but clearly stale. */
   /* Stale results lose their colour, not their contrast: text stays readable while the new page loads. */
   .fix-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2) var(--space-4); }
-  .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
+  .dek { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--t-base); }
   .dek strong { color: var(--ink); }
   .toolbar { margin-block-start: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
   .active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); color: var(--muted); font-size: var(--t-sm); }
@@ -704,6 +707,7 @@
   .density button[aria-pressed='true'] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 650; }
   .density button:hover { text-decoration: underline; }
   .density button:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+  .imported-note strong { display: none; color: var(--brand-ink); }
   .imported-note { margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .result-top { position: relative; z-index: 5; }
   .result-top summary { min-height: var(--target-min); padding-inline: var(--space-1); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; }
@@ -881,9 +885,9 @@
     .result-top > .imported-note { order: 1; margin-inline: auto 0; }
     /* The bar right above the list says it on phones, in the place of the range, so nothing moves while loading. */
     .result-summary { display: none; }
-    /* No bar, or no room in it for words: the status takes its own line after all. */
-    .result-top:not(:has(~ .page-pin)) .result-summary:has(.pending) { display: flex; }
-    .result-top:not(:has(~ .page-pin)) .result-summary :global(nav) { display: none; }
+    /* A single result has no bar: the note beside the menu gives way, on its own line. */
+    .imported-note.waiting span { display: none; }
+    .imported-note.waiting strong { display: inline; }
     .result-top summary { padding-inline: 0; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }
     .empty-browse .quick-chip { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-content: center; gap: 0 var(--space-1); line-height: var(--leading-tight); }

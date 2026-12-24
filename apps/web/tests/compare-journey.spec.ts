@@ -128,7 +128,7 @@ test.describe('without JavaScript', () => {
   test('the time shortcut opens the whole week in one step', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(compareUrl(await journeyIds(page)));
-    await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name: '上課時間地點' }).click();
+    await page.getByRole('table', { name: '重點對照' }).getByRole('link', { name: /^時段/ }).click();
     await expect(page.locator('#p-schedule .known').first()).toBeInViewport({ ratio: 1 });
     await expect(page.locator('#p-schedule .pending').first()).toBeInViewport({ ratio: 1 });
     await expect(page.locator('#p-schedule details')).toHaveCount(0);

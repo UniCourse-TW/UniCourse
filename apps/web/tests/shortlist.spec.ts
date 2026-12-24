@@ -821,17 +821,12 @@ test('comparison shortcuts jump directly to differences at large text and deskto
   await page.setViewportSize({ width: 320, height: 850 });
   await page.goto(`/shortlist/compare?ids=${current}.${older}`, { waitUntil: 'networkidle' });
   await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
-  const menu = page.getByRole('navigation', { name: '跳到比較項目' });
-  await expect(menu.getByRole('link', { name: '教師' })).toHaveCount(0);
-  await menu.getByRole('link', { name: '修課人數／名額' }).click();
+  const menu = page.getByRole('table', { name: '重點對照' });
   const seats = page.locator('#p-seats');
-  await expect(seats).toBeFocused();
   await expect(seats.locator('.cell-name').first()).toContainText('115-1');
   await expect(seats.locator('.cell-name').last()).toContainText('114-2');
   await expect(seats.locator('.cell-name').last()).toBeVisible();
-  await seats.getByRole('link', { name: /回目錄/ }).click();
-  await expect(menu).toBeFocused();
-  await menu.getByRole('link', { name: '歷年' }).click();
+  await menu.getByRole('link', { name: /^歷年人次/ }).click();
   await expect(page.locator('#p-course')).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 

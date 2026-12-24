@@ -1,5 +1,5 @@
 import type { School } from '@unicourse/api-client';
-import { courseDays } from '../overview-paths';
+import { courseDays, overviewSearchHref, type OverviewSearchFilters } from '../overview-paths';
 
 // Exact, standalone terms only, each with one reading. They are tried after the original words missed, and never
 // participate in catalog matching, scoring, or the original search request.
@@ -47,12 +47,21 @@ export function equivalentSpelling(query: string) {
   return query;
 }
 
+/** The search that `asked` was before its school, weekday and credits became filters. Filters it never named stay. */
+export function askedHref(asked: string, filters: OverviewSearchFilters, schools: School[]) {
+  const [read] = searchSuggestions(asked, '', schools);
+  if (!read?.complete) return null;
+  const own = { school: read.school === filters.school, day: read.day === filters.day, credits: read.credits === filters.credits };
+  return overviewSearchHref({ ...filters, query: asked, school: own.school ? '' : filters.school,
+    day: own.day ? undefined : filters.day, credits: own.credits ? undefined : filters.credits }) + '&exact=1';
+}
+
 export function searchSuggestions(query: string, school: string, schools: School[], day?: number, credits?: number, instructor?: string) {
   // Keep the original input for suggestions that still require confirmation.
   const original = query;
   query = halfWidth(query);
-  const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day, units = credits, teacher = instructor, classCode = '') =>
-    ({ query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher, classCode });
+  const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day, units = credits, teacher = instructor, classCode = '', complete = false) =>
+    ({ query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher, classCode, complete });
   const code = /^([a-z]{1,10})[\s-]+(\d{2,12})$/i.exec(query);
   if (code) return [proposal(code[1].toUpperCase() + code[2], '試試連寫課號')];
 
@@ -95,7 +104,8 @@ export function searchSuggestions(query: string, school: string, schools: School
     const label = creditWords.length ? '依課名與條件查詢' : match && days.length ? '分開搜尋課名、學校與星期' : match ? '分開搜尋課名與學校' : '把星期設為上課日';
     const expanded = courseNames.get(title);
     const names = expanded ? [expanded] : [title, ...titleVariants(title)];
-    return names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units));
+    // Every word has found its place, as a course name or as a filter: nothing was left out or guessed.
+    return names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units, instructor, '', true));
   }
 
   // Limit extra count queries to two keywords. Keep the user's full input until they choose a link.

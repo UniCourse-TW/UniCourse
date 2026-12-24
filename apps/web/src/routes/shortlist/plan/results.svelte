@@ -274,6 +274,33 @@
       <details><summary>其他限制與衝突範例</summary>{@render reasons()}</details>
     {/if}
   {:else}
+    {#if !stale}
+      <div class="decide">
+        <p id="credit-search">
+          {#if result.plans.length > 1}
+            {@const top = result.plans[highest]}
+            {#if skipped}
+              <strong>方案 {highest + 1} 有 {top.credits} 學分，但{repeats[index] ? `跨校同名課只算一門後，沒有比方案 ${index + 1} 多` : '含跨校同名課，通常只能認列一門'}，所以先打開方案 {index + 1}。</strong>
+            {:else if level}
+              <strong>{levelText}。</strong>
+            {:else if highest !== index}
+              <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}{repeats[highest] ? '，但含跨校同名課' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
+            {:else}
+              <strong>這 {result.plans.length} 份中，方案 {index + 1} 學分最高：{plan.credits} 學分。</strong>
+            {/if}
+          {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}這些課表依{scoreName}挑出，可能還有學分更高的組合。<span class="sr-only">還可以搜尋超過 {result.plans[highest].credits} 學分的組合。最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
+        </p>
+        {#if skipped}<button type="button" onclick={() => open(highest)}>看 {result.plans[highest].credits} 學分的方案 {highest + 1}</button>{/if}
+        {#if pairTarget != null}
+          {@const target = pairTarget}
+          <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>只排兩班以上（至少 {target} 學分）</button>
+        {/if}
+        {#if nextTarget != null}
+          {@const target = nextTarget}
+          <button type="button" class:primary={order === 'credits' && !skipped} aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>找超過 {result.plans[highest].credits} 學分的方案</button>
+        {/if}
+      </div>
+    {/if}
     {#if result.plans.length > 1}
       {#snippet card(option: PlanResponse['plans'][number], i: number)}
           {@const hint = optionHint(i)}
@@ -302,33 +329,6 @@
           </div>
         </details>
       {/if}
-    {/if}
-    {#if !stale}
-      <div class="decide">
-        <p id="credit-search">
-          {#if result.plans.length > 1}
-            {@const top = result.plans[highest]}
-            {#if skipped}
-              <strong>方案 {highest + 1} 有 {top.credits} 學分，但{repeats[index] ? `跨校同名課只算一門後，沒有比方案 ${index + 1} 多` : '含跨校同名課，通常只能認列一門'}，所以先打開方案 {index + 1}。</strong>
-            {:else if level}
-              <strong>{levelText}。</strong>
-            {:else if highest !== index}
-              <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}{repeats[highest] ? '，但含跨校同名課' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
-            {:else}
-              <strong>這 {result.plans.length} 份中，方案 {index + 1} 學分最高：{plan.credits} 學分。</strong>
-            {/if}
-          {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}<span class="sr-only">還可以搜尋超過 {result.plans[highest].credits} 學分的組合。最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
-        </p>
-        {#if skipped}<button type="button" onclick={() => open(highest)}>看 {result.plans[highest].credits} 學分的方案 {highest + 1}</button>{/if}
-        {#if pairTarget != null}
-          {@const target = pairTarget}
-          <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>只排兩班以上（至少 {target} 學分）</button>
-        {/if}
-        {#if nextTarget != null}
-          {@const target = nextTarget}
-          <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>找超過 {result.plans[highest].credits} 學分的方案</button>
-        {/if}
-      </div>
     {/if}
     <div class="bar detail">
       <div class="title">
@@ -409,9 +409,13 @@
         </ul>
       </details>
     {/if}
-    <details class="roster">
-      <summary>核對方案 {index + 1} 的 {chosen.length} 個班次</summary>
-      <ul>
+  {/if}
+
+  <details class="method">
+    <summary>{plan ? `班次明細${otherWarnings.length ? '、資料提醒' : ''}與${scoreName}方式` : `排課運算明細${otherWarnings.length ? '與資料提醒' : ''}`}</summary>
+    {#if plan}
+      <h4>核對方案 {index + 1} 的 {chosen.length} 個班次</h4>
+      <ul class="roster">
         {#each chosen as { offering, candidate } (offering.id)}
           <li>
             <a href={`/courses/${offering.id}`}>{offering.title}（{schoolShort(offering.schoolName)} · {sectionCode(offering)}）</a>
@@ -420,18 +424,13 @@
           </li>
         {/each}
       </ul>
-    </details>
-  {/if}
-
-  {#if otherWarnings.length}
-    <details>
-      <summary>{plan ? '其他候選' : '候選'}的資料提醒（{otherWarnings.length} 班）</summary>
+    {/if}
+    {#if otherWarnings.length}
+      <h4>{plan ? '其他候選' : '候選'}的資料提醒（{otherWarnings.length} 班）</h4>
       {@render warnings(otherWarnings)}
-    </details>
-  {/if}
-  <details class="method">
-    <summary>{plan ? `${scoreName}方式與排課運算明細` : '排課運算明細'}</summary>
+    {/if}
     {#if plan}
+      <h4>{scoreName}方式</h4>
       {@render conditions()}
       <p>分數看上課天數，每天扣 2 分{request.avoidEarly ? '，有早八的日子再扣 10 分' : ''}。空堂長短不計分，學分不加分，同分才比學分。</p>
       <p class="why ui-tabular">方案 {index + 1}：{deduction}。學分不加分{chosen.length === 1 ? `，最低 ${request.minCredits} 學分時單班也會列入` : ''}。</p>
@@ -456,13 +455,16 @@
   .facts strong { color: var(--brand-ink); font-size: var(--t-md); }
   .number { font-size: var(--t-xs); font-weight: 500; color: var(--ink-2); }
   [aria-pressed='true'] :is(.facts, .facts strong, .number) { color: inherit; }
-  .decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-block-start: var(--space-2); font-size: var(--t-sm); }
+  .decide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-block: var(--space-2) var(--space-3); font-size: var(--t-base); }
   .decide p { flex: 0 1 auto; }
+  .decide button { inline-size: auto; }
   .zone { margin-block-start: var(--space-1); }
   .title { flex: 1 1 18rem; min-inline-size: 0; }
   .alone { margin-block-start: 0; }
   .alone > summary { inline-size: fit-content; padding-block: var(--space-2); color: var(--brand-ink); font-size: var(--t-sm); }
   .detail { row-gap: 0; margin-block-start: var(--space-2); }
+  h4 { margin: var(--space-3) 0 0; font-size: var(--t-base); }
+  .roster { margin-block: 0; }
   .roster a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .roster strong { color: var(--brand-ink); font-size: var(--t-sm); }
   .roster li { border-block-start: 1px solid var(--line); }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fillRatio, seatStatus } from './course-history';
+  import { fillRatio, publishedQuota, seatStatus } from './course-history';
   import { displayValue } from './ui/format';
 
   /**
@@ -18,7 +18,7 @@
   }
   let { enrolled, capacity, meter = true, labelled = false }: Props = $props();
 
-  let seats = $derived(capacity === 0 && enrolled != null && enrolled > 0 ? null : capacity ?? null);
+  let seats = $derived(publishedQuota(enrolled, capacity));
   let count = $derived(enrolled ?? null);
   let ratio = $derived(fillRatio(count, seats));
   let status = $derived(seatStatus(ratio));
