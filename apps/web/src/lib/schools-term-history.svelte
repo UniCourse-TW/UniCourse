@@ -56,8 +56,9 @@
     return { ...measure, scale: zeroBasedScale(values), plot: values.length >= 6 && steady === null, steady, known: values.length };
   }));
   let showCharts = $derived(charts.some(({ plot }) => plot));
+  let hasSteady = $derived(charts.some(({ steady }) => steady !== null));
   // Include the empty semester slots used to align years, without adding them to the data or scale.
-  let gaps = $derived(slots.filter(({ row }) => charts.some(({ key, plot }) => plot && row?.[key] == null)));
+  let gaps = $derived(slots.filter(({ row }) => charts.some(({ key, plot, steady }) => (plot || steady !== null) && row?.[key] == null)));
   let columns = $derived<TableColumn<Row>[]>([
     { id: 'term', label: '學期', value: (row) => row.term },
     ...measures.map(({ key, label }) => ({ id: key, label, value: (row: Row) => row[key] ?? (row.offerings === null ? '— 無資料' : '— 未公布'), numeric: true })),
@@ -69,7 +70,7 @@
   <p class="browse-note">尚無歷年開課紀錄。</p>
 {:else}
   {@render header?.()}
-  {#if showCharts || partial.size}
+  {#if showCharts || partial.size || gaps.length}
     <ul class="legend" aria-label="歷年開課圖例" role="list">
       {#if showCharts}
         <li><i class="semester-key" aria-hidden="true"></i>上學期（左）</li>
@@ -83,9 +84,9 @@
     </ul>
   {/if}
   {#each charts.filter(({ steady }) => steady !== null) as { key, label, unit, steady, known } (key)}
-    <p class="steady"><strong>{label}</strong> {known === rows.length ? '收錄的' : '已公布的'} {known} 個學期都是 <strong class="ui-tabular">{displayValue(steady)} {unit}</strong></p>
+    <p class="steady"><strong>{label}</strong> {known === rows.length ? '收錄的' : '已公布的'} {known} 個學期（{rows[0].term} 至 {rows[rows.length - 1].term}）都是 <strong class="ui-tabular">{displayValue(steady)} {unit}</strong></p>
   {/each}
-  <div class="charts" class:school={schoolLabel || charts.some(({ steady }) => steady !== null)}>
+  <div class="charts" class:school={schoolLabel || hasSteady}>
     {#each charts.filter(({ steady }) => steady === null) as { key, label, unit, scale, plot } (key)}
       <figure>
         <figcaption>
@@ -161,7 +162,7 @@
       </figure>
     {/each}
   </div>
-  {#if showCharts}
+  {#if showCharts || hasSteady}
     <div class="chart-values">
       <ChartValues label={schoolLabel ?? '歷年開課變化'} summary={schoolLabel ? '查看數值表格' : '查看各學期數值與課表'} {columns} {rows}
         rowKey={({ term }) => term} rowHref={(row) => row.offerings === null ? undefined : termHref(row.term)} />

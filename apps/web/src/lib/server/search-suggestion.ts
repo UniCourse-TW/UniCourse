@@ -62,7 +62,7 @@ export function addedFilters(reading: Reading, filters: OverviewSearchFilters): 
 
 /** The way back to the words as typed: only the filters they `added` are taken off again. `null` unless this search is
  *  what those words read as, since the address can be edited. */
-export function askedHref(asked: string, added: string[], filters: OverviewSearchFilters, schools: School[], terms: string[]) {
+export function askedHref(asked: string, added: string[], filters: OverviewSearchFilters, schools: School[], terms?: string[]) {
   // A period is read only under a school, which may be the reader's own filter.
   const reads = searchSuggestions(asked, added.includes('school') ? '' : filters.school, schools, undefined, undefined, undefined, { terms })
     .some((read) => read.complete && read.query === filters.query
@@ -74,7 +74,7 @@ export function askedHref(asked: string, added: string[], filters: OverviewSearc
 }
 
 interface Scope {
-  /** Published terms: only these can be read as a term. */
+  /** Published terms: only these can be read as a term. Left out when the list could not be loaded. */
   terms?: string[];
   /** A term the reader chose, as opposed to the default one. */
   term?: string;
@@ -128,7 +128,7 @@ export function searchSuggestions(query: string, school: string, schools: School
   if (termWords.length > 1 || periodWords.length > 1 || (period && scope.period && period !== scope.period)) return [];
   if (termWords.length) {
     if (scope.terms?.includes(termWords[0])) read.term = termWords[0];
-    else read.unapplied.push(`${termWords[0]} 學期（沒有收錄）`);
+    else read.unapplied.push(`${termWords[0]} 學期（${scope.terms ? '沒有收錄' : '目前無法確認有沒有收錄'}）`);
   }
   // A period number is each school's own: under one school it is a filter, across schools it is a question.
   if (period) {
@@ -156,7 +156,7 @@ export function searchSuggestions(query: string, school: string, schools: School
     const names = expanded ? [expanded] : [title, ...titleVariants(title)];
     // 「微積分 週三 王示範」: what is left may be a course and its teacher, which only the catalog can confirm.
     const pair = title.split(' ');
-    const taught = !instructor && !expanded && pair.length === 2 && pair.every((word) => word.length >= 2)
+    const taught = !instructor && !expanded && pair.length === 2 && pair[0] !== pair[1] && pair.every((word) => word.length >= 2)
       ? pair.map((word, index) => proposal(courseNames.get(word) ?? word, '同時符合課名、教師與條件', match?.name, match?.slug, weekday, units, pair[1 - index])) : [];
     // Every word has found its place, as a course name or as a filter: nothing was left out or guessed.
     return [...taught, ...names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units, instructor, '', !otherTerm && (!match || !everyday.has(tokens[match.index]))))];

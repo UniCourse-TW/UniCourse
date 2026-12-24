@@ -51,6 +51,51 @@ test('school and department plots distinguish missing semesters, unpublished cou
   expect(lines).toBe(1);
 });
 
+test('counts that never change are one sentence that keeps its terms, its gaps and its table', async ({ page }) => {
+  await page.goto('/schools/nthu', { waitUntil: 'networkidle' });
+  await page.evaluate(async ({ svelte, history }) => {
+    const { mount } = await import(svelte);
+    const { default: History } = await import(history);
+    // 112-2 was never collected.
+    const rows = ['111-1', '111-2', '112-1', '113-1', '113-2', '114-1', '114-2'].map((term) => ({ term, offerings: 3, enrolled: term < '113' ? null : 60 }));
+    const target = document.createElement('section');
+    target.setAttribute('aria-label', '固定');
+    document.querySelector('.school-page')!.append(target);
+    mount(History, { target, props: { rows, term: '114-2', termHref: (term: string) => `?term=${term}` } });
+  }, { svelte: '/@id/svelte', history: '/src/lib/schools-term-history.svelte' });
+  const unit = page.getByRole('region', { name: '固定', exact: true });
+  await expect(unit.locator('.steady')).toHaveText('開課班次 收錄的 7 個學期（111-1 至 114-2）都是 3 班');
+  await expect(unit.locator('.plot')).toHaveCount(0);
+  await expect(unit.getByRole('list', { name: '歷年開課圖例' })).toContainText('112-2 無資料');
+  await unit.getByText('查看各學期數值與課表').click();
+  await expect(unit.getByRole('table').getByRole('row', { name: /^111-2/ })).toContainText('未公布');
+});
+
+test('sections that all leave credits unpublished say so once in their heading, and past terms stay short', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/schools/nthu', { waitUntil: 'networkidle' });
+  await page.evaluate(async ({ svelte, table }) => {
+    const { mount } = await import(svelte);
+    const { default: Table } = await import(table);
+    const offerings = ['115-1', '114-2', '114-1'].map((term, index) => ({
+      id: String(index + 1), sourceId: 'X', school: 'nthu', schoolName: '國立清華大學', term, title: '測試課程', courseCode: 'X101', classCode: '01',
+      instructors: ['王示範'], department: '示範系', credits: null, requirement: 'required', requirementText: '必修', enrolled: 10, capacity: 20,
+      schedule: [{ day: 2, periods: ['3', '4'], location: '示範館' }, { day: 4, periods: ['3'], location: '示範館' }], scheduleText: null, active: true, isDemo: true
+    }));
+    const target = document.createElement('section');
+    target.setAttribute('aria-label', '清單');
+    document.querySelector('.school-page')!.append(target);
+    mount(Table, { target, props: { offerings, mode: 'instructor', caption: '班次', ratings: new Map(), showTerm: true, selfName: '王示範',
+      groupTerms: new Map([['X101', offerings.map(({ term }) => [term, 1])]]) } });
+  }, { svelte: '/@id/svelte', table: '/src/lib/schools-offering-table.svelte' });
+  const list = page.getByRole('region', { name: '清單', exact: true });
+  await expect(list.locator('.group-meta')).toContainText('學分未公布・必修');
+  await expect(list.getByText('以下皆為示範資料')).toHaveCount(1);
+  const rows = list.locator('.sections > li');
+  await expect(rows.first()).toContainText('10:10–11:00');
+  await expect(rows.nth(1).locator('.when .line').first()).toHaveText(/週二 第 3、4 節，週四 第 3 節/);
+});
+
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 

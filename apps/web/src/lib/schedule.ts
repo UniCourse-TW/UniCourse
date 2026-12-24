@@ -145,7 +145,7 @@ export function scheduleSlots(source: Source, compareTerm?: string, compact = fa
     }
     // Without a term there is no timetable to check against: keep the noon and evening clocks each school publishes.
     if (!timetable) return { time: `${day} ${periodText(school, periods)}`, location: slot.location };
-    // The same words on every page and width: a period without a verified clock always says so.
+    // The same words on every page and width: a period without a verified clock always says so. (One-line past sections list periods and no clock at all.)
     return { time: `${day} 第 ${periods.join('、')} 節（${clocks ?? '鐘點未確認'}）`, location: slot.location };
   });
 }

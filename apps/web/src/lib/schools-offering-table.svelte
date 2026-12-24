@@ -104,7 +104,7 @@
       count: group.length < total ? `本頁 ${displayValue(group.length)}／共 ${displayValue(total)} 班` : `${displayValue(group.length)} 班`,
       range,
       /** Said in the heading when every section agrees, and then not again on each row. */
-      facts: group.length === total && facts.size === 1 ? [credits(row), requirement(row)].filter(Boolean).join('・') : '',
+      facts: group.length === total && facts.size === 1 ? [credits(row) ?? '學分未公布', requirement(row)].filter(Boolean).join('・') : '',
       oneUnit: departments.length < 2
     };
   }

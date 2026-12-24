@@ -46,7 +46,7 @@
     <label class="tick"><input type="radio" name={id} value="credits" bind:group={value} {onchange} />
       <span>高學分優先 <small>跨校同名算一門</small></span></label>
     <label class="tick"><input type="radio" name={id} value="rank" bind:group={value} {onchange} />
-      <span>{avoidEarly ? '少早八、少天數' : '上課天數少'} <small>{avoidEarly ? '早八和天數越少越前面' : '天數越少越前面'}</small></span></label>
+      <span>{avoidEarly ? '少早八、少天數' : '上課天數少'} <small>時間確定的優先</small></span></label>
   </div>
 </div>
 

@@ -160,7 +160,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     empty && hasExtra ? countIn(courseScope) : null
   ]);
   const proposals = empty && !departmentProblem ? searchSuggestions(query, school, schools?.data ?? [], extra.day, extra.credits, extra.instructor, {
-    terms: options, period: extra.period,
+    terms: terms?.data, period: extra.period,
     // The form always sends a term, so the default one and 「全部學期」 are no objection to a term in the words.
     term: requestedTerm && requestedTerm !== 'all' && requestedTerm !== current?.data?.term ? requestedTerm : undefined
   }) : [];
@@ -170,10 +170,13 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     const target = { ...scope, term: suggestion.term ?? scope.term, day: suggestion.day, period: suggestion.period, credits: suggestion.credits,
       instructor: suggestion.instructor, school: suggestion.school || undefined };
     const match = await lookup(target, suggestion.query);
-    if (match?.total) return { ...suggestion, term: suggestion.term ?? term, total: match.total, courses: match.courses };
+    const askedTerm = suggestion.term;
+    if (match?.total) return { ...suggestion, askedTerm, term: askedTerm ?? term, total: match.total, courses: match.courses };
     if (!match || !target.term) return null;
     const across = await lookup({ ...target, term: undefined }, suggestion.query);
-    return across?.total ? { ...suggestion, term: 'all', total: across.total, courses: across.courses } : null;
+    // A term the reader wrote is not widened in silence.
+    const unapplied = askedTerm ? [...suggestion.unapplied, `${askedTerm} 學期（沒有符合的班次，改查全部學期）`] : suggestion.unapplied;
+    return across?.total ? { ...suggestion, unapplied, askedTerm, term: 'all', total: across.total, courses: across.courses } : null;
   }
   let choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
   // One reading that uses every word, in the scope that was asked for: show it, and keep the way back to the words as typed.
@@ -185,11 +188,14 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   }
   // A period waits for its school: offer the schools these very sections are at.
   if (choices.length === 1 && only.askPeriod && !only.school) {
-    const { askPeriod: period, courses } = only;
-    const at = [...new Map(courses.map((course) => [course.school, course.schoolName]))].slice(0, 4);
-    const perSchool = await Promise.all(at.map(([school, schoolName]) => verifySuggestion({
-      ...only, school, schoolName, period, askPeriod: undefined, label: `選學校，一起套用第 ${period} 節`,
-      term: only.term === 'all' ? undefined : only.term, unapplied: only.unapplied.filter((words) => !words.startsWith(`第 ${period} 節`))
+    const { askPeriod: period, courses, askedTerm } = only;
+    const at = [...new Map(courses.map((course) => [course.school, course.schoolName]))];
+    // The sections come from one page of results, so there may be schools it does not show.
+    const others = at.length > 4 || only.total > courses.length ? '，其他學校請用「學校」篩選' : '';
+    const perSchool = await Promise.all(at.slice(0, 4).map(([school, schoolName]) => verifySuggestion({
+      ...only, school, schoolName, period, askPeriod: undefined, label: `選學校，一起套用第 ${period} 節${others}`,
+      // The term as written, not the wider one the first suggestion may have needed.
+      term: askedTerm, unapplied: []
     })));
     choices.push(...perSchool.filter((choice) => choice !== null));
   }
@@ -229,7 +235,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
   const asked = params.get('asked')?.trim().slice(0, 100) ?? '';
-  const askedBefore = asked && asked !== query && result?.data?.total ? askedHref(asked, (params.get('added') ?? '').split('.'), filters, schools?.data ?? [], options) : null;
+  const askedBefore = asked && asked !== query && result?.data?.total ? askedHref(asked, (params.get('added') ?? '').split('.'), filters, schools?.data ?? [], terms?.data) : null;
   const invalid = Boolean(invalidDay || invalidCredits || invalidPeriod || result?.response.status === 400);
 
   return {

@@ -801,3 +801,17 @@ test('equal periods in two terms are not called the same time without a verified
   });
   await expect(page.locator('.desktop .week-label .match-tag')).toHaveText('A、C 相同');
 });
+
+test('a section without a clock also names the ones that meet that day in other periods', async ({ page }) => {
+  const { courses } = await (await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '50' } })).json() as { courses: { id: string; school: string }[] };
+  const nthu = courses.filter((course) => course.school === 'nthu').slice(0, 2).map(({ id }) => id);
+  const ids = [...nthu, courses.find((course) => course.school === 'ntnu')!.id];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openChanged(page, ids, (offerings, put) => {
+    for (const [index, offering] of offerings.entries()) {
+      const period = put(index === 1 ? '7' : '3');
+      Object.assign(offering, { schedule: put([put({ day: put(2), periods: put([period]) })]), scheduleText: put(null) });
+    }
+  });
+  await expect(page.locator('.verdict')).toContainText('C 鐘點未確認，與 A 在週二同節次，與 B 同日時段也無法比對');
+});

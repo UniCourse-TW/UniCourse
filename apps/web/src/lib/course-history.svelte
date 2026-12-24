@@ -265,7 +265,7 @@
   {#if !showChart && rows.length > 1}
     <p class="note">{published === 0 ? '各學期都沒有公布修課人數與名額，因此只列出開課紀錄。' : `只有 ${published} 個學期公布人數或名額，數值直接列在表格中。`}</p>
   {/if}
-  <div class="frame" class:collapsible={phoneHidden > 0} id="history-table">
+  <div class="frame" class:collapsible={phoneHidden > 0} class:phone-fold={phoneHidden > 0 && !hiddenRows} id="history-table">
     <!-- The bar key sits on the table itself (phones too), not in a long column header. -->
     <!-- Two short lines: what the rows are, then how to read the fill-rate bars (each term's own rate). -->
     <div class="table-key">
@@ -530,6 +530,8 @@
   :is(.gap-row, .collapse-row) label:hover { background: var(--hover-row); }
   .gap-row td { background: repeating-linear-gradient(to right, var(--control-line) 0 6px, transparent 6px 12px) top / 100% 1px no-repeat, color-mix(in srgb, var(--brand) 5%, var(--panel-raised)); }
   .gap-row .dots { color: var(--muted); font-size: var(--t-lg); line-height: 1; }
+  /* Only phones have something to fold here. */
+  @media (min-width: 40.01rem) { .phone-fold :is(.expand, .collapse-row) { display: none; } }
   .collapse-row td { border-block-start: 1px solid var(--line); }
   .collapsible:has(.expand:focus-visible) :is(.gap-row, .collapse-row) label { outline: var(--focus-ring); outline-offset: -3px; }
 

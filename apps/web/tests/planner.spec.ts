@@ -860,7 +860,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(setting).toHaveAccessibleDescription(/決定先打開哪一份.*方案編號、分數與匯出都不變/);
   await setting.getByLabel('高學分優先').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(setting.getByLabel('天數越少越前面')).toBeChecked();
+  await expect(setting.getByLabel('時間確定的優先')).toBeChecked();
   await expect(page.locator('#generate')).toContainText('天數少優先');
   await expect(page.getByLabel('最低學分', { exact: true })).toHaveAccessibleDescription(/單班也可能排第一/);
   await page.keyboard.press('ArrowLeft');
@@ -890,10 +890,10 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
   expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 1', '方案 2', '方案 3', '方案 4 · 目前顯示']);
-  await shown.getByLabel('天數越少越前面').check();
+  await shown.getByLabel('時間確定的優先').check();
   expect(await names()).toEqual(ranked);
   await expect(card(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(setting.getByLabel('天數越少越前面')).toBeChecked();
+  await expect(setting.getByLabel('時間確定的優先')).toBeChecked();
   await shown.getByLabel('高學分優先').check();
   await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
@@ -1239,7 +1239,7 @@ test('a changed preference opens its plan on a kept timetable and after a failed
   await page.getByLabel('最低學分', { exact: true }).fill('1');
   await expect(page.getByText('這是上次條件的課表')).toBeVisible();
   await page.locator('#plan-compare > summary').click();
-  await page.locator('#plan-results').getByLabel('天數越少越前面').check();
+  await page.locator('#plan-results').getByLabel('時間確定的優先').check();
   await expect(opened).toContainText('方案 1 ·');
   await page.getByRole('button', { name: '還原上次條件' }).click();
   await expect(opened).toContainText('方案 1 ·');
@@ -1249,7 +1249,7 @@ test('a changed preference opens its plan on a kept timetable and after a failed
   fail = true;
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('暫時無法使用');
-  await page.locator('#plan-settings').getByLabel('天數越少越前面').check();
+  await page.locator('#plan-settings').getByLabel('時間確定的優先').check();
   fail = false;
   await page.getByRole('button', { name: '再試一次' }).click();
   await expect(opened).toContainText('方案 1 ·');
@@ -1426,7 +1426,7 @@ test('one-section plans wait behind their count until one is wanted, and keep th
   // The preference may lead to one of them: its card is then in view.
   await fold.locator('summary').click();
   await page.locator('#plan-compare > summary').click();
-  await page.locator('#plan-results').getByLabel('天數越少越前面').check();
+  await page.locator('#plan-results').getByLabel('時間確定的優先').check();
   await expect(fold.getByRole('button', { name: /^方案 1/ })).toBeVisible();
 });
 
@@ -1467,7 +1467,7 @@ test('a list cut short says before the plans how it was picked, and leads with f
   await expect(find).toHaveClass(/primary/);
   expect((await decide.boundingBox())!.y).toBeLessThan((await page.locator('#plan-results .options').first().boundingBox())!.y);
   // Someone who asked for few days is told the same, without being pushed to more credits.
-  await page.locator('#plan-settings').getByLabel('天數越少越前面').check();
+  await page.locator('#plan-settings').getByLabel('時間確定的優先').check();
   await expect(find).not.toHaveClass(/primary/);
 });
 

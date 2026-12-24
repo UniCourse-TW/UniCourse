@@ -723,3 +723,24 @@ test('words are read as filters only where the reading is certain', () => {
   expect(askedHref('體育 清大 0學分', ['school', 'credits'], { ...filters, credits: 0 }, schools, terms)).toContain('exact=1');
   expect(askedHref('體育 清大 0學分', ['school', 'credits'], { ...filters, credits: 2 }, schools, terms)).toBeNull();
 });
+
+test('a term in the words that has no such course is named, never swapped for another in silence', async ({ page }) => {
+  const ways = page.getByRole('navigation', { name: '搜尋建議' });
+  // 計算機程式設計 is taught in 115-1 only.
+  for (const scope of ['115-1', 'all']) {
+    await page.goto('/?q=' + encodeURIComponent('計算機程式設計 114-2') + '&term=' + scope);
+    await expect(ways, scope).toContainText('未套用：114-2 學期（沒有符合的班次，改查全部學期）');
+    await expect(page.locator('.results-list')).toHaveCount(0);
+  }
+  await page.goto('/?q=' + encodeURIComponent('資料結構 114-2 第3節') + '&term=115-1');
+  await expect(ways).toContainText('114-2 學期（沒有符合的班次，改查全部學期）');
+  for (const href of await ways.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')!))) {
+    expect(new URL(href, page.url()).searchParams.get('term')).toBe('all');
+  }
+});
+
+test('a repeated name is one suggestion, and an unknown term list is not called a missing term', () => {
+  const twice = searchSuggestions('劉示範 劉示範 週三', '', []);
+  expect(new Set(twice.map((choice) => JSON.stringify([choice.query, choice.instructor]))).size).toBe(twice.length);
+  expect(searchSuggestions('微積分 114-2', '', [])[0].unapplied).toEqual(['114-2 學期（目前無法確認有沒有收錄）']);
+});
