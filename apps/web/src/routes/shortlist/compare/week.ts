@@ -104,6 +104,19 @@ function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]):
   return { unverified, shifted, overlaps };
 }
 
+/** 「10:10–11:00、11:10–12:00」 is one stay from 10:10 to 12:00; a gap longer than a break between classes keeps two. */
+export function clockSpans(clocks: string[]) {
+  const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+  const spans: [string, string][] = [];
+  for (const clock of [...new Set(clocks)].sort()) {
+    const [start, end] = clock.split('–');
+    const last = spans.at(-1);
+    if (last && minutes(start) - minutes(last[1]) <= 20) last[1] = end > last[1] ? end : last[1];
+    else spans.push([start, end]);
+  }
+  return spans.map(([start, end]) => `${start}–${end}`);
+}
+
 export interface ClashSummary {
   /** Pairs with a verified overlap. */
   clashes: [number, number][];

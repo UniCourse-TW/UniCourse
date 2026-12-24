@@ -51,7 +51,9 @@
 
   let charts = $derived(measures.map((measure) => {
     const values = rows.flatMap((row) => row[measure.key] ?? []);
-    return { ...measure, scale: zeroBasedScale(values), plot: values.length >= 6 };
+    // The same number in every term is one sentence, not nine equal bars.
+    const steady = !schoolLabel && values.length >= 6 && !partial.size && new Set(values).size === 1 ? values[0] : null;
+    return { ...measure, scale: zeroBasedScale(values), plot: values.length >= 6 && steady === null, steady, known: values.length };
   }));
   let showCharts = $derived(charts.some(({ plot }) => plot));
   // Include the empty semester slots used to align years, without adding them to the data or scale.
@@ -80,8 +82,11 @@
       {/if}
     </ul>
   {/if}
-  <div class="charts" class:school={schoolLabel}>
-    {#each charts as { key, label, unit, scale, plot } (key)}
+  {#each charts.filter(({ steady }) => steady !== null) as { key, label, unit, steady, known } (key)}
+    <p class="steady"><strong>{label}</strong> {known === rows.length ? '收錄的' : '已公布的'} {known} 個學期都是 <strong class="ui-tabular">{displayValue(steady)} {unit}</strong></p>
+  {/each}
+  <div class="charts" class:school={schoolLabel || charts.some(({ steady }) => steady !== null)}>
+    {#each charts.filter(({ steady }) => steady === null) as { key, label, unit, scale, plot } (key)}
       <figure>
         <figcaption>
           {#if schoolLabel}
@@ -173,6 +178,9 @@
   .legend .second-semester, .column.second-semester { --semester-color: var(--seq-3); }
   .legend .summer-semester, .column.summer-semester { --semester-color: var(--control-line); }
   .legend .semester-key { background: var(--semester-color); }
+  /* Outline against solid: the two semesters differ in form as well as in shade. */
+  .legend .second-semester, .column.second-semester i:not(.partial) { background: color-mix(in srgb, var(--series-1) 24%, var(--panel-raised)); box-shadow: inset 0 0 0 1.5px var(--series-1); }
+  .steady { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); font-size: var(--t-base); }
   .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   .charts.school { grid-template-columns: minmax(0, 1fr); }
   .school .plot { grid-template-columns: max-content minmax(0, 1fr); }
@@ -199,7 +207,7 @@
   .year:first-child { border-inline-start: 1px solid var(--line); }
   .column { container-type: inline-size; display: flex; flex: 1 1 0; flex-direction: column; justify-content: end; align-items: center; min-inline-size: 0; }
   .column.selected { background: var(--brand-wash); box-shadow: inset 0 0 0 1px var(--line); }
-  .column i { inline-size: 82%; border-radius: 2px 2px 0 0; background: var(--semester-color); }
+  .column i { inline-size: 82%; max-inline-size: 3.5rem; border-radius: 2px 2px 0 0; background: var(--semester-color); }
   .column i.partial { background: var(--partial-hatch), color-mix(in srgb, var(--semester-color) 50%, var(--panel-raised)); }
   .gap {
     display: grid; place-items: center; inline-size: 1.5em; max-inline-size: 100%; block-size: 1.5em;

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { equivalentSpelling, nearMisses, searchSuggestions } from '../src/lib/server/search-suggestion';
+import { askedHref, equivalentSpelling, nearMisses, searchSuggestions } from '../src/lib/server/search-suggestion';
 import { displayMenu, openDisplay, setCompact } from './display-menu';
 
 test('a department draft survives school and term changes and is applied once', async ({ page }) => {
@@ -676,4 +676,50 @@ test('an everyday word that also names a school only suggests it', () => {
   const complete = (query: string) => searchSuggestions(query, '', schools).map((choice) => choice.complete);
   expect(complete('中央 銀行')).toEqual([false]);
   for (const query of ['ncu 銀行', '國立中央大學 銀行', '中央大學 銀行', '清大 銀行', '銀行 週三']) expect(complete(query), query).toEqual([true]);
+});
+
+test('a weekday, credits, a term or a period in the words becomes a filter, and nothing is dropped in silence', async ({ page }) => {
+  const read = async (words: string, extra = '&term=115-1') => {
+    await page.goto('/?q=' + encodeURIComponent(words) + extra, { waitUntil: 'networkidle' });
+    const params = new URL(page.url()).searchParams;
+    return Object.fromEntries(['q', 'school', 'term', 'day', 'period', 'credits'].flatMap((name) => params.has(name) ? [[name, params.get(name)]] : []));
+  };
+  const back = page.getByRole('link', { name: '改回原搜尋' });
+  // Conditions alone are a search.
+  expect(await read('3學分 週二')).toEqual({ term: '115-1', day: '2', credits: '3' });
+  await expect(page.locator('.search-header')).toContainText('已把「3學分 週二」當成篩選條件');
+  expect(await read('線性代數 114-2')).toEqual({ q: '線性代數', term: '114-2' });
+  await expect(page.locator('.results-list article').first()).toContainText('線性代數');
+  expect(await back.getAttribute('href')).not.toContain('term=114-2');
+  // A period is each school's own number: under a school it is a filter, across schools it asks which one.
+  expect(await read('線代 清大 星期二第 3 節')).toEqual({ q: '線性代數', school: 'nthu', term: '115-1', day: '2', period: '3' });
+  await expect(back).toBeVisible();
+  expect(await read('線性代數 週二 第3節')).toEqual({ q: '線性代數 週二 第3節', term: '115-1' });
+  const ways = page.getByRole('navigation', { name: '搜尋建議' });
+  await expect(ways).toContainText('未套用：第 3 節（各校節次時間不同，請先選學校）');
+  await ways.getByRole('link', { name: /^線性代數・國立清華大學・週二・第 3 節/ }).click();
+  await expect(page.locator('.results-list article').first()).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('period')).toBe('3');
+  // What no filter can take is named beside the suggestion that leaves it out.
+  expect(await read('必修 線性代數')).toEqual({ q: '必修 線性代數', term: '115-1' });
+  await expect(ways).toContainText('未套用：必修（目前不能篩選）');
+});
+
+test('words are read as filters only where the reading is certain', () => {
+  const schools = [{ slug: 'nthu', name: '國立清華大學' }, { slug: 'ntnu', name: '國立臺灣師範大學' }] as Parameters<typeof searchSuggestions>[2];
+  const terms = ['115-1', '114-2'];
+  const read = (query: string, school = '', scope = {}) => searchSuggestions(query, school, schools, undefined, undefined, undefined, { terms, ...scope });
+  expect(read('微積分 114-2')[0]).toMatchObject({ query: '微積分', term: '114-2', complete: true });
+  // A term the reader had chosen stays until they pick the other one.
+  expect(read('微積分 114-2', '', { term: '113-1' })[0]).toMatchObject({ term: '114-2', complete: false });
+  expect(read('微積分 99-1')[0]).toMatchObject({ term: undefined, complete: false, unapplied: ['99-1 學期（沒有收錄）'] });
+  expect(read('微積分 第N節', 'nthu')[0]).toMatchObject({ period: 'N', complete: true });
+  expect(read('微積分 第3節', 'nthu', { period: '4' })).toEqual([]);
+  expect(read('必修')).toEqual([]);
+  expect(read('第3節')).toEqual([]);
+  expect(read('微積分 週三 王示範')[0]).toMatchObject({ query: '微積分', instructor: '王示範', day: 3, complete: false });
+  // Zero credits are a condition too.
+  const filters = { query: '體育', school: 'nthu', term: '115-1', department: '', sort: 'relevance' as const };
+  expect(askedHref('體育 清大 0學分', ['school', 'credits'], { ...filters, credits: 0 }, schools, terms)).toContain('exact=1');
+  expect(askedHref('體育 清大 0學分', ['school', 'credits'], { ...filters, credits: 2 }, schools, terms)).toBeNull();
 });

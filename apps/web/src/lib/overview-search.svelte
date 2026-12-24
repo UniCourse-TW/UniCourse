@@ -322,7 +322,7 @@
     </div>
   {/if}
   {#if search.asked}
-    <p class="dek"><span>已把「{search.asked.query}」拆成關鍵字與篩選條件。</span> <a class="text-action" href={search.asked.href}>改回原搜尋</a></p>
+    <p class="dek"><span>{filters.query ? `已把「${search.asked.query}」拆成關鍵字與篩選條件。` : `已把「${search.asked.query}」當成篩選條件。`}</span> <a class="text-action" href={search.asked.href}>改回原搜尋</a></p>
   {/if}
   {#if search.matchedSpelling}
     <p class="dek"><span>「{filters.query}」沒有相符班次，以下是<strong>「{search.matchedSpelling}」</strong>的結果。</span></p>
@@ -474,6 +474,7 @@
       {#if alternative && !pendingFilters}
         <nav class="empty-examples" aria-label="搜尋建議">
           <strong>{alternative.label}{#if suggested} · <span id="apply-suggestion">套用建議，查看全部班次</span>{/if}</strong>
+          {#if alternative.unapplied.length}<span class="left-out">未套用：{alternative.unapplied.join('、')}</span>{/if}
           {#if alternative.classCode}<span>查詢未限定班次 {alternative.classCode}，班數包含所有班次。</span>{/if}
           {#each search.alternatives as choice, index (overviewSearchHref({ ...filters, ...choice }))}
             {#if index > 0 && choice.label !== search.alternatives[index - 1].label}
@@ -481,7 +482,7 @@
             {/if}
             <a class="widen" class:found={choice.label === alternative.label} href={overviewSearchHref({ ...filters, ...choice })}
               aria-describedby={suggested && index === 0 ? 'apply-suggestion' : undefined}>
-              <span>{[choice.query, choice.schoolName, choice.instructor && `教師 ${choice.instructor}`, choice.credits != null && choice.credits !== filters.credits && `${choice.credits} 學分`, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.term !== filters.term && '全部學期'].filter(Boolean).join('・')}</span>
+              <span>{[choice.query || '不限課名', choice.schoolName, choice.instructor && `教師 ${choice.instructor}`, choice.credits != null && choice.credits !== filters.credits && `${choice.credits} 學分`, choice.day && choice.day !== filters.day && courseDays[choice.day - 1], choice.period && choice.period !== filters.period && `第 ${choice.period} 節`, choice.term !== filters.term && (choice.term === 'all' ? '全部學期' : `${choice.term} 學期`)].filter(Boolean).join('・')}</span>
               <span class="ui-tabular">{displayValue(choice.total)} 班</span>
             </a>
           {/each}
@@ -756,6 +757,7 @@
   .widen.found { border-color: var(--brand); background: var(--brand-wash); }
   .widen.found .ui-tabular { color: var(--ink); font-weight: 700; }
   .widen:hover { border-color: var(--brand-ring); text-decoration: underline; }
+  .left-out { flex-basis: 100%; color: var(--ink); font-size: var(--t-base); }
   .separate { flex-basis: 100%; font-size: var(--t-sm); color: var(--ink-2); }
   .preview { margin-block: var(--space-3); }
   .preview-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }

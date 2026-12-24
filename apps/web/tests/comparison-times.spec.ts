@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { scheduleSlots, unverifiedMatches } from '../src/lib/schedule';
+import { clockSpans } from '../src/routes/shortlist/compare/week';
 import { API } from './servers';
 
 test('cross-school clocks retain period codes, breaks and unverified terms', () => {
@@ -19,7 +20,7 @@ test('the comparison shows verified times alongside sections from another school
   const first = courses.find((c) => c.school === 'nthu' && c.courseCode === 'DEMO201')!;
   const other = courses.find((c) => c.school === 'ntnu')!;
   await page.goto(`/shortlist/compare?ids=${first.id}.${other.id}`);
-  await page.locator('.phone details.fold > summary').click();
+  await page.locator('.phone details.fold:has(#p-schedule) > summary').click();
   const meeting = page.locator('#p-schedule .day').filter({ hasText: '週二' }).locator('.meet');
   await expect(meeting).toHaveCount(1);
   await expect(meeting.locator('.known')).toHaveText('10:10–11:00、11:10–12:00');
@@ -37,4 +38,9 @@ test('matching period codes flag only same-term pairs whose cross-school clocks 
     section('nthu'), section('nycu'), section('ntnu'), section('ntnu', 4), section('ntnu', 3, '114-2')
   ])).toEqual([[0, 2], [1, 2]]);
   expect(unverifiedMatches([section('ntnu'), section('ntnu')])).toEqual([]);
+});
+
+test('a range runs through a break between classes, never through a free hour', () => {
+  expect(clockSpans(['11:10–12:00', '10:10–11:00', '13:20–14:10'])).toEqual(['10:10–12:00', '13:20–14:10']);
+  expect(clockSpans(['10:10–11:00', '10:10–11:00'])).toEqual(['10:10–11:00']);
 });

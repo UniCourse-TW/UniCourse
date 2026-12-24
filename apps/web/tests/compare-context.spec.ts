@@ -24,8 +24,8 @@ const enlarge = (page: Page, percent: number) => page.addStyleTag({ content: `ht
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 /** Phones keep the weekday list folded until a clash, the differences view or a tap opens it. */
-async function openTimes(page: Page) {
-  const fold = page.locator('.phone details.fold');
+async function openTimes(page: Page, part = ':has(#p-schedule)') {
+  const fold = page.locator('.phone details.fold' + part);
   if (!await fold.evaluate((el: HTMLDetailsElement) => el.open)) await fold.locator(':scope > summary').click();
 }
 
@@ -163,7 +163,7 @@ test('every jump on a phone keeps the four letters named above the row it opens'
     const glance = page.getByRole('table', { name: '重點對照' });
     await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
     // Another test may be rating one of these courses, which adds a row for it.
-    await expect(glance.getByRole('rowheader').filter({ hasNotText: '站內評價' })).toHaveText([/^時段/, '教師', '開始上課', '修課／名額', '學分', '必選修', '歷年人次↓', '外站討論↓']);
+    await expect(glance.getByRole('rowheader').filter({ hasNotText: '站內評價' })).toHaveText([/^時段/, '教師', '上課時間', '修課／名額', '學分', '必選修', '歷年人次↓', '外站討論↓']);
     await expect(glance.getByRole('row', { name: /^教師/ }).getByRole('cell')).toHaveCount(4);
     // The table is the contents too: a row with more to say leads to it.
     for (const [label, target] of [[/^時段/, '#p-schedule'], [/^歷年人次/, '#p-course'], [/^外站討論/, '#p-reviews']] as const) {
@@ -184,6 +184,7 @@ test('large text names each value once and reaches the teachers on the first scr
     await page.setViewportSize({ width, height: 844 });
     await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
     await openTimes(page);
+    await openTimes(page, ':not(:has(#p-schedule))');
     await page.evaluate(() => scrollTo(0, 0));
     await enlarge(page, percent);
     // The deciding facts start on the first screen, and each letter there carries its name too.
@@ -484,7 +485,7 @@ test('the glance table separates a clash, an open question and times it cannot r
     // Only the two sections without a readable time are in question. One section alone is compared with nothing.
     await expect(row('時段').locator('span')).toHaveText(['B、C 時間待確認']);
     // 「未定」 is published, so only the section without any time says 「未公布」.
-    await expect(row('開始上課')).toHaveText(['二 10:10 四 10:10', '見下方', '未公布']);
+    await expect(row('上課時間')).toHaveText(['二 10:10–12:00 四 10:10–11:00', '見下方', '未公布']);
   }
   // Wide screens open with the same answer, above the table.
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -727,7 +728,7 @@ async function openChanged(page: Page, ids: string[], change: (offerings: Record
   });
   await page.goto('/shortlist', { waitUntil: 'networkidle' });
   for (const box of await page.locator('.pick input').all()) await box.check();
-  await page.locator('.compare-top').getByRole('button', { name: '比較所選 2 班' }).click();
+  await page.locator('.compare-top').getByRole('button', { name: `比較所選 ${ids.length} 班` }).click();
   await expect(page).toHaveURL(/\/shortlist\/compare/);
 }
 
@@ -741,7 +742,7 @@ test('the same period number at two schools is neither one time nor no differenc
     // Equal credits give the differences view something to leave out.
     for (const offering of offerings) Object.assign(offering, { schedule: slot, scheduleText: put(null), term: put('113-1'), credits: put(3) });
   });
-  const row = page.getByRole('table', { name: '重點對照' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: '開始上課' }) });
+  const row = page.getByRole('table', { name: '重點對照' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: '上課時間' }) });
   await expect(row.getByRole('cell')).toHaveText(['二 第 5 節', '二 第 5 節']);
   await expect(row).not.toHaveClass(/shared/);
   await page.getByRole('button', { name: '只看差異' }).click();
@@ -752,7 +753,7 @@ test('a period without a clock beside a verified one is not left out of the star
   const [first, second] = await fourIds(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openChanged(page, [first, second], ([one], put) => Object.assign(one, { schedule: put([put({ day: put(1), periods: put([put('0'), put('3')]) })]) }));
-  const row = page.getByRole('table', { name: '重點對照' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: '開始上課' }) });
+  const row = page.getByRole('table', { name: '重點對照' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: '上課時間' }) });
   await expect(row).toContainText('一 見下方');
   await expect(row).not.toContainText('一 10:10');
 });
@@ -773,4 +774,30 @@ test('the times shortcut always leads somewhere, and a part it opens leads back'
   await page.getByRole('link', { name: '回重點對照' }).filter({ visible: true }).first().click();
   await expect(glance).toBeFocused();
   await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
+});
+
+test('the answer comes before the caveats, and an unverified clock is explained once', async ({ page }) => {
+  const { courses } = await (await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '50' } })).json() as { courses: { id: string; school: string }[] };
+  const pair = ['nthu', 'ntnu'].map((school) => courses.find((course) => course.school === school)!.id);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openChanged(page, pair, (offerings, put) => {
+    for (const offering of offerings) Object.assign(offering, { schedule: put([put({ day: put(2), periods: put([put('3')]) }), put({ day: put(4), periods: put([put('3')]) })]), scheduleText: put(null) });
+  });
+  const verdict = page.locator('.verdict');
+  await expect(verdict).toContainText('B 鐘點未確認，與 A 在週二、週四同節次');
+  expect((await verdict.boundingBox())!.y).toBeLessThan((await page.locator('.desktop .notes').boundingBox())!.y);
+  await expect(page.locator('.desktop .day-note')).toHaveCount(0);
+  await expect(page.locator('.desktop .notes')).not.toContainText('同節次');
+});
+
+test('equal periods in two terms are not called the same time without a verified clock', async ({ page }) => {
+  const [first, second, other] = await fourIds(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openChanged(page, [first, second, other], ([one, two, three], put) => {
+    const same = { schedule: put([put({ day: put(2), periods: put([put('3')]) })]), scheduleText: put(null), school: one.school };
+    Object.assign(one, same, { term: put('113-1') });
+    Object.assign(two, same, { term: put('113-2') });
+    Object.assign(three, same, { term: put('113-1') });
+  });
+  await expect(page.locator('.desktop .week-label .match-tag')).toHaveText('A、C 相同');
 });

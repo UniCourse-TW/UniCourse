@@ -76,7 +76,7 @@
   let hasCapacity = $derived(rows.some((course) => course.enrolledTotal == null && course.capacityTotal != null));
   let unranked = $derived(rows.length > 0 && !hasEnrollment);
   let rankingTitle = $derived(unranked ? (hasCapacity ? '累計開課名額' : '開課紀錄')
-    : overview.diverse ? '累計修課人數排行｜跨校精選' : '累計修課人數排行');
+    : overview.diverse ? '累計修課人數排行｜每校最多 2 門' : '累計修課人數排行');
   let columns = $derived<TableColumn<RankedCourse>[]>([
     { id: 'rank', label: '名次', numeric: true, width: '4.5rem' },
     { id: 'course', label: '課程', width: '28%' },
@@ -214,7 +214,7 @@
   <SectionHeader id="ranking-title" title={rankingTitle} description={unranked
     ? '這些課程未公布修課人數，不列名次。' + (hasCapacity ? '名額是各學期開放名額的總和。' : '名額也尚未公布。')
     : overview.diverse && recentPeriod
-    ? `每校最多 2 門，優先列出 ${recentPeriod} 有開課的課程，再按累計人次排序。`
+    ? `優先列出 ${recentPeriod} 有開課的課程，再按累計人次排序。`
     : '依同校同課號跨學期加總的修課人次排序。'}>
     {#snippet actions()}
       <form id="ranking-filters" method="GET" action="/#ranking" class="rank-form" onchange={applySchool}>

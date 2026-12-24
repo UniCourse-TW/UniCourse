@@ -270,7 +270,7 @@ test('a credit shortage is explained before searching and leads the empty result
   expect((await solve(page)).plans).toHaveLength(0);
   const results = page.locator('#plan-results');
   await expect(results.locator('.note').first()).toContainText('納入的課最多 5.5 學分，比最低 20 還差 14.5 學分');
-  await expect(results.locator('.note').first()).toContainText('尚未排除衝堂');
+  await expect(results.locator('.note').first()).toContainText('還沒檢查撞課');
   await expect(results.locator('ul.note')).toBeHidden();
   await results.getByText('其他限制與衝突範例').click();
   await expect(results.locator('ul.note')).toBeVisible();
@@ -860,7 +860,7 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(setting).toHaveAccessibleDescription(/決定先打開哪一份.*方案編號、分數與匯出都不變/);
   await setting.getByLabel('高學分優先').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(setting.getByLabel('依天數評分')).toBeChecked();
+  await expect(setting.getByLabel('天數越少越前面')).toBeChecked();
   await expect(page.locator('#generate')).toContainText('天數少優先');
   await expect(page.getByLabel('最低學分', { exact: true })).toHaveAccessibleDescription(/單班也可能排第一/);
   await page.keyboard.press('ArrowLeft');
@@ -890,10 +890,10 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
   expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 1', '方案 2', '方案 3', '方案 4 · 目前顯示']);
-  await shown.getByLabel('依天數評分').check();
+  await shown.getByLabel('天數越少越前面').check();
   expect(await names()).toEqual(ranked);
   await expect(card(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(setting.getByLabel('依天數評分')).toBeChecked();
+  await expect(setting.getByLabel('天數越少越前面')).toBeChecked();
   await shown.getByLabel('高學分優先').check();
   await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
@@ -1005,7 +1005,7 @@ test('two sections that clash are offered as a trial, and the bar links make no 
   const [a, b] = await openPair(page, () => []);
   const total = Math.round((a.credits! + b.credits!) * 100) / 100;
   await expect(page.getByText('多修幾門')).toHaveCount(0);
-  await expect(page.locator('.settings')).toContainText(`最多共 ${total} 學分，尚未排除衝堂`);
+  await expect(page.locator('.settings')).toContainText(`最多共 ${total} 學分，還沒檢查撞課`);
   const bar = page.locator('#generate');
   await expect(bar.getByRole('link', { name: '調整學分 0–21', exact: true })).toHaveAttribute('href', '#min-credits');
   await expect(page.locator('#plan-settings').getByLabel('高學分優先')).toBeChecked();
@@ -1239,7 +1239,7 @@ test('a changed preference opens its plan on a kept timetable and after a failed
   await page.getByLabel('最低學分', { exact: true }).fill('1');
   await expect(page.getByText('這是上次條件的課表')).toBeVisible();
   await page.locator('#plan-compare > summary').click();
-  await page.locator('#plan-results').getByLabel('依天數評分').check();
+  await page.locator('#plan-results').getByLabel('天數越少越前面').check();
   await expect(opened).toContainText('方案 1 ·');
   await page.getByRole('button', { name: '還原上次條件' }).click();
   await expect(opened).toContainText('方案 1 ·');
@@ -1249,7 +1249,7 @@ test('a changed preference opens its plan on a kept timetable and after a failed
   fail = true;
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('暫時無法使用');
-  await page.locator('#plan-settings').getByLabel('依天數評分').check();
+  await page.locator('#plan-settings').getByLabel('天數越少越前面').check();
   fail = false;
   await page.getByRole('button', { name: '再試一次' }).click();
   await expect(opened).toContainText('方案 1 ·');
@@ -1357,7 +1357,7 @@ test('equal credits are not called the highest, and one-section plans can be lef
     plans: [[a.id], [a.id, b.id]].map((offeringIds, i) => ({ offeringIds, credits: i ? total : a.credits!, score: 98, uncertain: false, explanations: [] }))
   } satisfies PlanResponse }));
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
-  await expect(page.locator('.alone > summary')).toHaveText('另有 1 份只有一班');
+  await expect(page.locator('.alone > summary')).toHaveText('另外 1 份只排進一班課');
   const sent = page.waitForRequest('**/shortlist/plan/solve');
   await decide.getByRole('button', { name: `只排兩班以上（至少 ${total} 學分）` }).click();
   expect((await sent).postDataJSON()).toMatchObject({ minCredits: total });
@@ -1426,7 +1426,7 @@ test('one-section plans wait behind their count until one is wanted, and keep th
   // The preference may lead to one of them: its card is then in view.
   await fold.locator('summary').click();
   await page.locator('#plan-compare > summary').click();
-  await page.locator('#plan-results').getByLabel('依天數評分').check();
+  await page.locator('#plan-results').getByLabel('天數越少越前面').check();
   await expect(fold.getByRole('button', { name: /^方案 1/ })).toBeVisible();
 });
 
@@ -1467,7 +1467,7 @@ test('a list cut short says before the plans how it was picked, and leads with f
   await expect(find).toHaveClass(/primary/);
   expect((await decide.boundingBox())!.y).toBeLessThan((await page.locator('#plan-results .options').first().boundingBox())!.y);
   // Someone who asked for few days is told the same, without being pushed to more credits.
-  await page.locator('#plan-settings').getByLabel('依天數評分').check();
+  await page.locator('#plan-settings').getByLabel('天數越少越前面').check();
   await expect(find).not.toHaveClass(/primary/);
 });
 

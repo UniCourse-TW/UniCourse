@@ -233,6 +233,8 @@
   .search-input { position: relative; display: flex; flex: 1; min-width: 0; }
   .school-field, .term-field { display: grid; min-width: 0; }
   .clear-keyword { display: inline-flex; align-items: center; width: auto; min-height: var(--target-min); margin-inline-start: var(--space-2); padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; text-decoration: underline; white-space: nowrap; }
+  /* As tall as the framed menus beside them. */
+  input[type='search'], form > button:not(.toggle-filters) { min-height: calc(var(--target-min) + 2px); }
   .search-icon { inline-size: 1.25rem; block-size: 1.25rem; position: absolute; left: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .search-input input { padding-inline: 2.35rem var(--space-2); font-size: 1rem; }
   button { padding-inline: var(--space-4); border-color: transparent; background: var(--brand); color: var(--on-brand); font-weight: 650; cursor: pointer; }
@@ -268,7 +270,7 @@
   .advanced-fields:has(.numeric-field p) { align-items: start; }
   .advanced-fields:has(.numeric-field p) .available { align-self: start; margin-block-start: 1.7em; }
   .advanced-fields .available { display: flex; align-self: end; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); cursor: pointer; }
-  .available input { accent-color: var(--brand); width: 1.2rem; height: 1.2rem; min-height: 0; flex: none; }
+  .available input { accent-color: var(--brand); width: 1.5rem; height: 1.5rem; min-height: 0; flex: none; }
   .draft-note { margin: 0; color: var(--brand-ink); font-size: var(--t-sm); align-self: center; }
   .guidance { margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .advanced-fields > .department-field, .guidance, .advanced-apply { grid-column: 1 / -1; }

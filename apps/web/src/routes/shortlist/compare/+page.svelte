@@ -23,7 +23,7 @@
   import { eligibleForPlanner } from '../offerings';
   import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
-  import { clashSummary, compareWeek, type Day, type Meeting } from './week';
+  import { clashSummary, clockSpans, compareWeek, type Day, type Meeting } from './week';
 
   let { data }: PageProps = $props();
   let items = $derived(data.comparison?.items ?? []);
@@ -148,7 +148,24 @@
   /** The meetings by weekday: both layouts put the sections of one day next to each other. */
   let week = $derived(compareWeek(items.map(({ offering }) => offering), crossSchool));
   const pairName = ([i, j]: [number, number]) => `${letters[i]}、${letters[j]}`;
-  let checkTimes = $derived([...new Set(week.days.flatMap(({ unverified }) => unverified.map(({ pair }) => pairName(pair))))].sort().join(' / '));
+  /** 「C 鐘點未確認，與 A 在週三、週五同節次」: said once, in the answer. The table marks each such time itself. */
+  let unchecked = $derived.by(() => {
+    const found = new Map<number, Map<number, string[]>>();
+    for (const { day, unverified } of week.days) {
+      for (const { pair, pending } of unverified) {
+        for (const index of pending) {
+          const others = found.get(index) ?? new Map<number, string[]>();
+          const other = pair[0] === index ? pair[1] : pair[0];
+          found.set(index, others.set(other, [...(others.get(other) ?? []), weekday(day)]));
+        }
+      }
+    }
+    return new Map([...found].map(([index, others]) => {
+      const byDays = new Map<string, string[]>();
+      for (const [other, days] of [...others].sort(([a], [b]) => a - b)) byDays.set(days.join('、'), [...(byDays.get(days.join('、')) ?? []), letters[other]]);
+      return [index, `${letters[index]} 鐘點未確認，${[...byDays].map(([days, names]) => `與 ${names.join('、')} 在${days}同節次`).join('，')}`];
+    }));
+  });
   /** 「A 與 B 在週二、週五」: one clause per pair, however many days they share. */
   let overlapping = $derived.by(() => {
     const byPair = new Map<string, Set<string>>();
@@ -161,10 +178,9 @@
     return [...byPair].map(([name, days]) => `${name} 在${[...days].join('、')}`);
   });
   /** What equal period codes do and do not say on this day, beside the times they are about. */
-  function dayNotes({ unverified, shifted, overlaps }: Day) {
+  function dayNotes({ shifted, overlaps }: Day) {
     return [...new Set([
       ...overlaps.map(({ pair, time }) => `${pairName(pair)} ${time} 上課時間重疊`),
-      ...unverified.map(({ pair, pending }) => `${pairName(pair)} 節次代號相同，${pending.length > 1 ? '鐘點皆' : `${letters[pending[0]]} 鐘點`}未確認`),
       ...shifted.map(({ pair, period }) => `${pairName(pair)} 同為第 ${period} 節，鐘點不同`)
     ])];
   }
@@ -183,6 +199,7 @@
       .map((note) => note.offeringIds.map((id) => items.findIndex(({ offering }) => offering.id === id)));
     const { clashes, open, clear } = clashSummary(items.map(({ offering }) => offering), week, columns('schedule_overlap'), columns('schedule_unknown').flat());
     const list = (indexes: number[]) => indexes.map((index) => letters[index]).join('、');
+    const vague = open.filter((index) => !unchecked.has(index));
     // Alone in its term: nothing above is about it.
     const apart = items.flatMap(({ offering }, i) => items.some((other, j) => j !== i && other.offering.term === offering.term) ? [] : [i]);
     const rest = [...new Set(clear.flat())].sort((a, b) => a - b);
@@ -190,7 +207,8 @@
     const all = clear.length === rest.length * (rest.length - 1) / 2;
     return [
       ...clashes.map(([i, j]) => ({ tone: 'warn', text: `${letters[i]} 與 ${letters[j]} 上課時間重疊` })),
-      ...(open.length ? [{ tone: 'open', text: `${list(open)} 時間待確認` }] : []),
+      ...open.flatMap((index) => unchecked.has(index) ? [{ tone: 'open', text: unchecked.get(index)! }] : []),
+      ...(vague.length ? [{ tone: 'open', text: `${list(vague)} 時間待確認` }] : []),
       ...(!clear.length ? [] : all ? [{ tone: 'clear', text: `${list(rest)} 已知時段${rest.length > 2 ? '彼此' : ''}未見重疊` }]
         : clear.map(([i, j]) => ({ tone: 'clear', text: `${letters[i]} 與 ${letters[j]} 已知時段未見重疊` }))),
       ...(terms.length > 1 ? [{ tone: 'apart', text: apart.length ? `${list(apart)} 為不同學期，未比對` : '不同學期的班次未互相比對' }] : [])
@@ -213,15 +231,15 @@
   let glance = $derived.by(() => {
     const cell = (text: string | null | undefined, note = '') => ({ text: text || '未公布', note, match: text || '未公布', missing: !text, warn: false });
     const days = items.map((_, index) => {
-      // 「三 10:10」, or the first period where its clock is not verified.
+      // 「三 10:10–12:00」, or the periods where no clock is verified.
       const listed = week.days.flatMap(({ day, meetings }) => {
         const own = meetings.filter((meeting) => meeting.index === index);
         if (!own.length) return [];
         const known = own.filter(({ pending }) => !pending);
-        // Beside a verified clock, a period without one may come first: only the full times can say so.
-        const start = !known.length ? `第 ${own[0].periods[0]} 節` : known.length < own.length ? '見下方'
-          : known.flatMap(({ main }) => main.split('、')).sort()[0].split('–')[0];
-        return [`${weekday(day).replace('週', '')} ${start}`];
+        // Beside a verified clock, a period without one may come before or after it: only the full times can say so.
+        const when = !known.length ? own.some(({ periods }) => periods.length) ? `第 ${own.flatMap(({ periods }) => periods).join('、')} 節` : '見下方'
+          : known.length < own.length ? '見下方' : clockSpans(known.flatMap(({ main }) => main.split('、'))).join('、');
+        return [`${weekday(day).replace('週', '')} ${when}`];
       });
       // Published words without a readable weekday are not 「未公布」: they are printed in full below.
       if (week.unlisted.some((entry) => entry.index === index && entry.text)) listed.push('見下方');
@@ -230,7 +248,7 @@
     const rows = [
       { key: 'teacher', label: '教師', cells: items.map(({ offering: { instructors } }) => cell(instructors.length > 1 ? `${instructors[0]}等 ${instructors.length} 位` : instructors[0])) },
       // Period numbers are each school's own, and may change with the timetable: equal ones are no equal time.
-      { key: 'days', label: '開始上課', cells: days.map((text, index) => {
+      { key: 'days', label: '上課時間', cells: days.map((text, index) => {
         const { school, term } = items[index].offering;
         return { ...cell(text), match: /第 .+ 節/u.test(text) ? `${text}|${school}|${term}` : text };
       }) },
@@ -264,6 +282,16 @@
 
   function comparisonSlots({ offering }: CompareItem) {
     return scheduleSlots(offering, crossSchool ? offering.term : undefined);
+  }
+
+  /** Equal words are equal times within one school. Without a verified clock they are only so within one term: timetables change. */
+  function scheduleValue(item: CompareItem) {
+    const slots = comparisonSlots(item);
+    if (!slots.length) return '—';
+    const index = items.indexOf(item);
+    const pending = week.unlisted.some((entry) => entry.index === index)
+      || week.days.some(({ meetings }) => meetings.some((meeting) => meeting.index === index && meeting.pending));
+    return `${item.offering.school}|${pending ? item.offering.term : ''}|${JSON.stringify(slots)}`;
   }
 
   /** Both numbers unpublished is 「no data」 ('—'), which never counts as the same value as another column. */
@@ -339,7 +367,7 @@
         { key: 'teacher', label: '教師', cell: teacherCell, value: (item) => item.offering.instructors.length ? `${item.offering.school}|${item.offering.instructors.join('、')}` : '—' },
         // 節次 are numbered per school (第 3 節 is not the same clock time everywhere), so equal period
         // numbers at two schools are never tagged as the same time.
-        { key: 'schedule', label: '上課時間地點', hint: crossSchool || week.days.some((day) => day.meetings.some((meeting) => meeting.periods.length)) ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: (item) => { const slots = comparisonSlots(item); return slots.length ? `${item.offering.school}|${JSON.stringify(slots)}` : '—'; } },
+        { key: 'schedule', label: '上課時間地點', hint: crossSchool || week.days.some((day) => day.meetings.some((meeting) => meeting.periods.length)) ? '鐘點依清大、陽明交大 115 學年度一般學期節次表。其他班次請查校方鐘點表。' : undefined, cell: scheduleCell, value: scheduleValue },
         { key: 'seats', label: '修課人數／名額', hint: '匯入時資料，非即時名額', chart: true, cell: seatsCell, value: seatsValue },
         { key: 'credits', label: '學分', cell: creditsCell, value: (item) => String(item.offering.credits ?? '—') },
         { key: 'requirement', label: '必選修', cell: requirementCell, value: (item) => requirement(item.offering) ?? '—' },
@@ -855,7 +883,7 @@
           {/if}
           {#each warnings as note}
             <li class="warn">
-              {#if note.kind === 'different_schools'}跨校比較：節次、學分與人數統計方式不同。{#if checkTimes}{checkTimes} 同日同節次但鐘點未確認，請核對校方課表。{/if}
+              {#if note.kind === 'different_schools'}跨校比較：節次、學分與人數統計方式不同。
               {:else if note.kind === 'different_terms'}班次來自不同學期（{note.terms.join('、')}），人數與名額的統計時間不同。
               {:else}{noteText(note, named, items)}{/if}
             </li>
@@ -938,7 +966,6 @@
       <p class="limit-note">{data.requested > data.ids.length ? `一次最多比較 ${data.ids.length} 班，只顯示前 ${data.ids.length} 班。` : ''}{missing > 0 ? `有 ${missing} 個班次已找不到，沒有列出。` : ''}</p>
     {/if}
     <div class="desktop">
-      {@render caveats()}
       {#if needsCandidates}<p class="limit-note save-hint" id="compare-save-wide" tabindex="-1">先在要保留的班次旁按「加入」，再換班。</p>{/if}
       {#if verdict.length}
         <!-- The answer first; the table below is where it comes from. -->
@@ -947,6 +974,7 @@
           <ul aria-labelledby="verdict-title">{#each verdict as { tone, text } (text)}<li class={tone}>{text}</li>{/each}</ul>
         </div>
       {/if}
+      {@render caveats()}
       <div class="table-scroll" role="region" aria-label="班次比較表">
         <table class="grid">
           <caption class="sr-only">並排比較 {items.length} 個班次；欄是班次，列是比較項目</caption>
@@ -1039,7 +1067,7 @@
             <tr role="row" class:shared={sharedValue(row)} id={row.key === 'teacher' && covered.has('teacher') ? 'p-teacher' : undefined}><th role="rowheader" scope="row">{#if more.has(row.key)}<a href={more.get(row.key)}>{row.label}<span aria-hidden="true">↓</span></a>{:else}{row.label}{/if}</th>{#each row.cells as cell, index (index)}
               {@const id = items[index].offering.id}
               <td role="cell" data-letter={letters[index]} data-name={tags[index]} class:warn={cell.warn} class:missing={cell.missing} id={row.key === 'teacher' && covered.has('teacher') ? teacherAnchor(id) : undefined}>
-                {#if row.key === 'teacher' && covered.has('teacher') && !cell.missing}{@render teacherCell(items[index])}{:else}<span class="fact">{#each cell.text.split(/(?<=／)/u) as part, i (i)}{#if i}<wbr>{/if}{part}{/each}{#if cell.note}{' '}<small>{cell.note}</small>{/if}</span>{/if}
+                {#if row.key === 'teacher' && covered.has('teacher') && !cell.missing}{@render teacherCell(items[index])}{:else}<span class="fact">{#each cell.text.split(row.key === 'days' ? /(?<=[、\n])|(?=–)/u : /(?<=／)/u) as part, i (i)}{#if i}<wbr>{/if}{#if row.key === 'days'}<span class="unit">{part}</span>{:else}{part}{/if}{/each}{#if cell.note}{' '}<small>{cell.note}</small>{/if}</span>{/if}
               </td>
             {/each}</tr>
           {/each}
@@ -1072,9 +1100,15 @@
                       {#if row.hint}<p class="row-hint week-source">{row.hint}</p>{/if}
                     </div>
                   </details>
+                {:else if row.key === 'seats'}
+                  <!-- The numbers are in the glance table: this adds the bars, for whoever wants them. -->
+                  <details class="fold" open={differencesOnly || items.length === 2}>
+                    <summary>{@render heading()}</summary>
+                    {@render phoneValues(row, crossSchool)}
+                  </details>
                 {:else}
                   {@render heading()}
-                  {@render phoneValues(row, crossSchool && row.key === 'seats', row.key === 'teacher')}
+                  {@render phoneValues(row, false, row.key === 'teacher')}
                 {/if}
               </div>
             {/each}
@@ -1308,6 +1342,8 @@
     :global(html[data-large-text]) .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 6.5rem); }
     .p-fold > [id]:focus-visible { outline-offset: -3px; }
     .glance .fact { white-space: pre-line; word-break: keep-all; }
+    /* 「三 10:10」 and 「–12:00」 each stay whole, so a narrow column breaks a range in one place only. */
+    .glance .unit { white-space: pre; }
     .glance tbody th a { display: inline-flex; align-items: center; min-block-size: var(--target-min); white-space: nowrap; }
     .glance:focus-visible { outline-offset: 2px; }
     .glance small { color: var(--ink-2); font-size: var(--t-xs); font-weight: 450; white-space: nowrap; }
@@ -1435,6 +1471,7 @@
   :global(html[data-large-text]) .glance td[data-name] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
   :global(html[data-large-text]) .glance td[data-name]::before { content: attr(data-letter) ' ' attr(data-name); color: var(--ink-2); font-size: var(--t-sm); }
   :global(html[data-large-text]) .glance .teacher { justify-content: start; }
+  :global(html[data-large-text]) .glance td[data-name] .fact { margin-inline-start: auto; text-align: end; }
   /* The same value for every section takes one line; the others stay for screen readers. */
   :global(html[data-large-text]) .glance .shared td ~ td { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   :global(html[data-large-text]) .glance .shared td::before { content: '各班相同'; }
@@ -1449,6 +1486,7 @@
     .phone .glance td[data-name] { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-2); }
     .phone .glance td[data-name]::before { content: attr(data-letter) ' ' attr(data-name); color: var(--ink-2); font-size: var(--t-sm); }
     .phone .glance .teacher { justify-content: start; }
+    .phone .glance td[data-name] .fact { margin-inline-start: auto; text-align: end; }
     .phone .glance .shared td ~ td { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     .phone .glance .shared td::before { content: '各班相同'; }
   }

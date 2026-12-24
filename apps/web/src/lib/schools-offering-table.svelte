@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Offering, RatingStats } from '@unicourse/api-client';
-  import { isHttpUrl, requirement } from '$lib/format';
+  import { isHttpUrl, requirement, weekday } from '$lib/format';
   import { instructorHref } from '$lib/overview-paths';
   import ClockText from '$lib/clock-text.svelte';
-  import { scheduleSlots, sharedRoom } from '$lib/schedule';
+  import { meetings, periodTimes, scheduleSlots, sharedRoom } from '$lib/schedule';
   import { nearlyFull } from '$lib/course-history';
   import SeatFigure from '$lib/seat-figure.svelte';
   import { reportedCapacity } from '$lib/schools-offerings';
@@ -49,6 +49,8 @@
   /** Long groups show their first two sections; the rest sit behind 「另 N 班」 — the same on every viewport. */
   const previewSize = (group: Offering[]) => group.length > 5 ? 2 : group.length;
   const listId = $props.id();
+  /** Said once above the list instead of on every row. */
+  let allDemo = $derived(offerings.length > 1 && offerings.every(({ isDemo }) => isDemo));
 
   let mostlyUnpublishedCapacity = $derived(
     offerings.length >= 4 && offerings.filter((row) => reportedCapacity(row) === null).length > offerings.length * .75
@@ -70,10 +72,20 @@
     { id: 'teachers', label: '授課教師', width: saveable ? '9rem' : '12rem' },
     ...(offerings.some(({ grade }) => grade) ? [gradeColumn] : []),
     { id: 'category', label: '學分／類別', width: '8.75rem' },
-    { id: 'enrollment', label: '修課／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '11rem' },
+    { id: 'enrollment', label: '修課／名額', sortable: true, sortValue: (row) => row.enrolled, numeric: true, width: '13.5rem' },
     { id: 'schedule', label: '時間地點' },
     ...(saveable ? [{ id: 'save', label: '候選', align: 'end' as const, width: '6rem' }] : [])
   ]);
+
+  /** A past section in one line: weekdays and periods, and the room once. Its full times are on its own page. */
+  function pastSchedule(row: Offering) {
+    const slots = meetings(row);
+    if (!slots.length || slots.some((slot) => typeof slot === 'string')) return undefined;
+    const known = slots.filter((slot) => typeof slot !== 'string');
+    const rooms = [...new Set(known.map(({ location }) => location ?? ''))];
+    if (rooms.length > 1) return undefined;
+    return [[known.map(({ day, periods }) => `${weekday(day)} 第 ${periodTimes(row.school, row.term, periods).periods.join('、')} 節`).join('，'), rooms[0]].filter(Boolean).join(' · ')];
+  }
 
   function groupLabel(group: Offering[]) {
     const row = group[0];
@@ -83,13 +95,17 @@
     const total = terms.reduce((sum, [, count]) => sum + count, 0);
     const range = sorted[0] !== sorted.at(-1) ? `${sorted[0]} 至 ${sorted.at(-1)}` : sorted[0];
     const departments = [...new Set(group.map(({ department }) => department).filter(Boolean))];
+    const facts = new Set(group.map((row) => JSON.stringify([row.credits, requirement(row)])));
     const unit = departments.length > 1 ? `${departments[0]}等 ${displayValue(departments.length)} 個單位` : departments[0];
     return {
       title: row.title,
       code: row.courseCode,
       unit,
       count: group.length < total ? `本頁 ${displayValue(group.length)}／共 ${displayValue(total)} 班` : `${displayValue(group.length)} 班`,
-      range
+      range,
+      /** Said in the heading when every section agrees, and then not again on each row. */
+      facts: group.length === total && facts.size === 1 ? [credits(row), requirement(row)].filter(Boolean).join('・') : '',
+      oneUnit: departments.length < 2
     };
   }
 </script>
@@ -115,13 +131,14 @@
 {/snippet}
 
 
-{#snippet enrollment(row: Offering)}
+{#snippet enrollment(row: Offering, source = false)}
   {@const capacity = reportedCapacity(row)}
   <span class="enrollment">
     <SeatFigure enrolled={row.enrolled} {capacity} />
     {#if capacity != null && row.enrolled != null && capacity > row.enrolled && row.enrolled >= capacity * nearlyFull}
       <small class="publication-note">匯入時餘 {displayValue(capacity - row.enrolled)} 名</small>
     {/if}
+    {#if source}{@render officialSource(row)}{/if}
   </span>
 {/snippet}
 
@@ -158,6 +175,7 @@
 {#if mostlyUnpublishedCapacity}<p class="browse-note">本頁多數班次的名額未公布。</p>{/if}
 {#if mode === 'department'}
   <p class="browse-note seat-key">
+    {#if allDemo}<Badge label="以下皆為示範資料" tone="demo" />{/if}
     <span>修課／名額為匯入時資料，非即時</span>
     {#if offerings.some(({ credits }) => credits === 0)}<span>0 學分依校方資料</span>{/if}
   </p>
@@ -172,7 +190,7 @@
     </DataTable>
   </div>
 {:else}
-  {#if offerings.length > 1}<p class="browse-note">依各課程{oldestFirst ? '最早' : '最新'}班次的學期排序，組內同序。</p>{/if}
+  {#if offerings.length > 1}<p class="browse-note seat-key">{#if allDemo}<Badge label="以下皆為示範資料" tone="demo" />{/if}<span>依各課程{oldestFirst ? '最早' : '最新'}班次的學期排序，組內同序。</span></p>{/if}
   <!-- One list on every viewport: the same rows, the same grouping, the same 「另 N 班」. -->
   <ul class="instructor-list" aria-label={caption} role="list">
     {#each groups as group (group[0].id)}
@@ -186,36 +204,38 @@
               {#if heading.unit}<span>{heading.unit}</span>{/if}
               <span>{heading.count}</span>
               <span class="ui-tabular">{heading.range}</span>
+              {#if heading.facts}<span>{heading.facts}</span>{/if}
               {@render rating(group[0], true)}
             </p>
           </div>
           <ul class="sections" role="list" aria-label={`${heading.title}的班次`}>
-            {#each group.slice(0, count) as row (row.id)}<li>{@render summary(row, true)}</li>{/each}
+            {#each group.slice(0, count) as row (row.id)}<li class:older={row.term !== group[0].term}>{@render summary(row, heading)}</li>{/each}
           </ul>
           {#if count < group.length}
             <details class="more-sections">
               <summary><span class="closed-label">另 {displayValue(group.length - count)} 班</span><span class="open-label">收合班次</span><span class="visually-hidden">（{heading.title}）</span></summary>
               <ul class="sections" role="list" aria-label={`${heading.title}其餘班次`}>
-                {#each group.slice(count) as row (row.id)}<li>{@render summary(row, true)}</li>{/each}
+                {#each group.slice(count) as row (row.id)}<li class:older={row.term !== group[0].term}>{@render summary(row, heading)}</li>{/each}
               </ul>
             </details>
           {/if}
         </li>
       {:else}
-        {#each group as row (row.id)}<li class="single">{@render summary(row, false)}</li>{/each}
+        {#each group as row (row.id)}<li class="single">{@render summary(row)}</li>{/each}
       {/if}
     {/each}
   </ul>
 {/if}
 
-{#snippet summary(row: Offering, grouped: boolean)}
+{#snippet summary(row: Offering, grouped?: ReturnType<typeof groupLabel>)}
   {@const stats = ratings.get(row.courseCode)}
   {@const section = `${row.term} 學期${row.classCode ? `・${row.classCode} 班` : ''}`}
   {#snippet title()}{grouped ? section : row.title}{/snippet}
   {#snippet ratingTag()}{@render rating(row)}{/snippet}
   {#snippet save()}<ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" />{/snippet}
   <!-- The teacher is this page's subject, so names stay plain text (no link back to the same page). -->
-  <SectionSummary offering={row} hideSchool hideTerm={!showTerm || grouped} hideClass={grouped} heading={grouped ? 'h4' : 'h3'} {selfName}
+  <SectionSummary offering={row} hideSchool hideTerm={!showTerm || Boolean(grouped)} hideClass={Boolean(grouped)} hideCode={Boolean(grouped)} hideDepartment={grouped?.oneUnit} hideDemo={allDemo} creditsStated={Boolean(grouped?.facts)}
+    lines={grouped && row.term !== latestTerm ? pastSchedule(row) : undefined} heading={grouped ? 'h4' : 'h3'} {selfName}
     linkLabel={grouped ? `${section}，${row.title}（${row.courseCode}）${selfName ?? ''}` : undefined}
     seats={{ enrolled: row.enrolled, capacity: reportedCapacity(row) }} titleText={title}
     tags={!grouped && stats?.average != null ? ratingTag : undefined} actions={saveable && row.term === latestTerm ? save : undefined} />
@@ -228,13 +248,12 @@
         <a class="course-link" href={courseHref(row)}><strong>{row.title}</strong></a>
         <span class="offering-ids">
           <span class="offer-code">{row.courseCode}</span>{@render classIds(row)}
-          {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
+          {#if row.isDemo && !allDemo}<Badge label="示範" tone="demo" />{/if}
         </span>
       </span>
-      {@render officialSource(row)}
     </div>
   {:else if column.id === 'teachers'}{@render teachers(row)}
-  {:else if column.id === 'enrollment'}{@render enrollment(row)}
+  {:else if column.id === 'enrollment'}{@render enrollment(row, true)}
   {:else if column.id === 'schedule'}{@render schedule(row)}
   {:else if column.id === 'save'}<ShortlistToggle id={row.id} label={offeringLabel(row)} size="compact" />
   {:else if column.id === 'category'}
@@ -269,7 +288,7 @@
         {#if credits(row)}<span title={row.credits === 0 ? '校方列為 0 學分' : undefined}>{credits(row)}</span>{/if}
         {#if category(row)}<span>{category(row)}</span>{/if}
         {#if row.grade}<span>{row.grade} 年級</span>{/if}
-        {#if row.isDemo}<Badge label="示範" tone="demo" />{/if}
+        {#if row.isDemo && !allDemo}<Badge label="示範" tone="demo" />{/if}
       </div>
       {@render officialSource(row)}
     </div>
@@ -292,7 +311,11 @@
   .offer-code { font: 500 var(--t-sm) / var(--leading-table) var(--font-mono); overflow-wrap: anywhere; }
   .offering-ids { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 var(--space-2); color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
   .department-table .browse-course-cell { max-inline-size: 18em; }
-  .course-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); }
+  .course-entry { display: grid; }
+  /* Full width for the numbers and their bar; what is left and where to check it share the line below. */
+  .table-view .enrollment { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 0 var(--space-2); }
+  .table-view .enrollment > :global(.seat-figure) { flex: 1 0 100%; }
+  .table-view .official-source { min-block-size: var(--target-min); margin-block: -.4rem; padding-inline: 0; }
   .teacher-list { display: flex; flex-wrap: wrap; align-items: center; }
   .teacher-link { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
   .teacher-link > span:first-child { overflow-wrap: anywhere; white-space: normal; text-decoration: underline; text-underline-offset: .2em; }

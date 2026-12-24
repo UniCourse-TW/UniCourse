@@ -289,7 +289,7 @@
           {/if}
           <p class="help">
             {#if settings.minCredits === 0 && order === 'rank'}<span id="credit-help">最低 0 學分時，單班也可能排第一。</span>{/if}
-            {#if !empty}每門取一班，最多共 {creditGuide.total} 學分，尚未排除衝堂。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}{/if}
+            {#if !empty}每門取一班，最多共 {creditGuide.total} 學分，還沒檢查撞課。{#if creditGuide.unpublished}另有 {creditGuide.unpublished} 班學分未公布，無法排入。{/if}{/if}
           </p>
           <div class="targets" role="group" aria-label="快速設定學分目標">
             {#if settings.minCredits !== 0}
@@ -311,6 +311,7 @@
               <a href={`/?school=nycu&term=${encodeURIComponent(term)}`}>補找陽明交大課程</a>
             </div>
           {/if}
+          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="決定先打開哪一份。方案編號、分數與匯出都不變。" onchange={openPreferred} />
         </section>
 
         <section class="panel choices" aria-labelledby="sections">
@@ -368,7 +369,6 @@
         </section>
 
         <section class="panel more" aria-label="更多條件">
-          <PlanOrder id="order-setting" bind:value={order} avoidEarly={settings.avoidEarly} help="決定先打開哪一份。方案編號、分數與匯出都不變。" onchange={openPreferred} />
           <!-- An invalid field in a closed panel cannot take focus, and the browser would then refuse to submit without a word. -->
           <details bind:this={more} oninvalidcapture={showMore}>
             <summary><strong>更多條件</strong> <span class="active ui-tabular">{active.join(' · ')}</span></summary>

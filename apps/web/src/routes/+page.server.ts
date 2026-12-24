@@ -159,23 +159,39 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     empty && (scope.school || scope.term || scope.department || hasExtra) ? countIn({}) : null,
     empty && hasExtra ? countIn(courseScope) : null
   ]);
-  const proposals = empty && !departmentProblem ? searchSuggestions(query, school, schools?.data ?? [], extra.day, extra.credits, extra.instructor) : [];
+  const proposals = empty && !departmentProblem ? searchSuggestions(query, school, schools?.data ?? [], extra.day, extra.credits, extra.instructor, {
+    terms: options, period: extra.period,
+    // The form always sends a term, so the default one and 「全部學期」 are no objection to a term in the words.
+    term: requestedTerm && requestedTerm !== 'all' && requestedTerm !== current?.data?.term ? requestedTerm : undefined
+  }) : [];
   // Verify the proposed query via the same API and filters. Widen only the
   // term if needed, and label that change in the link.
   async function verifySuggestion(suggestion: typeof proposals[number]) {
-    const target = { ...scope, day: suggestion.day, credits: suggestion.credits, instructor: suggestion.instructor, school: suggestion.school || undefined };
+    const target = { ...scope, term: suggestion.term ?? scope.term, day: suggestion.day, period: suggestion.period, credits: suggestion.credits,
+      instructor: suggestion.instructor, school: suggestion.school || undefined };
     const match = await lookup(target, suggestion.query);
-    if (match?.total) return { ...suggestion, term, total: match.total, courses: match.courses };
-    if (!match || !scope.term) return null;
+    if (match?.total) return { ...suggestion, term: suggestion.term ?? term, total: match.total, courses: match.courses };
+    if (!match || !target.term) return null;
     const across = await lookup({ ...target, term: undefined }, suggestion.query);
     return across?.total ? { ...suggestion, term: 'all', total: across.total, courses: across.courses } : null;
   }
   let choices = (await Promise.all(proposals.map(verifySuggestion))).filter((choice) => choice !== null);
   // One reading that uses every word, in the scope that was asked for: show it, and keep the way back to the words as typed.
   const [only] = choices;
-  if (choices.length === 1 && only.complete && only.term === term && !params.has('exact')) {
-    const { query: words, school, day, credits } = only;
-    redirect(307, overviewSearchHref({ ...filters, query: words, school, day, credits }) + '&' + new URLSearchParams({ asked: query, added: addedFilters(only, filters).join('.') }));
+  const asksTerm = proposals.find((proposal) => proposal.term)?.term ?? term;
+  if (choices.length === 1 && only.complete && only.term === asksTerm && !params.has('exact')) {
+    const { query: words, school, term, day, period, credits } = only;
+    redirect(307, overviewSearchHref({ ...filters, query: words, school, term, day, period, credits }) + '&' + new URLSearchParams({ asked: query, added: addedFilters(only, filters).join('.') }));
+  }
+  // A period waits for its school: offer the schools these very sections are at.
+  if (choices.length === 1 && only.askPeriod && !only.school) {
+    const { askPeriod: period, courses } = only;
+    const at = [...new Map(courses.map((course) => [course.school, course.schoolName]))].slice(0, 4);
+    const perSchool = await Promise.all(at.map(([school, schoolName]) => verifySuggestion({
+      ...only, school, schoolName, period, askPeriod: undefined, label: `選學校，一起套用第 ${period} 節`,
+      term: only.term === 'all' ? undefined : only.term, unapplied: only.unapplied.filter((words) => !words.startsWith(`第 ${period} 節`))
+    })));
+    choices.push(...perSchool.filter((choice) => choice !== null));
   }
   const nearby = empty && !choices.length && !departmentProblem ? await Promise.all([...new Set([...fragments.filter((fragment) => fragment.length >= 2), ...ends])].map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
@@ -187,7 +203,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   if (!codePrefix && suggestions.length) {
     // A likely misspelling gets the same counted links and preview as any other suggestion.
     const corrected = await Promise.all(suggestions.slice(0, 3).map((text) => verifySuggestion({
-      query: text, label: '你是不是要找', school, schoolName: '', day: extra.day, credits: extra.credits, instructor: extra.instructor, classCode: '', complete: false
+      query: text, label: '你是不是要找', school, schoolName: '', day: extra.day, credits: extra.credits, instructor: extra.instructor, period: extra.period, term: undefined, askPeriod: undefined, unapplied: [], classCode: '', complete: false
     })));
     choices = corrected.filter((choice) => choice !== null);
     if (choices.length) suggestions = [];
@@ -199,7 +215,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const preview = first?.classCode
     ? first.courses.filter((course) => course.courseCode.toLowerCase() === first.query.toLowerCase()
       && course.classCode?.toLowerCase() === first.classCode.toLowerCase()).slice(0, 3)
-    : choices.length === 1 || (first?.instructor && !choices[1]?.instructor) ? first.courses.slice(0, 3) : [];
+    : choices.length === 1 || first?.askPeriod || (first?.instructor && !choices[1]?.instructor) ? first.courses.slice(0, 3) : [];
   const exampleQueries = empty && !alternatives.length && !departmentProblem && !suggestions.length
     ? (await Promise.all(searchExamples.filter((example) => example !== query).map(async (example) => {
         const response = await client.GET('/api/courses', { params: { query: { q: example } } }).catch(() => null);
@@ -213,7 +229,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
   const asked = params.get('asked')?.trim().slice(0, 100) ?? '';
-  const askedBefore = asked && asked !== query && result?.data?.total ? askedHref(asked, (params.get('added') ?? '').split('.'), filters, schools?.data ?? []) : null;
+  const askedBefore = asked && asked !== query && result?.data?.total ? askedHref(asked, (params.get('added') ?? '').split('.'), filters, schools?.data ?? [], options) : null;
   const invalid = Boolean(invalidDay || invalidCredits || invalidPeriod || result?.response.status === 400);
 
   return {

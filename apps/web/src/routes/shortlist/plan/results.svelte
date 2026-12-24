@@ -245,7 +245,7 @@
     </ul>
   {/snippet}
   {#if shortage > 0}
-    <p class="note"><strong>納入的課最多 {creditGuide.total} 學分，比最低 {request.minCredits} 還差 {shortage} 學分。</strong>每門只能取一班，此上限尚未排除衝堂。</p>
+    <p class="note"><strong>納入的課最多 {creditGuide.total} 學分，比最低 {request.minCredits} 還差 {shortage} 學分。</strong>每門只能取一班，而且還沒檢查撞課。</p>
   {:else if attainable != null}
     <p class="note"><strong>已找到 {attainable} 學分的組合，比最低 {request.minCredits} 少 {round(request.minCredits - attainable)} 學分。</strong>這不一定是最高學分。</p>
   {/if}
@@ -323,7 +323,7 @@
       </div>
       {#if apart}
         <details class="alone" bind:open={aloneOpen}>
-          <summary>另有 {singles} 份只有一班</summary>
+          <summary>另外 {singles} 份只排進一班課</summary>
           <div class="options" role="group" aria-label="切換只有一班的方案">
             {#each numbered.filter(({ single }) => single) as { option, i } (i)}{@render card(option, i)}{/each}
           </div>

@@ -101,8 +101,8 @@
   let hiddenRows = $derived(rows.slice(initialRows).filter((row) => !row.current).length);
   /** Index of the first folded row: the「⋯ 展開其餘 N 期」 row sits there, at the gap it fills. */
   let firstHidden = $derived(rows.findIndex((row, index) => index >= initialRows && !row.current));
-  /** Phones fold at the same row as desktops, so both list the same terms before 「展開」. */
-  let phoneRows = $derived(initialRows);
+  /** A phone row is three lines tall, and the chart above already has every term: fewer rows before 「展開」. */
+  let phoneRows = $derived(showChart ? Math.min(initialRows, 3) : initialRows);
   let phoneHidden = $derived(rows.slice(phoneRows).filter((row) => !row.current).length);
   let phoneFirst = $derived(rows.findIndex((row, index) => index >= phoneRows && !row.current));
   /** 上／下 (and 暑) under each column instead of bare semester digits. */

@@ -65,7 +65,7 @@ test('phone times line up by weekday, with every section accounted for', async (
     await page.setViewportSize({ width, height: 844 });
     await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
     const schedule = page.locator('#p-schedule');
-    await page.locator('.phone details.fold > summary').click();
+    await page.locator('.phone details.fold:has(#p-schedule) > summary').click();
     await expect(schedule.locator('.day-name')).toHaveText(['週一', '週二', '週四', '沒有列出星期']);
     const monday = schedule.locator('.day').first();
     await expect(monday.locator('.meet .letter')).toHaveText(['B', 'C']);
@@ -88,7 +88,7 @@ test('large text puts the weekday and the full name above each time', async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
   await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
-  await page.locator('.phone details.fold > summary').click();
+  await page.locator('.phone details.fold:has(#p-schedule) > summary').click();
   const meets = page.locator('#p-schedule .meet');
   await expect(meets.first().locator('.cell-name')).toBeVisible();
   for (const meet of await meets.all()) {

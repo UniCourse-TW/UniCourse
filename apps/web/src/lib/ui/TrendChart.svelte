@@ -31,7 +31,7 @@
   let values = $derived(rows.flatMap(({ value }) => value === null ? [] : [value]));
   let compact = $derived(values.length <= 3);
   let compactRows = $derived(rows.length <= 3 ? rows : rows.filter((point) => point.value !== null));
-  let scale = $derived(zeroBasedScale(values, linkedBars ? 5 : 4));
+  let scale = $derived(zeroBasedScale(values));
   const chartWidth = 1000;
   const chartHeight = 200;
   let slot = $derived(chartWidth / Math.max(1, rows.length));

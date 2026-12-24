@@ -49,41 +49,57 @@ export function equivalentSpelling(query: string) {
   return query;
 }
 
-const readable = ['school', 'day', 'credits'] as const;
+const readable = ['school', 'term', 'day', 'period', 'credits'] as const;
+type Reading = Pick<OverviewSearchFilters, 'day' | 'period' | 'credits'> & { school: string; term?: string };
+const unsaid = (value: unknown) => value == null || value === '';
 
 /** Which filters a reading adds to the ones the reader had set. */
-export function addedFilters(reading: Pick<OverviewSearchFilters, 'school' | 'day' | 'credits'>, filters: OverviewSearchFilters) {
-  return readable.filter((name) => (reading[name] ?? '') !== (filters[name] ?? ''));
+export function addedFilters(reading: Reading, filters: OverviewSearchFilters): string[] {
+  const added = readable.filter((name) => (reading[name] ?? '') !== (filters[name] ?? ''));
+  // A term always applies, so the way back has to know which one it was: every term, or the current one.
+  return added.includes('term') && filters.term === 'all' ? [...added, 'all'] : added;
 }
 
 /** The way back to the words as typed: only the filters they `added` are taken off again. `null` unless this search is
  *  what those words read as, since the address can be edited. */
-export function askedHref(asked: string, added: string[], filters: OverviewSearchFilters, schools: School[]) {
-  const reads = searchSuggestions(asked, '', schools).some((read) => read.complete && read.query === filters.query
-    && readable.every((name) => !read[name] || read[name] === filters[name]));
+export function askedHref(asked: string, added: string[], filters: OverviewSearchFilters, schools: School[], terms: string[]) {
+  // A period is read only under a school, which may be the reader's own filter.
+  const reads = searchSuggestions(asked, added.includes('school') ? '' : filters.school, schools, undefined, undefined, undefined, { terms })
+    .some((read) => read.complete && read.query === filters.query
+      && readable.every((name) => unsaid(read[name]) || read[name] === filters[name]));
   if (!reads) return null;
-  const own = Object.fromEntries(readable.filter((name) => added.includes(name)).map((name) => [name, undefined]));
+  const own = Object.fromEntries(readable.filter((name) => added.includes(name))
+    .map((name) => [name, name === 'term' && added.includes('all') ? 'all' : undefined]));
   return overviewSearchHref({ ...filters, ...own, query: asked }) + '&exact=1';
 }
 
-export function searchSuggestions(query: string, school: string, schools: School[], day?: number, credits?: number, instructor?: string) {
+interface Scope {
+  /** Published terms: only these can be read as a term. */
+  terms?: string[];
+  /** A term the reader chose, as opposed to the default one. */
+  term?: string;
+  period?: string;
+}
+
+/** 「星期三第 3 節」, 「3 學分」: one condition per word, however it was spaced. */
+const spaced = (text: string) => text.replace(/(\d)\s+(?=學分)/gu, '$1').replace(/第\s*([0-9a-z]{1,2})\s*節/giu, ' 第$1節 ')
+  .replace(/(\d{2,3}-\d)\s*學期/gu, '$1').trim();
+
+export function searchSuggestions(query: string, school: string, schools: School[], day?: number, credits?: number, instructor?: string, scope: Scope = {}) {
   // Keep the original input for suggestions that still require confirmation.
   const original = query;
   query = halfWidth(query);
+  /** Filters read from the words beside the ones every proposal names, and the words no filter could take. */
+  const read = { term: undefined as string | undefined, period: scope.period, askPeriod: undefined as string | undefined, unapplied: [] as string[] };
   const proposal = (query: string, label: string, schoolName = '', slug = school, weekday = day, units = credits, teacher = instructor, classCode = '', complete = false) =>
-    ({ query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher, classCode, complete });
+    ({ ...read, query, label, school: slug, schoolName, day: weekday, credits: units, instructor: teacher, classCode, complete: complete && !read.unapplied.length });
   const code = /^([a-z]{1,10})[\s-]+(\d{2,12})$/i.exec(query);
   if (code) return [proposal(code[1].toUpperCase() + code[2], '試試連寫課號')];
 
   const section = /^([a-z]{1,10}\d{2,12})[\s-]+([a-z]?\d{1,4})$/i.exec(query);
   if (section) return [proposal(section[1].toUpperCase(), '依課號查詢', '', school, day, credits, instructor, section[2])];
 
-  const words = query.replace(/\s+(?=[（(][一二三四五六七八九十][）)]$)/u, '').split(/\s+/);
-  if (words.length === 1) {
-    if (query !== original) return [proposal(query, '試試半形關鍵字')];
-    return titleVariants(query).map((title) => proposal(title, '試試完整名稱'));
-  }
-
+  const words = spaced(query.replace(/\s+(?=[（(][一二三四五六七八九十][）)]$)/u, '')).split(/\s+/);
   const tokens = words.map(normalize);
   const matches = schools.flatMap(({ slug, name }) => {
     const full = normalize(name);
@@ -104,18 +120,50 @@ export function searchSuggestions(query: string, school: string, schools: School
   const creditWords = words.filter((word) => /^\d+(?:\.\d+)?學分$/u.test(word));
   const units = creditWords.length ? Number(creditWords[0].slice(0, -2)) : credits;
   if (creditWords.length > 1 || (credits !== undefined && credits !== units)) return [];
-  if (match || days.length || creditWords.length) {
-    const title = words.filter((word, i) => !matches.some((m) => m.index === i) && i !== days[0]?.index && word !== creditWords[0]).join(' ');
-    if (!title) return [];
+  const termWords = words.filter((word) => /^\d{2,3}-[1-4]$/u.test(word));
+  const periodWords = words.filter((word) => /^第[0-9a-z]{1,2}節$/iu.test(word));
+  const required = words.filter((word) => /^(?:必修|選修|必選修)$/u.test(word));
+  const [periodWord] = periodWords;
+  const period = periodWord?.slice(1, -1);
+  if (termWords.length > 1 || periodWords.length > 1 || (period && scope.period && period !== scope.period)) return [];
+  if (termWords.length) {
+    if (scope.terms?.includes(termWords[0])) read.term = termWords[0];
+    else read.unapplied.push(`${termWords[0]} 學期（沒有收錄）`);
+  }
+  // A period number is each school's own: under one school it is a filter, across schools it is a question.
+  if (period) {
+    if (match || school) read.period = period;
+    else {
+      read.askPeriod = period;
+      read.unapplied.push(`第 ${period} 節（各校節次時間不同，請先選學校）`);
+    }
+  }
+  if (required.length) read.unapplied.push(`${required.join('、')}（目前不能篩選）`);
+  const taken = [...termWords, ...periodWords, ...required];
+  // The reader's own choice of another term stands until they pick this one.
+  const otherTerm = Boolean(read.term && scope.term && read.term !== scope.term);
+  if (match || days.length || creditWords.length || taken.length) {
+    const title = words.filter((word, i) => !matches.some((m) => m.index === i) && i !== days[0]?.index && word !== creditWords[0] && !taken.includes(word)).join(' ');
+    // Conditions alone are a search too, once at least one of them is a filter.
+    if (!title && !match && !days.length && !creditWords.length && !read.term && !(period && !read.askPeriod)) return [];
     if (matches.length === 2) {
       return matches.sort((a, b) => a.index - b.index)
         .map((m) => proposal(courseNames.get(title) ?? title, '分校查看符合的班次', m.name, m.slug, weekday, units));
     }
-    const label = creditWords.length ? '依課名與條件查詢' : match && days.length ? '分開搜尋課名、學校與星期' : match ? '分開搜尋課名與學校' : '把星期設為上課日';
+    const label = !title ? '依條件查詢' : read.unapplied.length ? match || days.length || creditWords.length || read.term || read.period ? '先套用能確定的條件' : '先依課名查詢' : creditWords.length || taken.length ? '依課名與條件查詢'
+      : match && days.length ? '分開搜尋課名、學校與星期' : match ? '分開搜尋課名與學校' : '把星期設為上課日';
     const expanded = courseNames.get(title);
     const names = expanded ? [expanded] : [title, ...titleVariants(title)];
+    // 「微積分 週三 王示範」: what is left may be a course and its teacher, which only the catalog can confirm.
+    const pair = title.split(' ');
+    const taught = !instructor && !expanded && pair.length === 2 && pair.every((word) => word.length >= 2)
+      ? pair.map((word, index) => proposal(courseNames.get(word) ?? word, '同時符合課名、教師與條件', match?.name, match?.slug, weekday, units, pair[1 - index])) : [];
     // Every word has found its place, as a course name or as a filter: nothing was left out or guessed.
-    return names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units, instructor, '', !match || !everyday.has(tokens[match.index])));
+    return [...taught, ...names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units, instructor, '', !otherTerm && (!match || !everyday.has(tokens[match.index]))))];
+  }
+  if (words.length === 1) {
+    if (query !== original) return [proposal(query, '試試半形關鍵字')];
+    return titleVariants(query).map((title) => proposal(title, '試試完整名稱'));
   }
 
   // Limit extra count queries to two keywords. Keep the user's full input until they choose a link.

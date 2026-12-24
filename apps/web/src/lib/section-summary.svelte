@@ -33,6 +33,9 @@
     creditsStated?: boolean;
     /** The page already says every section is synthetic. */
     hideDemo?: boolean;
+    /** The heading above already names the course code, or the one unit all its sections belong to. */
+    hideCode?: boolean;
+    hideDepartment?: boolean;
     /** User-selected view showing meeting times without rooms or departments. Lists without a `lead` (search
         results) also flow the facts onto shared lines on narrow screens. */
     compact?: boolean;
@@ -65,7 +68,7 @@
 
   let {
     offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, sectionOnly = false, creditsStated = false, seats,
-    hideDemo = false, compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
+    hideDemo = false, hideCode = false, hideDepartment = false, compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
   }: Props = $props();
 
   let dense = $derived(compact && !lead);
@@ -122,15 +125,15 @@
       {#if offering.isDemo && !hideDemo}<Badge label="示範" tone="demo" />{/if}
       {#if offering.active === false}<Badge label="已下架" tone="inactive" />{/if}
     </svelte:element>
-    {#if !sectionOnly || coTeachers.length || (!compact && offering.department)}<p class="meta">
+    {#if (!sectionOnly && !(hideSchool && hideTerm && hideClass && hideCode)) || coTeachers.length || (!compact && !hideDepartment && offering.department)}<p class="meta">
       {#if !sectionOnly}
       {#if !hideSchool}<span class="school">{compact ? schoolShort(offering.schoolName) : offering.schoolName}</span>{/if}
       {#if !hideTerm}<span class="mono">{offering.term}</span>{/if}
       {#if offering.classCode && !hideClass}<span>班次 <span class="mono">{offering.classCode}</span></span>{/if}
-      <span class="mono code">{offering.courseCode}</span>
+      {#if !hideCode}<span class="mono code">{offering.courseCode}</span>{/if}
       {/if}
       {#if coTeachers.length}<span>與 {coTeachers.join('、')} 合授</span>{/if}
-      {#if !compact && offering.department}<span class="dept">{offering.department}</span>{/if}
+      {#if !compact && !hideDepartment && offering.department}<span class="dept">{offering.department}</span>{/if}
     </p>{/if}
     {#if tags}<div class="tags">{@render tags()}</div>{/if}
   </div>
