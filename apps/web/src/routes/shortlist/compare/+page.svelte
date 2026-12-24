@@ -1278,7 +1278,7 @@
     .p-fold > summary:focus-visible { outline-offset: -3px; }
     /* A jump lands on the content: leave room for the heading it belongs to. */
     .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 4.5rem); }
-    :global(html[data-large-text]) .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 9rem); }
+    :global(html[data-large-text]) .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 6.5rem); }
     .p-fold > [id]:focus-visible { outline-offset: -3px; }
     .glance small { color: var(--ink-2); font-size: var(--t-xs); font-weight: 450; white-space: nowrap; }
     .p-fold h2 { flex: 1; padding-inline: 0; background: none; }
@@ -1383,6 +1383,7 @@
   @container comparison (max-width: 18rem) {
     /* Pinned names would cover too much of the screen at large text: every value is named in place. */
     .key, .key-bar { display: none; }
+    .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 6.5rem); }
     .glance th .cell-name { display: block; font-weight: 500; }
     .p-row { padding: var(--space-2); }
     .p-row dl { gap: var(--space-1); }
