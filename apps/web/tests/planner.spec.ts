@@ -1470,3 +1470,20 @@ test('a list cut short says before the plans how it was picked, and leads with f
   await page.locator('#plan-settings').getByLabel('依天數評分').check();
   await expect(find).not.toHaveClass(/primary/);
 });
+
+test('an answer without plans still reaches the top, with no control half under the pinned bar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openPair(page, () => []);
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '找不到符合條件的課表' })).toBeVisible();
+  await expect.poll(() => page.locator('#plan-results').evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBeLessThan(110);
+  const half = await page.locator('#plan-settings :is(input, button, a, select, summary)').evaluateAll((controls) => {
+    const bar = document.querySelector('#generate')!;
+    const { bottom } = bar.getBoundingClientRect();
+    return controls.filter((el) => !bar.contains(el) && el.checkVisibility()).filter((el) => {
+      const box = el.getBoundingClientRect();
+      return box.top < bottom && box.bottom > bottom;
+    }).map((el) => el.getAttribute('aria-label') ?? el.textContent);
+  });
+  expect(half).toEqual([]);
+});

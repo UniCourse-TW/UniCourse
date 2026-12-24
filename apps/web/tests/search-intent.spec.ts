@@ -633,7 +633,7 @@ test('words with one complete reading are applied as filters, and the original w
   await expect(page.locator('.results-list article')).toHaveCount(1);
   const applied = page.getByRole('group', { name: '已套用的篩選' });
   for (const chip of ['國立清華大學', '週二', '3 學分']) await expect(applied).toContainText(chip);
-  await expect(page.locator('.search-header')).toContainText('已把「線代 清大 週二」拆成課名與篩選條件');
+  await expect(page.locator('.search-header')).toContainText('已把「線代 清大 週二」拆成關鍵字與篩選條件');
   // Another change leaves the note behind; the filters it set stay ordinary filters.
   await page.getByRole('link', { name: '改回原搜尋' }).click();
   await expect(heading).toHaveText('搜尋建議「線代 清大 週二」');
@@ -655,4 +655,25 @@ test('a wider term, a dropped word or a second reading still waits for a choice'
   await page.goto('/?q=線性代數&term=115-1&asked=' + encodeURIComponent('隨便寫的字'));
   await expect(page.locator('.results-list article').first()).toBeVisible();
   await expect(page.locator('.search-header')).not.toContainText('隨便寫的字');
+});
+
+test('the way back keeps the filters the reader had set, even when the words name them too', async ({ page }) => {
+  for (const [filters, kept] of [['&school=nthu', ['nthu', null, null]], ['&day=2&credits=3', [null, '2', '3']], ['', [null, null, null]]] as const) {
+    await page.goto('/?q=' + encodeURIComponent('線代 清大 週二 3學分') + '&term=115-1' + filters, { waitUntil: 'networkidle' });
+    await expect(page.locator('.results-list article')).toHaveCount(1);
+    const back = new URL((await page.getByRole('link', { name: '改回原搜尋' }).getAttribute('href'))!, page.url()).searchParams;
+    expect([back.get('school'), back.get('day'), back.get('credits')], filters).toEqual(kept);
+    expect(back.get('q')).toBe('線代 清大 週二 3學分');
+  }
+  // Words that do not read as this search are never said to have made it.
+  await page.goto('/?q=資料結構&term=all&added=school.day&asked=' + encodeURIComponent('線代 清大 週二'));
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await expect(page.locator('.search-header')).not.toContainText('拆成');
+});
+
+test('an everyday word that also names a school only suggests it', () => {
+  const schools = [{ slug: 'ncu', name: '國立中央大學' }, { slug: 'nthu', name: '國立清華大學' }] as Parameters<typeof searchSuggestions>[2];
+  const complete = (query: string) => searchSuggestions(query, '', schools).map((choice) => choice.complete);
+  expect(complete('中央 銀行')).toEqual([false]);
+  for (const query of ['ncu 銀行', '國立中央大學 銀行', '中央大學 銀行', '清大 銀行', '銀行 週三']) expect(complete(query), query).toEqual([true]);
 });

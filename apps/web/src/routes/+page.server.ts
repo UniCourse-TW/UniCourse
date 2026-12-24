@@ -4,7 +4,7 @@ import { safeNext } from '$lib/community-paths';
 import { coverage, hasImportedOfferings } from '$lib/institutions';
 import { overviewSearchHref, searchExamples, searchPageSize, searchSorts, type OverviewSearchFilters } from '$lib/overview-paths';
 import { catalog } from '$lib/server/catalog';
-import { askedHref, equivalentSpelling, nearMisses, searchSuggestions } from '$lib/server/search-suggestion';
+import { addedFilters, askedHref, equivalentSpelling, nearMisses, searchSuggestions } from '$lib/server/search-suggestion';
 import type { Actions, PageServerLoad } from './$types';
 
 /** 「微積分（一）」 and 「微積分 二」 are the same course name for a misspelling. */
@@ -121,7 +121,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     }
   }
   const totalPages = Math.max(1, Math.ceil((result?.data?.total ?? 0) / searchPageSize));
-  if (result?.data && page > totalPages) redirect(307, overviewSearchHref({ ...filters, page: totalPages }));
+  if (result?.data && page > totalPages) redirect(307, overviewSearchHref({ ...filters, page: totalPages }) + (params.has('exact') ? '&exact=1' : ''));
 
   const looksLikeName = /^\p{Script=Han}{3,24}$/u.test(query) || /^[a-z][a-z ]{3,23}$/i.test(query);
   const codePrefix = query.match(/^([A-Za-z]{1,10}\d{2,12}|\d{4,12})[-\s]+\w+$/)?.[1];
@@ -175,7 +175,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const [only] = choices;
   if (choices.length === 1 && only.complete && only.term === term && !params.has('exact')) {
     const { query: words, school, day, credits } = only;
-    redirect(307, overviewSearchHref({ ...filters, query: words, school, day, credits }) + '&asked=' + encodeURIComponent(query));
+    redirect(307, overviewSearchHref({ ...filters, query: words, school, day, credits }) + '&' + new URLSearchParams({ asked: query, added: addedFilters(only, filters).join('.') }));
   }
   const nearby = empty && !choices.length && !departmentProblem ? await Promise.all([...new Set([...fragments.filter((fragment) => fragment.length >= 2), ...ends])].map((fragment) => client.GET('/api/courses/search', {
     params: { query: { ...scope, q: fragment, sort: 'relevance' } }
@@ -213,7 +213,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
     .slice(0, 4).map(({ slug, name, terms }) => ({ slug, name, termCount: terms.length })) ?? [];
 
   const asked = params.get('asked')?.trim().slice(0, 100) ?? '';
-  const askedBefore = asked && asked !== query && result?.data?.total ? askedHref(asked, filters, schools?.data ?? []) : null;
+  const askedBefore = asked && asked !== query && result?.data?.total ? askedHref(asked, (params.get('added') ?? '').split('.'), filters, schools?.data ?? []) : null;
   const invalid = Boolean(invalidDay || invalidCredits || invalidPeriod || result?.response.status === 400);
 
   return {

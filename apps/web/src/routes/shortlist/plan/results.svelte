@@ -288,7 +288,7 @@
             {:else}
               <strong>這 {result.plans.length} 份中，方案 {index + 1} 學分最高：{plan.credits} 學分。</strong>
             {/if}
-          {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}這些課表依{scoreName}挑出，可能還有學分更高的組合。<span class="sr-only">還可以搜尋超過 {result.plans[highest].credits} 學分的組合。最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
+          {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}這些課表{result.candidates.some(({ uncertain }) => uncertain) ? '以時間已確認的優先，再' : ''}依{scoreName}挑出，可能還有學分更高的組合。<span class="sr-only">還可以搜尋超過 {result.plans[highest].credits} 學分的組合。最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
         </p>
         {#if skipped}<button type="button" onclick={() => open(highest)}>看 {result.plans[highest].credits} 學分的方案 {highest + 1}</button>{/if}
         {#if pairTarget != null}

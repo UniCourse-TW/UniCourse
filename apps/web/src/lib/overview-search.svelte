@@ -322,7 +322,7 @@
     </div>
   {/if}
   {#if search.asked}
-    <p class="dek"><span>已把「{search.asked.query}」拆成課名與篩選條件。</span> <a class="text-action" href={search.asked.href}>改回原搜尋</a></p>
+    <p class="dek"><span>已把「{search.asked.query}」拆成關鍵字與篩選條件。</span> <a class="text-action" href={search.asked.href}>改回原搜尋</a></p>
   {/if}
   {#if search.matchedSpelling}
     <p class="dek"><span>「{filters.query}」沒有相符班次，以下是<strong>「{search.matchedSpelling}」</strong>的結果。</span></p>
@@ -398,7 +398,7 @@
 {#snippet unavailable()}
   <!-- The catalog is down: retry first, and what still works without it. -->
   <div class="fix-actions">
-    <a class="button primary" href={overviewSearchHref({ ...filters, page: search.page })} data-sveltekit-reload>再試一次</a>
+    <a class="button primary" href={overviewSearchHref({ ...filters, page: search.page }) + (page.url.searchParams.has('exact') ? '&exact=1' : '')} data-sveltekit-reload>再試一次</a>
     {#if saved}<a class="text-action" href="/shortlist">看候選清單（<span class="ui-tabular">{saved}</span> 班）</a>{/if}
   </div>
 {/snippet}

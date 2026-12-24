@@ -138,4 +138,6 @@
   /* Keep the submit action in reach when the result has just received focus. */
   /* Clear of the bar, and far enough below the form that no half line of it shows between the two. */
   .uc-plan #plan-results { margin-block-start: var(--space-8); scroll-margin-block-start: 5rem; }
+  /* A short answer still reaches the top of the screen, so the bar comes to rest on the form's end and not on a control. */
+  .uc-plan #plan-results { min-block-size: calc(100dvh - 15rem); }
 }

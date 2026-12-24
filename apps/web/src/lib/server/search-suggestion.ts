@@ -7,6 +7,8 @@ const courseNames = new Map([
   ['線代', '線性代數'], ['資結', '資料結構'], ['普心', '普通心理學'],
   ['資工', '資訊工程'], ['經原', '經濟學原理'], ['微積', '微積分'], ['普物', '普通物理'], ['普化', '普通化學']
 ]);
+// Everyday words that also name a school. They may suggest it, but never choose it for the reader.
+const everyday = new Set(['中央']);
 const schoolAliases = new Map([
   ['nthu', ['清大', '清華']], ['ntnu', ['臺師大', '師大']],
   ['nycu', ['陽明交大', '交大']], ['ntu', ['臺大']],
@@ -47,13 +49,21 @@ export function equivalentSpelling(query: string) {
   return query;
 }
 
-/** The search that `asked` was before its school, weekday and credits became filters. Filters it never named stay. */
-export function askedHref(asked: string, filters: OverviewSearchFilters, schools: School[]) {
-  const [read] = searchSuggestions(asked, '', schools);
-  if (!read?.complete) return null;
-  const own = { school: read.school === filters.school, day: read.day === filters.day, credits: read.credits === filters.credits };
-  return overviewSearchHref({ ...filters, query: asked, school: own.school ? '' : filters.school,
-    day: own.day ? undefined : filters.day, credits: own.credits ? undefined : filters.credits }) + '&exact=1';
+const readable = ['school', 'day', 'credits'] as const;
+
+/** Which filters a reading adds to the ones the reader had set. */
+export function addedFilters(reading: Pick<OverviewSearchFilters, 'school' | 'day' | 'credits'>, filters: OverviewSearchFilters) {
+  return readable.filter((name) => (reading[name] ?? '') !== (filters[name] ?? ''));
+}
+
+/** The way back to the words as typed: only the filters they `added` are taken off again. `null` unless this search is
+ *  what those words read as, since the address can be edited. */
+export function askedHref(asked: string, added: string[], filters: OverviewSearchFilters, schools: School[]) {
+  const reads = searchSuggestions(asked, '', schools).some((read) => read.complete && read.query === filters.query
+    && readable.every((name) => !read[name] || read[name] === filters[name]));
+  if (!reads) return null;
+  const own = Object.fromEntries(readable.filter((name) => added.includes(name)).map((name) => [name, undefined]));
+  return overviewSearchHref({ ...filters, ...own, query: asked }) + '&exact=1';
 }
 
 export function searchSuggestions(query: string, school: string, schools: School[], day?: number, credits?: number, instructor?: string) {
@@ -105,7 +115,7 @@ export function searchSuggestions(query: string, school: string, schools: School
     const expanded = courseNames.get(title);
     const names = expanded ? [expanded] : [title, ...titleVariants(title)];
     // Every word has found its place, as a course name or as a filter: nothing was left out or guessed.
-    return names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units, instructor, '', true));
+    return names.map((name) => proposal(name, label, match?.name, match?.slug, weekday, units, instructor, '', !match || !everyday.has(tokens[match.index])));
   }
 
   // Limit extra count queries to two keywords. Keep the user's full input until they choose a link.

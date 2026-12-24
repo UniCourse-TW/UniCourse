@@ -711,3 +711,66 @@ test('a missing quota hides no headcount, and two sections open with their times
   await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
   await expect(page.locator('#p-schedule')).toBeHidden();
 });
+
+/** Opens a comparison of the two sections with `change` applied to what the browser receives. */
+async function openChanged(page: Page, ids: string[], change: (offerings: Record<string, number>[], put: (value: unknown) => number) => void) {
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.route('**/shortlist/compare/__data.json*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { nodes: ({ data?: unknown[] } | null)[] };
+    for (const node of body.nodes) {
+      const data = node?.data;
+      const offerings = data?.filter((value): value is Record<string, number> => Boolean(value) && typeof value === 'object' && 'courseCode' in value! && 'schedule' in value!) ?? [];
+      if (data && offerings.length >= 2) change(offerings, (value) => data.push(value) - 1);
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  for (const box of await page.locator('.pick input').all()) await box.check();
+  await page.locator('.compare-top').getByRole('button', { name: '比較所選 2 班' }).click();
+  await expect(page).toHaveURL(/\/shortlist\/compare/);
+}
+
+test('the same period number at two schools is neither one time nor no difference', async ({ page }) => {
+  const { courses } = await (await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '50' } })).json() as { courses: { id: string; school: string }[] };
+  const pair = ['nthu', 'ntnu'].map((school) => courses.find((course) => course.school === school)!.id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openChanged(page, pair, (offerings, put) => {
+    const slot = put([put({ day: put(2), periods: put([put('5')]) })]);
+    // An older timetable, so neither school's clock is verified.
+    // Equal credits give the differences view something to leave out.
+    for (const offering of offerings) Object.assign(offering, { schedule: slot, scheduleText: put(null), term: put('113-1'), credits: put(3) });
+  });
+  const row = page.getByRole('table', { name: '重點對照' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: '開始上課' }) });
+  await expect(row.getByRole('cell')).toHaveText(['二 第 5 節', '二 第 5 節']);
+  await expect(row).not.toHaveClass(/shared/);
+  await page.getByRole('button', { name: '只看差異' }).click();
+  await expect(row).toBeVisible();
+});
+
+test('a period without a clock beside a verified one is not left out of the start', async ({ page }) => {
+  const [first, second] = await fourIds(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openChanged(page, [first, second], ([one], put) => Object.assign(one, { schedule: put([put({ day: put(1), periods: put([put('0'), put('3')]) })]) }));
+  const row = page.getByRole('table', { name: '重點對照' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name: '開始上課' }) });
+  await expect(row).toContainText('一 見下方');
+  await expect(row).not.toContainText('一 10:10');
+});
+
+test('the times shortcut always leads somewhere, and a part it opens leads back', async ({ page }) => {
+  const [current, , , older] = await fourIds(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // One course at the same times in two terms: the times fold into 「全部相同」.
+  await openChanged(page, [current, older], ([one, two]) => Object.assign(two, { schedule: one.schedule, scheduleText: one.scheduleText, school: one.school }));
+  for (const view of ['all', 'differences']) {
+    if (view === 'differences') await page.getByRole('button', { name: '只看差異' }).click();
+    const links = page.locator('.phone a[href^="#"]:visible');
+    for (const href of await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')!))) await expect(page.locator(href), `${view} ${href}`).toHaveCount(1);
+  }
+  await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
+  const glance = page.getByRole('table', { name: '重點對照' });
+  await glance.getByRole('link', { name: /^時段/ }).click();
+  await page.getByRole('link', { name: '回重點對照' }).filter({ visible: true }).first().click();
+  await expect(glance).toBeFocused();
+  await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
+});

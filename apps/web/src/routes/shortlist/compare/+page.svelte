@@ -203,20 +203,25 @@
   /** Rows with more to say further down lead there, so the table is the page's contents too. */
   const more = new Map([['history', '#p-course'], ['ratings', '#p-reviews'], ['external', '#p-reviews']]);
   /** One published value for every section. Missing facts are no match, and 「見下方」 stands for words that may differ. */
-  function sharedValue({ key, cells }: { key: string; cells: { text: string; note: string; missing: boolean; warn: boolean }[] }) {
+  function sharedValue({ key, cells }: { key: string; cells: { text: string; note: string; match: string; missing: boolean; warn: boolean }[] }) {
     const [first] = cells;
-    return key !== 'teacher' && cells.length > 1 && !first.missing && !first.text.includes('見下方')
-      && cells.every(({ text, note, missing, warn }) => !missing && text === first.text && note === first.note && warn === first.warn);
+    return key !== 'teacher' && cells.length > 1 && !first.missing && !/見下方|未公布/u.test(first.text)
+      && cells.every(({ match, note, missing, warn }) => !missing && match === first.match && note === first.note && warn === first.warn);
   }
 
   /** The facts most choices turn on, one short value each. Full times, rooms and counts follow below. */
   let glance = $derived.by(() => {
-    const cell = (text: string | null | undefined, note = '') => ({ text: text || '未公布', note, missing: !text, warn: false });
+    const cell = (text: string | null | undefined, note = '') => ({ text: text || '未公布', note, match: text || '未公布', missing: !text, warn: false });
     const days = items.map((_, index) => {
       // 「三 10:10」, or the first period where its clock is not verified.
       const listed = week.days.flatMap(({ day, meetings }) => {
-        const first = meetings.find((meeting) => meeting.index === index);
-        return first ? [`${weekday(day).replace('週', '')} ${first.pending ? `第 ${first.periods[0]} 節` : first.main.split('–')[0]}`] : [];
+        const own = meetings.filter((meeting) => meeting.index === index);
+        if (!own.length) return [];
+        const known = own.filter(({ pending }) => !pending);
+        // Beside a verified clock, a period without one may come first: only the full times can say so.
+        const start = !known.length ? `第 ${own[0].periods[0]} 節` : known.length < own.length ? '見下方'
+          : known.flatMap(({ main }) => main.split('、')).sort()[0].split('–')[0];
+        return [`${weekday(day).replace('週', '')} ${start}`];
       });
       // Published words without a readable weekday are not 「未公布」: they are printed in full below.
       if (week.unlisted.some((entry) => entry.index === index && entry.text)) listed.push('見下方');
@@ -224,7 +229,11 @@
     });
     const rows = [
       { key: 'teacher', label: '教師', cells: items.map(({ offering: { instructors } }) => cell(instructors.length > 1 ? `${instructors[0]}等 ${instructors.length} 位` : instructors[0])) },
-      { key: 'days', label: '開始上課', cells: days.map((text) => cell(text)) },
+      // Period numbers are each school's own, and may change with the timetable: equal ones are no equal time.
+      { key: 'days', label: '開始上課', cells: days.map((text, index) => {
+        const { school, term } = items[index].offering;
+        return { ...cell(text), match: /第 .+ 節/u.test(text) ? `${text}|${school}|${term}` : text };
+      }) },
       { key: 'seats', label: '修課／名額', cells: items.map(({ seats }) => {
         const { enrolled } = seats;
         const capacity = publishedQuota(enrolled, seats.capacity);
@@ -246,7 +255,7 @@
     // The same test as the rows below, on the full values: two shortened names can look alike.
     return rows.filter(({ key }) => {
       // Words that cannot be read as a weekday are compared in full, like the times below.
-      if (key === 'days' && !days.some((text) => text.includes('見下方'))) return new Set(days).size > 1;
+      if (key === 'days' && !days.some((text) => text.includes('見下方'))) return new Set(rows.find((row) => row.key === 'days')!.cells.map(({ match }) => match)).size > 1;
       if (key === 'external') return new Set(rows.find((row) => row.key === key)!.cells.map(({ text }) => text)).size > 1;
       const row = groups.flatMap((group) => group.rows).find((candidate) => candidate.key === (key === 'days' ? 'schedule' : key));
       return !row || !same(row);
@@ -515,6 +524,9 @@
   }
 
   let hasMatches = $derived(groups.some((group) => group.rows.some(same)));
+  /** Times that every section shares may fold into 「全部相同」, or leave the differences view: then nothing links to them. */
+  let timesBelow = $derived(Object.values(split(groups[0].rows)).some((rows) => rows.some(({ key }) => key === 'schedule')));
+
   /** Phone: once the full key has scrolled away, one line of letters stays pinned. Jumps stop below it. */
   let barHeight = $state(0);
   let keyAway = $state(false);
@@ -553,7 +565,7 @@
 
 {#snippet foldedLine(rows: Row[], phone = false)}
   <ul class="folded">
-    {#each rows as row (row.key)}<li id={phone && row.key === 'teacher' ? teacherAnchor(items[0].offering.id) : undefined}><span class="folded-label">{row.label}</span> {@render row.cell(items[0], !phone)}</li>{/each}
+    {#each rows as row (row.key)}<li id={!phone ? undefined : row.key === 'teacher' ? teacherAnchor(items[0].offering.id) : row.key === 'schedule' ? 'p-schedule' : undefined}><span class="folded-label">{row.label}</span> {@render row.cell(items[0], !phone)}</li>{/each}
   </ul>
 {/snippet}
 
@@ -1019,7 +1031,7 @@
         <thead><tr role="row"><td></td>{#each items as item, index (item.offering.id)}<th role="columnheader" scope="col"><span class="letter tiny" aria-hidden="true">{letters[index]}</span><span class="cell-name" aria-hidden="true">{tags[index]}</span><span class="sr-only">{letters[index]} {offeringLabel(item.offering)}</span></th>{/each}</tr></thead>
         <tbody>
           {#if verdict.length}
-            <tr role="row" class="together"><th role="rowheader" scope="row">{#if week.days.length}<a href="#p-schedule">時段<span class="sr-only">，看各日時段</span> <span aria-hidden="true">↓</span></a>{:else}時段{/if}</th><td role="cell" colspan={items.length}>
+            <tr role="row" class="together"><th role="rowheader" scope="row">{#if timesBelow}<a href="#p-schedule">時段<span class="sr-only">，看各日時段</span> <span aria-hidden="true">↓</span></a>{:else}時段{/if}</th><td role="cell" colspan={items.length}>
               {#each verdict as { tone, text } (text)}<span class={tone}>{text}</span>{/each}
             </td></tr>
           {/if}
