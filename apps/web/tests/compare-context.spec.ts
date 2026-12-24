@@ -23,6 +23,12 @@ const compareUrl = (ids: string[], diff = false) => `/shortlist/compare?ids=${id
 const enlarge = (page: Page, percent: number) => page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+/** Phones keep the weekday list folded until a clash, the differences view or a tap opens it. */
+async function openTimes(page: Page) {
+  const fold = page.locator('.phone details.fold');
+  if (!await fold.evaluate((el: HTMLDetailsElement) => el.open)) await fold.locator(':scope > summary').click();
+}
+
 test('return fields rebuild a comparison address only from offering IDs', () => {
   const read = (query: string) => readCompareOrigin(new URLSearchParams(query));
   const origin = { ids: ['11', '22', '33'], differences: true, at: '22' };
@@ -81,6 +87,8 @@ test('four phone labels keep the school together and rooms apart from the clock 
   const [first, second, , older] = await fourIds(page);
   const nycu = courses.find((course) => course.school === 'nycu' && course.courseCode === 'DEMO101')!;
   await page.goto(compareUrl([first, second, nycu.id, older]), { waitUntil: 'networkidle' });
+  await openTimes(page);
+  await page.evaluate(() => scrollTo(0, 0));
   for (const width of [360, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const school = page.locator('.legend-name').filter({ hasText: '陽明交通' });
@@ -154,7 +162,8 @@ test('every jump on a phone keeps the four letters named above the row it opens'
     // Teachers and the other deciding facts are side by side on the first screen, under the key.
     const glance = page.getByRole('table', { name: '重點對照' });
     await expect(glance.getByRole('row', { name: /^教師/ })).toBeInViewport({ ratio: 1 });
-    await expect(glance.getByRole('rowheader')).toHaveText([/^時段/, '教師', '上課日', '滿額率', '學分', '必選修']);
+    // Another test may be rating one of these courses, which adds a row for it.
+    await expect(glance.getByRole('rowheader').filter({ hasNotText: '站內評價' })).toHaveText([/^時段/, '教師', '上課日', '滿額率', '學分', '必選修', '歷年人次', '外站討論']);
     await expect(glance.getByRole('row', { name: /^教師/ }).getByRole('cell')).toHaveCount(4);
     const menu = page.getByRole('navigation', { name: '跳到比較項目' });
     for (const [label, target] of [['教師', '#p-teacher'], ['修課人數／名額', '#p-seats'], ['歷年', '#p-course'], ['評價', '#p-reviews'], ['班次資訊與操作', '#compare-sections']]) {
@@ -174,6 +183,8 @@ test('large text names each value once and reaches the teachers on the first scr
   for (const [width, percent] of [[390, 150], [320, 100], [320, 200]]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+    await openTimes(page);
+    await page.evaluate(() => scrollTo(0, 0));
     await enlarge(page, percent);
     // The deciding facts start on the first screen, and each letter there carries its name too.
     const glance = page.getByRole('table', { name: '重點對照' });
@@ -198,6 +209,7 @@ test('schools compared at large text are not named twice beside a value', async 
   const pair = ['nthu', 'ntnu'].map((school) => courses.find((course) => course.school === school)!.id);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl(pair), { waitUntil: 'networkidle' });
+  await openTimes(page);
   const tags = page.locator('#p-schedule .section-tag');
   await expect(tags.first()).toBeVisible();
   await enlarge(page, 150);
@@ -209,7 +221,7 @@ test('schools compared at large text are not named twice beside a value', async 
 test('comparison links on a phone are at least 44 px both ways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
-  await page.getByText('查看評價與校方資料').click();
+  await page.locator('.p-fold > summary').filter({ hasText: '評價來源' }).click();
   const links = page.locator('.phone :is(.teacher, .together a, .cand-school a, .cand-title, .links a, .sub-link):visible');
   expect(await links.count()).toBeGreaterThan(10);
   const small = await links.evaluateAll((nodes) => nodes.map((node) => {
@@ -225,7 +237,7 @@ for (const [width, height] of [[390, 844], [1280, 700]]) {
     await page.setViewportSize({ width, height });
     await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: '只看差異' }).click();
-    if (width === 390) await page.getByRole('button', { name: '查看完整班次與操作' }).click();
+    if (width === 390) await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
     const title = page.locator(`[data-course="${ids[1]}"]:visible`);
     await title.evaluate((link) => scrollBy(0, link.getBoundingClientRect().top - 240));
     const before = (await title.boundingBox())!.y;
@@ -237,7 +249,7 @@ for (const [width, height] of [[390, 844], [1280, 700]]) {
     await back.first().click();
     await expect(page).toHaveURL(`${compareUrl(ids, true)}#course-${ids[1]}`);
     await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
-    if (width === 390) await expect(page.getByRole('button', { name: '收合班次資訊' })).toHaveAttribute('aria-expanded', 'true');
+    if (width === 390) await expect(page.locator('details:has(> #compare-candidates)')).toHaveAttribute('open', '');
     await expect(title).toBeFocused();
     expect(Math.abs((await title.boundingBox())!.y - before)).toBeLessThan(3);
   });
@@ -306,7 +318,7 @@ test('the browser Back button and undoing a dropped section keep the differences
   await expect(page.getByRole('heading', { level: 1, name: '林範例' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
-  await page.getByRole('button', { name: '查看完整班次與操作' }).click();
+  await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
   await page.getByRole('link', { name: /^不比這班：C/ }).click();
   await expect(page).toHaveURL(compareUrl([ids[0], ids[1]], true));
   await page.getByRole('button', { name: '復原', exact: true }).click();
@@ -386,7 +398,7 @@ test.describe('without JavaScript', () => {
       await expect(form.getByText('已儲存你的評價。')).toBeVisible();
       await expect(back).toHaveAttribute('href', href);
       await page.goto(compareUrl(ids, true));
-      await page.getByText('查看評價與校方資料').click();
+      await page.locator('.p-fold > summary').filter({ hasText: '評價來源' }).click();
       const review = page.locator(`.phone a[href^="/courses/${ids[1]}"]`).filter({ hasText: '看評價' });
       await expect(review).toHaveAttribute('href', course);
       await review.click();
@@ -423,6 +435,7 @@ test.describe('without JavaScript', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(compareUrl(ids, true));
     const title = page.locator(`#course-${ids[1]}`);
+    await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
     await title.click();
     await page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).last().click();
     await expect(page).toHaveURL(`${compareUrl(ids, true)}#course-${ids[1]}`);
@@ -440,7 +453,8 @@ test.describe('without JavaScript', () => {
     for (const name of await page.getByRole('list', { name: '班次代號' }).getByRole('listitem').all()) await expect(name).toBeInViewport({ ratio: 1 });
     await page.getByRole('link', { name: '只看差異' }).click();
     await expect(page).toHaveURL(compareUrl(ids, true));
-    // The full section list has no button to open it here, so it is not folded.
+    // The folds are the browser's own, so the full section list opens here too.
+    if (!await page.getByRole('list', { name: '比較的班次' }).isVisible()) await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
     await expect(page.getByRole('list', { name: '比較的班次' })).toBeVisible();
     await page.locator('#p-teacher').getByRole('link', { name: '林範例' }).click();
     await page.getByRole('combobox', { name: '課程' }).selectOption('DEMO204');

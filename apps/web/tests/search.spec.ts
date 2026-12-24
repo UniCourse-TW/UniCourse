@@ -778,3 +778,17 @@ test('a column heading used during an edit shows that its order is waiting', asy
   await page.getByRole('button', { name: '套用篩選' }).click();
   await expect(page).toHaveURL(/sort=enrolled/);
 });
+
+test('applying the phone filters folds the panel, also when nothing was changed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const panel = page.getByRole('button', { name: '篩選', exact: true });
+  await panel.click();
+  await expect(panel).toHaveAttribute('aria-expanded', 'true');
+  // A value set without an input event, as some keyboards and assistive tools do.
+  await page.getByRole('combobox', { name: '星期' }).evaluate((menu: HTMLSelectElement) => { menu.value = '2'; });
+  await page.getByRole('button', { name: '套用篩選' }).click();
+  await expect(page).toHaveURL(/day=2/);
+  await expect(panel).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('article').first()).toBeInViewport({ ratio: 1 });
+});

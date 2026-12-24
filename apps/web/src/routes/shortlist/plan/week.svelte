@@ -205,15 +205,15 @@
       inline-size: calc(100% / var(--lanes)); inset-inline-start: calc(100% / var(--lanes) * var(--lane));
       padding: 3px var(--space-2);
     }
+    .clocked article { padding-inline-start: calc(var(--space-2) + 3px); border: 0; background-image: linear-gradient(var(--accent), var(--accent)); background-repeat: no-repeat; background-size: 3px 100%; }
     .clocked article:has(a:focus-visible) { overflow: visible; }
     .clocked article a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-block-size: 1.5rem; overflow: hidden; font-size: var(--t-base); line-height: 1.5rem; }
     .clocked .short a { -webkit-line-clamp: 1; line-clamp: 1; }
     .clocked article strong { font-size: var(--t-xs); }
     .clocked article span { overflow: hidden; font-size: var(--t-xs); text-overflow: ellipsis; white-space: nowrap; }
-    /* The break between two periods is not class time: it shows the grid behind it. */
-    .clocked .rest { display: block; position: absolute; inset-inline: 0; inset-block-start: calc(var(--at) * var(--minute)); block-size: calc(var(--for) * var(--minute)); background: repeating-linear-gradient(135deg, var(--panel) 0 3px, transparent 3px 6px); }
-    /* Text keeps the block's own colour behind it, so the hatching never runs through a word. */
-    .clocked article > :not(.rest) { position: relative; inline-size: fit-content; max-inline-size: 100%; background: inherit; }
+    /* The break between two periods is not class time: the coloured edge stops for as long as it lasts. */
+    .clocked .rest { display: block; position: absolute; inset-inline-start: 0; inline-size: 3px; inset-block-start: calc(var(--at) * var(--minute)); block-size: calc(var(--for) * var(--minute)); background: var(--panel); }
+    .clocked article > :not(.rest) { inline-size: fit-content; max-inline-size: 100%; }
     .clocked .gaps { position: absolute; inset-inline: var(--space-2); inset-block-start: calc(var(--at) * var(--minute)); block-size: calc(var(--for) * var(--minute)); display: grid; align-content: center; }
     .clocked .interval { margin: 0; padding: 0; border: 0; text-align: center; }
     .clocked .interval > * { display: block; inline-size: fit-content; margin-inline: auto; padding-inline: var(--space-1); background: var(--panel); }

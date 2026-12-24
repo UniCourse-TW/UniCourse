@@ -116,9 +116,9 @@ test('saves sections from search, compares them and returns to the same search',
   await expect(offering.getByRole('heading', { name: /^上課時間地點/ })).toBeVisible();
   await expect(offering).not.toContainText(/王示範|必選修/);
   const history = page.getByRole('region', { name: /這門課的歷年資料/ });
-  await expect(history.getByText('累計 113 人次・2/2 期有公布').first()).toBeVisible();
+  await expect(glance.getByRole('row', { name: /^歷年人次/ }).getByRole('cell')).toHaveText(['113', '113']);
   await expect(history.getByRole('img')).toHaveCount(0);
-  await history.getByText('查看完整歷年圖與逐期數值').click();
+  await history.locator('.p-fold > summary').click();
   await expect(page.locator('#p-trend').getByText('累計 113 人次・2/2 期有公布')).toBeVisible();
   // A is current, B is older. Their history is shared, but only B has a newer section.
   await expect(history.getByRole('link', { name: /看最新班次/ })).toBeVisible();
@@ -158,16 +158,17 @@ test('a single newest section can opt into a cross-term comparison of that cours
   await expect(details).not.toHaveAttribute('open');
   await expect(page.locator('.notes .warn').filter({ hasText: '不同學期' })).toBeVisible();
   await expect(page.locator('.phone .cands')).toBeHidden();
-  await page.getByRole('button', { name: '查看完整班次與操作' }).click();
+  await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
   await expect(page.locator('.phone .cands')).toBeVisible();
   await expect(page.locator('.phone .p-same')).toHaveCount(0);
   await expect(page.locator('#p-seats')).toBeVisible();
   await expect(page.locator('#p-latest')).toContainText('看最新班次');
   await expect(page.locator('#p-latest a')).toBeVisible();
-  await expect(page.getByText(/查看完整歷年圖/)).toHaveCount(0);
+  // Only what differs is left of the history, so it is not folded.
+  await expect(page.locator('.p-fold > summary').filter({ hasText: '歷年資料' })).toHaveCount(0);
   await page.getByRole('button', { name: '顯示全部' }).click();
   await expect(page.getByRole('table', { name: '重點對照' }).getByRole('row', { name: /教師/ })).toContainText('王示範');
-  await page.getByText('查看完整歷年圖與逐期數值').click();
+  await page.locator('.p-fold > summary').filter({ hasText: '歷年資料' }).click();
   await expect(page.locator('#p-trend .bars')).toBeVisible();
   await expect(page.locator('#p-seats')).toContainText('非即時名額');
 });
@@ -441,11 +442,11 @@ test('two sections with no published seats are not folded into 「全部相同�
   // Each column keeps its own cell (no shared 「A B」 cell for missing data).
   await expect(seats.locator('.p-cell')).toHaveCount(2);
   // The lack of reviews is one coverage note, never an equal rating. Keep each school's link.
-  const reviews = page.locator('#p-reviews').locator('..');
+  const reviews = page.getByRole('region', { name: /評價來源/ });
   await expect(reviews).toContainText('各班皆無站內評價・尚未收錄各校看板');
   await expect(reviews.getByText(/相同|★/)).toHaveCount(0);
   await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(0);
-  await reviews.getByText('查看校方資料').click();
+  await reviews.locator('.p-fold > summary').click();
   await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(2);
 });
 
@@ -456,6 +457,8 @@ test('an instructor opened from a course leads back to that section', async ({ p
   await expect(page.getByRole('heading', { level: 1, name: '王示範' })).toBeVisible();
   const back = page.getByRole('link', { name: /^回到 線性代數\s*（115-1 班次 01）/ });
   await expect(back).toHaveAttribute('href', `/courses/${current}`);
+  // The page keeps one place in the site, however it was reached.
+  await expect(page.getByRole('navigation', { name: '主要導覽' }).locator('.tabs [aria-current]:visible')).toHaveText('學校');
   // Rendered by the server from `from`, so it survives a reload.
   await page.reload();
   await back.click();
@@ -469,6 +472,7 @@ test('dropping a column from the comparison can be undone', async ({ page }) => 
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
   await page.goto(`/shortlist/compare?ids=${ids.join('.')}`, { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 3 個班次' })).toBeVisible();
+  await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
   await page.getByRole('link', { name: /^不比這班：A（/ }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: '並排比較 2 個班次' })).toBeVisible();
   await expect(page.getByText('已從這次比較拿掉 A，它仍在候選清單')).toBeVisible();
@@ -482,6 +486,7 @@ test('returning to swap sections keeps the remaining comparison, without changin
   const saved = ids.slice(0, 3).join('.');
   await page.context().addCookies([{ name: 'uc_shortlist', value: saved, domain: '127.0.0.1', path: '/' }]);
   await page.goto(`/shortlist/compare?ids=${saved}`, { waitUntil: 'networkidle' });
+  await page.locator('.p-fold > summary').filter({ hasText: '班次資訊與操作' }).click();
   await page.getByRole('link', { name: /^不比這班：B/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('並排比較 2 個班次');
   await page.getByRole('link', { name: /回候選清單換班/ }).click();
@@ -624,10 +629,8 @@ test('history charts line up by term and state their shared maximum', async ({ p
     await page.setViewportSize({ width, height: 850 });
     if (width === 390) {
       const history = page.getByRole('region', { name: /這門課的歷年資料/ });
-      await expect(history.locator('.digest dd')).toHaveText([
-        '累計 113 人次・2/2 期有公布', '累計 72 人次・1/1 期有公布', '累計 80 人次・1/1 期有公布'
-      ]);
-      const expand = history.getByText('查看完整歷年圖與逐期數值');
+      await expect(page.getByRole('table', { name: '重點對照' }).getByRole('row', { name: /^歷年人次/ }).getByRole('cell')).toHaveText(['113', '72', '80']);
+      const expand = history.locator('.p-fold > summary');
       expect((await expand.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await expect(history.locator('.trend').first()).toBeHidden();
       await expand.click();
@@ -868,7 +871,7 @@ test.describe('without JavaScript', () => {
     await expect(candidates.getByRole('button', { name: /^加入候選：/ })).toHaveCount(2);
     await expect(page.getByRole('link', { name: /回候選清單換班/ })).toBeVisible();
     await expect(page.locator('#p-trend')).toBeHidden();
-    await page.getByText('查看完整歷年圖與逐期數值').press('Enter');
+    await page.locator('.p-fold > summary').filter({ hasText: '歷年資料' }).press('Enter');
     await expect(page.locator('#p-trend .bar-top').first()).toBeVisible();
     await expect(page.locator('#p-trend .bar-top').first()).toHaveText('共同最高 80 人');
     const series = page.locator('#p-trend .series-data').first();
@@ -876,9 +879,9 @@ test.describe('without JavaScript', () => {
     await expect(series.getByText('114-2 55 人')).toBeVisible();
     await expect(series.getByText('115-1 58 人')).toBeVisible();
     const reviews = page.getByRole('region', { name: /評價來源/ });
-    await expect(reviews.locator('.digest dd').first()).toContainText('外站 1 篇・1 篇提到本班教師');
+    await expect(page.getByRole('table', { name: '重點對照' }).getByRole('row', { name: /^外站討論/ }).getByRole('cell').first()).toHaveText('1 篇');
     await expect(reviews.getByRole('link', { name: /看文章/ })).toHaveCount(0);
-    await reviews.getByText('查看評價與校方資料').click();
+    await reviews.locator('.p-fold > summary').click();
     await expect(reviews.getByRole('link', { name: /看文章/ }).first()).toHaveAttribute('href', `/courses/${ids[0]}?compare=${ids.join('.')}&at=${ids[0]}#external-reviews`);
     await expect(reviews.getByRole('link', { name: /校方課程頁/ })).toHaveCount(3);
   });

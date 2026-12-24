@@ -338,7 +338,8 @@
             {#if enhanced}
               {@render pickedCount()}
               {#if full && items.length > COMPARE_LIMIT}
-                <span class="hint-rest" class:nudge={swapping !== null}>{swapping !== null ? '請選要換掉的班次' : '勾別班可替換'}</span>
+                <!-- Ticking another section asks which one it replaces, so sighted readers need no rule beforehand. -->
+                <span class={swapping !== null ? 'hint-rest nudge' : 'sr-only'}>{swapping !== null ? '請選要換掉的班次' : '勾別班可替換'}</span>
               {:else if remaining.length && !quickCompare.length}
                 <span class="hint-rest">{remaining.length} 班未選</span>
               {:else if chosen.length < 2}

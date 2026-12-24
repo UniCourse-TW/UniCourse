@@ -109,12 +109,9 @@
     if (page.status >= 400) return undefined;
     if (pathname === href) return 'page';
     if (pathname.startsWith(href === '/' ? '/courses/' : `${href}/`)) return 'location';
-    // Instructor pages sit under a school (their breadcrumb starts 學校 / …).
-    // Reached from a course page (?from=), it is still part of the search flow, so 查課 stays lit.
-    if (pathname.startsWith('/instructors/')) {
-      const fromCourse = page.url.searchParams.has('from');
-      if (href === (fromCourse ? '/' : '/schools')) return 'location';
-    }
+    // Instructor pages sit under a school (their breadcrumb starts 學校 / …), wherever the reader came from:
+    // the way back is the return link's to tell.
+    if (pathname.startsWith('/instructors/') && href === '/schools') return 'location';
     return undefined;
   }
 </script>

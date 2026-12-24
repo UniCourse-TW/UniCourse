@@ -445,9 +445,8 @@
   .sem .gap { opacity: 0.55; }
   .sem .current { padding-inline: 2px; background: var(--brand); color: var(--on-brand); font-weight: 700; }
   .x { display: grid; grid-template-columns: repeat(var(--slots), minmax(0.75rem, 1fr)); min-inline-size: calc(var(--slots) * 0.75rem); margin-block-start: 2px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.2; }
-  /* Flex centring lets a label wider than its one-term year spill evenly; the last one spills inwards. */
+  /* Flex centring lets a label wider than its one-term year spill evenly; on phones the last one spills inwards. */
   .x span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; border-inline-start: 1px solid var(--line); }
-  .x span:last-child { justify-content: flex-end; }
   .x span:first-child { border-inline-start: 0; }
   .note { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.5; text-wrap: pretty; }
   .chart .note { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; }
@@ -543,6 +542,7 @@
     .sem.crowded { display: none; }
     .x { margin-block-start: 6px; }
     .x.crowded .year.alt { visibility: hidden; }
+    .x.crowded span:last-child { justify-content: flex-end; }
     .readout { gap: 0 var(--space-2); font-size: var(--t-sm); }
     .readout > span { white-space: normal; }
     figcaption { margin-block-end: var(--space-2); }

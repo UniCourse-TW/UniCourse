@@ -157,6 +157,8 @@
   }
 
   let displayMenu = $state<HTMLDetailsElement>();
+  /** The search under way came from the display menu, which leaves the filter panel as it is. */
+  let byMenu = false;
   function closeDisplay() {
     if (!displayMenu?.open) return;
     const restoreFocus = displayMenu.contains(document.activeElement);
@@ -165,6 +167,7 @@
   }
   /** A new order or grouping: out of the way at once, so the list and its 「正在搜尋」 are in view while it loads. */
   function applyDisplay(event: Event & { currentTarget: HTMLSelectElement }) {
+    byMenu = !pendingFilters;
     applyMenu(event.currentTarget);
     // A keyboard choice is applied as the focus leaves the menu: let it arrive first.
     if (!pendingFilters) requestAnimationFrame(closeDisplay);
@@ -240,7 +243,8 @@
   });
 
   afterNavigate(({ type, from }) => {
-    if (type === 'form' && pendingFilters) {
+    if (type === 'form' && !byMenu) {
+      // The results lead again. The applied conditions stay above them as chips.
       expanded = false;
       pendingFilters = false;
     } else if (type === 'popstate' && pendingFilters) {
@@ -263,6 +267,7 @@
     }
     refocusMenu();
     closeDisplay();
+    byMenu = false;
     if (type === 'form') {
       requestAnimationFrame(() => {
         // Changing a select preserves its own focus. Explicit submission hands off to the results or the input to fix.
@@ -558,7 +563,7 @@
               </div>
             {/if}
           </div>
-          {#if groupMode === 'title'}<p>同一門課的學期固定由新到舊。</p>{/if}
+          {#if groupMode === 'title'}<p>學期由新到舊，同學期再依學校與課號分開。</p>{/if}
           {#if facetEntries.length > 1}
             <p><strong>本頁{facetLabel}</strong> {pendingFilters ? '選取後，和其他修改一起套用。' : `選取後篩選全部結果。`}</p>
             {@render facets()}

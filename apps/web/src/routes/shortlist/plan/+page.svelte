@@ -6,6 +6,8 @@
   import { lastSearch } from '$lib/search-return';
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import { sectionCode } from '$lib/shortlist-format';
+  import { recallSections } from '$lib/offline-cache';
+  import OfflineList from '$lib/offline-list.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import Planner from './planner.svelte';
   import type { PageProps } from './$types';
@@ -17,6 +19,11 @@
     const params = new URLSearchParams(origin ? compareFields(origin) : {});
     if (requested.length === 1) params.set('term', requested[0]);
     return `/shortlist/plan${params.size ? '?' + params : ''}`;
+  });
+  /** What this browser last read about the saved sections, shown while the catalog cannot be read. */
+  let offline = $state<ReturnType<typeof recallSections>>(null);
+  $effect(() => {
+    offline = data.unavailable === 'offerings' ? recallSections(data.shortlist.ids, data.shortlist.ids) : null;
   });
   let previous = $state<{ query: string; term?: string }>();
   onMount(() => {
@@ -89,6 +96,10 @@
     <ErrorState level={2} title="暫時無法讀取帳號的候選清單" description={`目前無法確認存了哪些班次，所以不能排課。${terms}請稍後再試一次。`} {retryHref} />
   {:else}
     <ErrorState level={2} title="暫時無法讀取候選班次資料" description={`已讀到清單中的 ${data.saved} 個班次編號，但讀不到課名、學分與上課時間，所以不能排課。${terms}請稍後再試一次。`} {retryHref} />
+    {#if offline}
+      <OfflineList list={offline} title={`上次讀到的班次摘要（${offline.items.length}／${data.saved} 班）`}
+        note="恢復前只能查看教師與上課時間，不能排課或匯出。資料可能已變動，請以恢復後的內容為準。" />
+    {/if}
   {/if}
 {:else if !data.offerings.length}
   <section>

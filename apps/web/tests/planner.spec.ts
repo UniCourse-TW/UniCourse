@@ -38,6 +38,13 @@ async function closeMore(page: Page) {
   await expect(more(page)).not.toHaveAttribute('open');
 }
 
+/** Beside fuller plans the one-section ones are folded. Tests that switch between plans open them first. */
+async function showSingles(page: Page) {
+  await expect(page.locator('#generate').getByRole('button')).toHaveText('產生課表');
+  // Set, not clicked: the focus after a search is under test elsewhere.
+  await page.locator('.alone').evaluateAll((folds) => folds.forEach((fold) => { (fold as HTMLDetailsElement).open = true; }));
+}
+
 async function solve(page: Page) {
   const response = page.waitForResponse('**/shortlist/plan/solve');
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
@@ -45,6 +52,7 @@ async function solve(page: Page) {
   expect(r.ok()).toBe(true);
   expect((await r.request().allHeaders())['cookie']).toBeUndefined();
   expect(r.headers()['cache-control']).toContain('no-store');
+  await showSingles(page);
   return await r.json() as PlanResponse;
 }
 
@@ -103,11 +111,12 @@ test('cross-school credit reminders follow included sections and the open plan i
   expect((await sent).postDataJSON()).toMatchObject({ offeringIds: [a.id, b.id], requiredIds: [] });
   const warning = page.locator('#plan-results .note').filter({ hasText: '跨校同名' });
   // The same course at two schools is not a fuller timetable: its 8 credits never put it first, and it says why.
-  await expect(page.locator('.options button .number')).toHaveText(['方案 1', '方案 2', '方案 3']);
+  // Its one-section plans are apart, and the open one of them is in view.
+  await expect(page.locator('.options button .number')).toHaveText(['方案 3', '方案 1', '方案 2']);
   await expect(page.locator('#plan-detail')).toContainText('方案 1 · 4 學分 · 1 班 · 時間評分 98 分');
   await expect(warning).toHaveCount(0);
   const hints = page.locator('.option-hint');
-  await expect(page.locator('.option-priority')).toHaveText(['評分優先', '含跨校同名課']);
+  await expect(page.locator('.option-priority')).toHaveText(['含跨校同名課', '評分優先']);
   await expect(page.locator('.decide')).toContainText('方案 3 有 8 學分，但含跨校同名課，通常只能認列一門，所以先打開方案 1。');
   // Opening it from there moves the reader to that plan, also by keyboard: the button itself goes away.
   await page.getByRole('button', { name: '看 8 學分的方案 3' }).press('Enter');
@@ -350,6 +359,19 @@ test('an outage names the data that cannot be read and offers a retry', async ({
   await expect(page.getByRole('button', { name: '產生課表' })).toHaveCount(0);
 });
 
+test('an outage still shows the saved sections this browser has read, without offering to plan them', async ({ page }) => {
+  const item = { id: '1', title: '線性代數', school: 'nthu', schoolName: '國立清華大學', term: '115-1', classCode: '01', courseCode: 'DEMO201', instructors: ['王示範'],
+    schedule: ['週二 第 3、4 節'], sourceUrl: null, isDemo: true };
+  await page.addInitScript((value) => localStorage.setItem('uc:offline:shortlist', value), JSON.stringify({ savedAt: '2026-12-23T04:48:00Z', label: '候選清單', items: [item] }));
+  await page.context().addCookies([{ name: 'uc_shortlist', value: '1.2', domain: '127.0.0.1', path: '/' }]);
+  await page.goto(`${DOWN}/shortlist/plan`);
+  const kept = page.getByRole('region', { name: '上次讀到的班次摘要（1／2 班）' });
+  await expect(kept).toContainText('不能排課或匯出');
+  await expect(kept).toContainText('週二 第 3、4 節');
+  await expect(kept).toContainText('12/23 12:48');
+  await expect(page.getByRole('button', { name: '產生課表' })).toHaveCount(0);
+});
+
 test('a planner outage keeps the comparison term on retry', async ({ page }) => {
   await shortlist(page);
   await page.getByLabel('排課學期').selectOption('114-2');
@@ -446,6 +468,7 @@ test('anonymous planning restores conditions and the selected schedule, and expo
   // The status names the plan that was requested, never the one opened afterwards.
   await expect(requested).toHaveText(`已要求下載方案 2，共 ${events.length} 筆。請到瀏覽器的下載項目確認檔案，再自行匯入行事曆。`);
   const firstPlan = page.getByRole('button', { name: /^方案 1/ });
+  await showSingles(page);
   await firstPlan.click();
   await expect(requested).toHaveText('');
   await second.click();
@@ -531,7 +554,7 @@ test('same-day plan summaries name every class and only shared dates show a gap'
   await solve(page);
   const first = page.getByRole('button', { name: /^方案 1/ });
   const second = page.getByRole('button', { name: /^方案 2/ });
-  await expect(first).toHaveAccessibleName(`方案 1 ${a.credits! + b.credits!} 學分 2 天`);
+  await expect(first).toHaveAccessibleName(`方案 1 ${a.credits! + b.credits!} 學分 2 班 2 天`);
   const details = page.locator('.plans li');
   await expect(details.first()).toBeHidden();
   await page.getByText('比較這 2 份的差異與班次').click();
@@ -674,6 +697,7 @@ test('phones keep the generate action in reach without covering focused controls
   const overlap = () => page.evaluate(() => document.querySelector('#generate')!.getBoundingClientRect().bottom
     - document.querySelector('#plan-results')!.getBoundingClientRect().top);
   expect(await overlap()).toBeLessThanOrEqual(0);
+  await showSingles(page);
   await page.getByRole('button', { name: /^方案 2/ }).click();
   await expect(page.getByRole('heading', { name: /^方案 2 ·/ })).toBeVisible();
   expect(await overlap()).toBeLessThanOrEqual(0);
@@ -780,12 +804,12 @@ test('every plan names the deductions behind its score and why a single class ca
   await solve(page);
   const why = page.locator('#plan-results .why');
   await page.getByRole('button', { name: /^方案 1/ }).click();
-  await expect(why).toHaveText('扣 2 分：上課 1 天 × 2 分。學分不加分，最低 0 學分時單班也會列入。');
+  await expect(why).toHaveText('方案 1：扣 2 分：上課 1 天 × 2 分。學分不加分，最低 0 學分時單班也會列入。');
   // Two early periods on one day count once, as in the solver.
   await page.getByRole('button', { name: /^方案 2/ }).click();
   await expect(why).toContainText('扣 12 分：上課 1 天 × 2 分，早八 1 天 × 10 分。');
   await page.getByRole('button', { name: /^方案 3/ }).click();
-  await expect(why).toHaveText('扣 14 分：上課 2 天 × 2 分，早八 1 天 × 10 分。學分不加分。');
+  await expect(why).toHaveText('方案 3：扣 14 分：上課 2 天 × 2 分，早八 1 天 × 10 分。學分不加分。');
   await expect(page.locator('.options button')).toHaveCount(3);
 
   // Without the early preference those mornings cost nothing. A total that does not add up is never itemized.
@@ -820,7 +844,9 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   });
   const cards = page.locator('.options button');
   const names = () => cards.evaluateAll((list) => list.map((card) => card.textContent?.match(/^方案 \d+/)?.[0]));
-  const ranked = ['方案 1', '方案 2', '方案 3', '方案 4'];
+  // One-section plans wait in a list of their own. Each list is in number order.
+  const ranked = ['方案 2', '方案 4', '方案 1', '方案 3'];
+  const card = (n: number) => page.getByRole('button', { name: new RegExp(`^方案 ${n}`) });
   const setting = page.locator('#plan-settings').getByRole('radiogroup', { name: '先看哪種方案' });
   const shown = page.locator('#plan-results').getByRole('radiogroup', { name: '先看哪種方案' });
 
@@ -843,11 +869,11 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   expect(Object.keys(bodies[0]).sort()).toEqual(
     ['avoidEarly', 'maxCredits', 'minCredits', 'offeringIds', 'requiredIds', 'travelMinutes', 'unavailable']);
   expect(bodies[0]).toMatchObject({ minCredits: 0, maxCredits: 21 });
-  // Cards stay in number order. The preference opens the fullest one instead of moving it.
+  // The preference opens the fullest one instead of moving it.
   expect(await names()).toEqual(ranked);
-  await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(cards.nth(1)).toContainText('週一、二');
-  await expect(cards.nth(3)).toContainText('週二、三');
+  await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(card(2)).toContainText('週一、二');
+  await expect(card(4)).toContainText('週二、三');
   await page.getByText('比較這 4 份的差異與班次').click();
   await expect(shown).toHaveAccessibleDescription(/沒有重新搜尋/);
 
@@ -860,15 +886,15 @@ test('viewing higher credits first rearranges only the returned plans and surviv
   // Tab and Space move between plans too, and both lists share one order.
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: /^方案 3/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
   expect(await page.locator('.plans li > strong').allTextContents()).toEqual(['方案 1', '方案 2', '方案 3', '方案 4 · 目前顯示']);
   await shown.getByLabel('依時間評分').check();
   expect(await names()).toEqual(ranked);
-  await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(card(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(setting.getByLabel('依時間評分')).toBeChecked();
   await shown.getByLabel('高學分優先').check();
-  await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(card(2)).toHaveAttribute('aria-pressed', 'true');
   await fourth.click();
   await expect(page.getByRole('heading', { name: /方案 4 · 6 學分 · 2 班 · 時間評分 94 分/ })).toBeVisible();
   await expect(page.locator('.plans li.current')).toContainText('時間評分 94 分');
@@ -1330,7 +1356,7 @@ test('equal credits are not called the highest, and one-section plans can be lef
     plans: [[a.id], [a.id, b.id]].map((offeringIds, i) => ({ offeringIds, credits: i ? total : a.credits!, score: 98, uncertain: false, explanations: [] }))
   } satisfies PlanResponse }));
   await page.getByRole('button', { name: '產生課表', exact: true }).click();
-  await expect(decide).toContainText('其中 1 份只有一班。');
+  await expect(page.locator('.alone > summary')).toHaveText('另有 1 份只有一班');
   const sent = page.waitForRequest('**/shortlist/plan/solve');
   await decide.getByRole('button', { name: `只排兩班以上（至少 ${total} 學分）` }).click();
   expect((await sent).postDataJSON()).toMatchObject({ minCredits: total });
@@ -1364,12 +1390,41 @@ test('equal plans are told apart by day only when every day is known', async ({ 
   const decide = page.locator('.decide');
   for (const [json, text] of [
     [answer([{ ...slot, day: 5 }], false), '2 份都是 3 學分，差在上課日。'],
-    [answer([], true), '2 份都是 3 學分，差在班次，其中 1 份時間待確認。'],
-    [answer([{ ...slot, day: 5 }], true), '2 份都是 3 學分，差在班次，其中 1 份時間待確認。']
+    [answer([], true), '2 份都是 3 學分，差在班次，1 份時間待確認。'],
+    [answer([{ ...slot, day: 5 }], true), '2 份都是 3 學分，差在班次，1 份時間待確認。']
   ] as const) {
     await page.unroute('**/shortlist/plan/solve');
     await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json }));
     await solve(page);
     await expect(decide).toContainText(text);
   }
+});
+
+test('one-section plans wait behind their count until one is wanted, and keep their numbers', async ({ page }) => {
+  await openPair(page, ([a, b]) => [
+    { offeringIds: [a], credits: 2, score: 98, uncertain: false, explanations: [] },
+    { offeringIds: [a, b], credits: 6, score: 90, uncertain: false, explanations: [] },
+    { offeringIds: [b], credits: 4, score: 88, uncertain: false, explanations: [] }
+  ]);
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  const shown = page.getByRole('group', { name: '切換方案' }).getByRole('button');
+  await expect(shown.locator('.number')).toHaveText(['方案 2']);
+  await expect(shown).toContainText('2 班');
+  const fold = page.locator('.alone');
+  await expect(fold).not.toHaveAttribute('open');
+  // The score behind an open plan is explained once, with the method.
+  await expect(page.locator('#plan-results .why')).toBeHidden();
+  await fold.locator('summary').click();
+  const third = fold.getByRole('button', { name: /^方案 3/ });
+  await third.click();
+  await expect(third).toBeFocused();
+  await expect(page.locator('#plan-detail')).toContainText('方案 3 · 4 學分 · 1 班');
+  // Going back to the fuller plan leaves the list as the reader left it.
+  await shown.click();
+  await expect(third).toBeVisible();
+  // The preference may lead to one of them: its card is then in view.
+  await fold.locator('summary').click();
+  await page.locator('#plan-compare > summary').click();
+  await page.locator('#plan-results').getByLabel('依時間評分').check();
+  await expect(fold.getByRole('button', { name: /^方案 1/ })).toBeVisible();
 });

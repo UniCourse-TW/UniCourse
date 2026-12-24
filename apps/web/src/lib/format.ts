@@ -1,13 +1,9 @@
 import type { ExtraValue, Meeting, Offering, Requirement } from '@unicourse/api-client';
 
-const taipei = new Intl.DateTimeFormat('zh-TW', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Taipei'
-});
-
+/** 「2026/12/23 04:48」: the same 24-hour clock as the short form, with its year. */
 export function importedAt(value: string) {
-  return taipei.format(new Date(value));
+  const date = new Date(value);
+  return `${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', year: 'numeric' }).format(date)}/${shortImportedAt(value)}`;
 }
 
 const taipeiShort = new Intl.DateTimeFormat('en-GB', {
