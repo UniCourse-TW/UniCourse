@@ -554,14 +554,28 @@ test('a section alone in its term is said not to be compared beside a finding ab
   await expect(page.locator('.together td span')).toHaveText(['B 時間待確認', 'C 為不同學期，未比對']);
 });
 
-test('the browser Back button opens the same folds and returns to the same height', async ({ page }) => {
+for (const fragment of ['none', 'shortcut', 'return link'] as const) test(`the browser Back button opens the same folds and returns to the same height (fragment: ${fragment})`, async ({ page }) => {
   const ids = await requiredIds(page);
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
-  await openTimes(page);
-  for (const name of ['歷年資料', '班次資訊與操作']) await page.locator('.p-fold > summary').filter({ hasText: name }).click();
+  const part = (name: string) => page.locator('.p-fold > summary').filter({ hasText: name });
   const title = page.locator(`[data-course="${ids[1]}"]:visible`);
+  if (fragment === 'return link') {
+    await part('班次資訊與操作').click();
+    await title.click();
+    await page.getByRole('link', { name: /回到並排比較/ }).first().click();
+    await expect(title).toBeFocused();
+    await expect(page).toHaveURL(/#course-/);
+    await part('歷年資料').click();
+  } else {
+    if (fragment === 'shortcut') {
+      await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name: '歷年', exact: true }).click();
+      await expect(page).toHaveURL(/#p-course$/);
+    } else await part('歷年資料').click();
+    await part('班次資訊與操作').click();
+  }
+  await openTimes(page);
   await title.evaluate((link) => scrollBy(0, link.getBoundingClientRect().top - 360));
   const before = (await title.boundingBox())!.y;
   await title.click();
@@ -569,6 +583,9 @@ test('the browser Back button opens the same folds and returns to the same heigh
   await page.goBack();
   await expect(title).toBeVisible();
   await expect.poll(async () => Math.abs((await title.boundingBox())!.y - before)).toBeLessThan(3);
+  // Still there once the router has finished with the focus and the fragment.
+  await page.waitForTimeout(200);
+  expect(Math.abs((await title.boundingBox())!.y - before)).toBeLessThan(3);
   await expect(page.locator('#p-schedule .meet').first()).toBeVisible();
   await expect(page.locator('#p-trend')).toBeVisible();
   await expect(page.locator('#p-reviews')).toBeHidden();
@@ -610,4 +627,14 @@ test.describe('jumps without JavaScript', () => {
       await expect(page.locator(part).first()).toBeInViewport();
     }
   });
+});
+
+test('at very large text a shortcut keeps the heading of the part it opens in view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '200%'; }));
+  await page.goto(compareUrl(await fourIds(page)), { waitUntil: 'networkidle' });
+  for (const [name, title] of [['歷年', '#course-title'], ['評價', '#reviews-title']]) {
+    await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name, exact: true }).click();
+    await expect(page.locator(title)).toBeInViewport({ ratio: 1 });
+  }
 });

@@ -52,8 +52,11 @@
       ({ differencesOnly, showCandidates } = value);
       await tick();
       // The router has scrolled already, while everything was still folded.
-      folds().forEach((fold, i) => { fold.open = value.open[i] ?? fold.open; });
-      scrollTo({ top: value.top, behavior: 'instant' });
+      folds().forEach((fold, i) => { fold.open = value.open?.[i] ?? fold.open; });
+      const back = () => scrollTo({ top: value.top, behavior: 'instant' });
+      back();
+      // With a fragment in the address the router puts its own, folded position back in a timeout. This one follows it.
+      setTimeout(back);
     }
   };
   let needsCandidates = $derived(items.length >= 2 && !data.shortlist.unavailable && !data.shortlist.ids.length);
@@ -1275,6 +1278,7 @@
     .p-fold > summary:focus-visible { outline-offset: -3px; }
     /* A jump lands on the content: leave room for the heading it belongs to. */
     .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 4.5rem); }
+    :global(html[data-large-text]) .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 9rem); }
     .p-fold > [id]:focus-visible { outline-offset: -3px; }
     .glance small { color: var(--ink-2); font-size: var(--t-xs); font-weight: 450; white-space: nowrap; }
     .p-fold h2 { flex: 1; padding-inline: 0; background: none; }
