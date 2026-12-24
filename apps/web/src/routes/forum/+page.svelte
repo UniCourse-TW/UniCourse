@@ -220,7 +220,7 @@
         <h2 id="results">{filtered ? '符合的文章' : data.oldest ? '文章' : '最新文章'}<span class="count num">{fmt.format(total)} 篇</span></h2>
       </div>
       <CommunityPostList posts={data.posts.posts} {schoolNames} courseTitles={data.courseTitles} dense label={filtered ? '符合的文章' : '文章'} />
-      {#if invite}<a class="young-note" href="#sparse-title">從推薦課程<span class="nowrap">寫心得</span></a>{/if}
+      {#if invite}<a class="young-note" href="#sparse-title">挑一門課<span class="nowrap">寫心得 ↓</span></a>{/if}
       {#if pages > 1}
         <footer class="pager">
           <p class="num">第 {fmt.format(first)}–{fmt.format(last)} 篇<span class="sep">·</span>共 {fmt.format(total)} 篇</p>
@@ -234,17 +234,17 @@
     <aside class="sparse" aria-labelledby="sparse-title">
       <div class="sparse-head">
         <div class="sparse-title">
-          <h2 id="sparse-title">{data.suggestionsSchool ? `${data.suggestionsSchool}推薦課程` : '推薦課程'}</h2>
+          <h2 id="sparse-title">{data.suggestionsSchool ? `挑一門${data.suggestionsSchool}的課寫心得` : '挑一門課寫心得'}</h2>
           <a class="nowrap" href="/">查其他課程 →</a>
         </div>
         <p class="sparse-dek" id="suggest-scale">
-          <span>各課收錄期間累計，未公布者不列入人次比較</span>
+          <span>依收錄期間累計修課人次，未公布者不列入比較</span>
           {#if topEnrolled > 0}<span class="scale num">尺度 0–{fmt.format(topEnrolled)} 人次</span>{/if}
         </p>
       </div>
       <div class="suggest-frame">
         <table class="suggest" aria-describedby="suggest-scale">
-          <caption class="cm-sr">{data.suggestionsSchool ?? '各校'}推薦課程與累計修課人次</caption>
+          <caption class="cm-sr">{data.suggestionsSchool ?? '各校'}可寫心得的課程與累計修課人次</caption>
           <thead>
             <tr><th scope="col">課程</th><th scope="col" class="count-col">累計修課人次</th><th scope="col"><span class="cm-sr">動作</span></th></tr>
           </thead>

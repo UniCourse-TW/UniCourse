@@ -16,7 +16,7 @@
     request: PlanRequest;
     current: Offering[];
     term: string;
-    creditGuide: { total: number };
+    creditGuide: { total: number; pair: number | null };
     /** Whether this term has a verified school calendar. */
     exportable: boolean;
     /** Open the folded conditions before following a link into them. */
@@ -48,6 +48,11 @@
     const target = round(result.plans[highest].credits + 0.01);
     return target <= Math.min(creditGuide.total, request.maxCredits) ? target : null;
   });
+  /** Every plan adds up to the same: the credits decide nothing, so say what does. */
+  let level = $derived(result.plans.length > 1 && result.plans.every(({ credits }) => credits === result.plans[0].credits));
+  // One-section plans score well and can fill the list. A minimum above any single section leaves them out.
+  let singles = $derived(result.plans.filter(({ offeringIds }) => offeringIds.length === 1).length);
+  let pairTarget = $derived(singles && !exhaustive && nextTarget == null && creditGuide.pair != null && creditGuide.pair > request.minCredits ? creditGuide.pair : null);
   // Without a plan, say how far the credits fall short before listing individual conflicts.
   let shortage = $derived(plan ? 0 : round(request.minCredits - creditGuide.total));
   let attainable = $derived(result.suggestedMinCredits ?? null);
@@ -273,14 +278,20 @@
             {@const top = result.plans[highest]}
             {#if skipped}
               <strong>方案 {highest + 1} 有 {top.credits} 學分，但{repeats[index] ? `跨校同名課只算一門後，沒有比方案 ${index + 1} 多` : '含跨校同名課，通常只能認列一門'}，所以先打開方案 {index + 1}。</strong>
+            {:else if level}
+              <strong>{result.plans.length} 份都是 {plan.credits} 學分，差在{new Set(previews.map(({ when }) => when)).size > 1 ? '上課日' : '班次'}。</strong>
             {:else if highest !== index}
               <strong>方案 {highest + 1} 學分最高：{top.credits} 學分 · {top.offeringIds.length} 班{top.uncertain ? ' · 時間待確認' : ''}{repeats[highest] ? '，但含跨校同名課' : ''}。</strong>比方案 {index + 1} {difference(highest, index)}。
             {:else}
-              <strong>方案 {index + 1} 已是這 {result.plans.length} 份中最高的 {plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
+              <strong>這 {result.plans.length} 份中，方案 {index + 1} 學分最高：{plan.credits} 學分。</strong>{#if index && difference(index, 0)}比方案 1 {difference(index, 0)}。{/if}
             {/if}
-          {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}還可以搜尋超過 {result.plans[highest].credits} 學分的組合。<span class="sr-only">最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}
+          {/if}{#if exhaustive}符合條件的組合已全部列出。{:else if nextTarget != null}<span class="sr-only">還可以搜尋超過 {result.plans[highest].credits} 學分的組合。最低學分改為 {nextTarget} 並重排。</span>{:else}目前條件下沒有學分更高的組合。{/if}{#if pairTarget != null}其中 {singles} 份只有一班。{/if}
         </p>
         {#if skipped}<button type="button" onclick={() => open(highest)}>看 {result.plans[highest].credits} 學分的方案 {highest + 1}</button>{/if}
+        {#if pairTarget != null}
+          {@const target = pairTarget}
+          <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>只排兩班以上（至少 {target} 學分）</button>
+        {/if}
         {#if nextTarget != null}
           {@const target = nextTarget}
           <button type="button" aria-describedby="credit-search" onclick={() => retryWithMinimum(target)}>找超過 {result.plans[highest].credits} 學分的方案</button>

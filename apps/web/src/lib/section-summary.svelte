@@ -27,6 +27,10 @@
     /** Leave out what the page already states (a chosen school or term). */
     hideSchool?: boolean;
     hideTerm?: boolean;
+    /** Part of a list headed by the course, school and term: the 班次 is the title, on the teacher's line on narrow screens. */
+    sectionOnly?: boolean;
+    /** The heading above already states credits and 必選修, so narrow rows leave them out. */
+    creditsStated?: boolean;
     /** The page already says every section is synthetic. */
     hideDemo?: boolean;
     /** User-selected view showing meeting times without rooms or departments. Lists without a `lead` (search
@@ -60,7 +64,7 @@
   }
 
   let {
-    offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, seats,
+    offering, href = `/courses/${offering.id}`, linkLabel, heading = 'h3', hideSchool = false, hideTerm = false, sectionOnly = false, creditsStated = false, seats,
     hideDemo = false, compact = false, labels = true, hideClass = false, scheduleLimit = 2, lines: givenLines, teacherText, linkTeachers = true, selfName, showCredits = true, markLink = false, titleText, lead, actions, tags, extra
   }: Props = $props();
 
@@ -97,19 +101,19 @@
   const parts = (line: string) => line.split(' · ');
 </script>
 
-{#snippet titleContent()}{#if titleText}{@render titleText()}{:else}{offering.title}{/if}{/snippet}
+{#snippet titleContent()}{#if sectionOnly}{offering.classCode ? `班次 ${offering.classCode}` : offering.courseCode}{:else if titleText}{@render titleText()}{:else}{offering.title}{/if}{/snippet}
 {#snippet teacherContent(name: string)}{#if teacherText}{@render teacherText(name)}{:else}{name}{/if}{/snippet}
 {#snippet meeting(pieces: string[])}
   {#each pieces as part, at (at)}
     {#if at > 0}<span class="meeting-separator">{' · '}</span>{/if}<span class="part" class:room={at > 0}>
-      {#each part.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as segment, i (i)}
+      {#each part.split(/(（?\d{2}:\d{2}–\d{2}:\d{2}[）、]?)/u) as segment, i (i)}
         {#if i % 2}<span class="clock">{segment}</span>{:else}{segment}{/if}
       {/each}
     </span>
   {/each}
 {/snippet}
 
-<div class="section-summary" class:compact class:dense class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)}>
+<div class="section-summary" class:compact class:dense class:with-lead={Boolean(lead)} class:quiet-labels={!labels} class:self-page={Boolean(selfName)} class:section-only={sectionOnly} class:credits-stated={creditsStated}>
   {#if lead}<div class="lead">{@render lead()}</div>{/if}
   <div class="head">
     <svelte:element this={heading} class="title">
@@ -118,14 +122,16 @@
       {#if offering.isDemo && !hideDemo}<Badge label="示範" tone="demo" />{/if}
       {#if offering.active === false}<Badge label="已下架" tone="inactive" />{/if}
     </svelte:element>
-    <p class="meta">
+    {#if !sectionOnly || coTeachers.length || (!compact && offering.department)}<p class="meta">
+      {#if !sectionOnly}
       {#if !hideSchool}<span class="school">{compact ? schoolShort(offering.schoolName) : offering.schoolName}</span>{/if}
       {#if !hideTerm}<span class="mono">{offering.term}</span>{/if}
       {#if offering.classCode && !hideClass}<span>班次 <span class="mono">{offering.classCode}</span></span>{/if}
       <span class="mono code">{offering.courseCode}</span>
+      {/if}
       {#if coTeachers.length}<span>與 {coTeachers.join('、')} 合授</span>{/if}
       {#if !compact && offering.department}<span class="dept">{offering.department}</span>{/if}
-    </p>
+    </p>{/if}
     {#if tags}<div class="tags">{@render tags()}</div>{/if}
   </div>
   {#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -162,8 +168,6 @@
   .lead { grid-row: 1 / span 2; }
   .compact .lead { grid-row: 1; }
   .compact.with-lead .facts { grid-column: 1 / -1; gap: 0 var(--space-2); padding-inline-start: var(--space-2); }
-  .compact .line { display: inline; }
-  .compact .line + .line::before { content: '、'; }
   .compact .tags:empty, .compact .extra:empty { display: none; }
   .head { min-inline-size: 0; }
   .title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); margin: 0; font-size: var(--t-md); font-weight: 700; line-height: var(--leading-tight); }
@@ -240,13 +244,24 @@
     .dense .facts .named dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     /* One track length for the whole list, so shares compare between results. */
     .section-summary.dense .facts > .seats { display: grid; flex-basis: 100%; grid-template-columns: auto minmax(0, 1fr); }
-    .dense .when .line { display: block; }
-    .dense .when .line + .line::before { content: none; }
     @container (max-width: 15rem) {
       .section-summary.dense .facts > .seats { grid-template-columns: minmax(0, 1fr); }
     }
     .dense .seats :global(.seat-figure) { grid-template-columns: minmax(0, 1fr); }
     .dense .seats :global(.meter) { inline-size: 8rem; max-inline-size: 100%; }
+  }
+  /* A section under its course heading: 班次 and teacher share the first line, times and seats run under both. */
+  @container (max-width: 45.99rem) {
+    .section-summary.credits-stated .facts > .fact.credits { display: none; }
+    .section-summary.dense.section-only { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 var(--space-3); }
+    .section-summary.dense.section-only .facts { display: contents; }
+    .section-only.dense .head { grid-area: 1 / 1; }
+    .section-only.dense .actions { grid-area: 1 / 3 / span 3; }
+    .section-summary.dense.section-only .facts > .fact { grid-column: 1 / 3; font-size: var(--t-base); line-height: 1.45; }
+    .section-summary.dense.section-only .facts > .teachers { grid-area: 1 / 2; align-self: baseline; }
+    .section-summary.dense.section-only .facts > .when { grid-row: 2; }
+    .section-summary.dense.section-only .facts > .credits { grid-row: 3; }
+    .section-summary.dense.section-only .facts > .seats { grid-row: 4; }
   }
   @media (pointer: coarse) {
     @container (max-width: 45.99rem) { .dense { --hit: var(--target-min); } }

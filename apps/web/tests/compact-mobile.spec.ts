@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { displayMenu, setCompact } from './display-menu';
 
 /** 精簡顯示 on phones: more sections per screen, with the same facts, order and touch targets as the full view. */
-const toggle = (page: Page) => page.getByRole('button', { name: '精簡顯示' });
 const heights = (page: Page) => page.locator('.result').evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
@@ -18,8 +18,8 @@ async function search(page: Page, width: number, scale = 1) {
 }
 
 async function compactOn(page: Page) {
-  await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+  await setCompact(page, true);
+  await expect(displayMenu(page).locator('summary')).toHaveText('排序與顯示 學期新到舊・精簡');
   await expect(page.locator('.section-summary.compact').first()).toBeVisible();
 }
 
@@ -124,8 +124,8 @@ for (const [width, share, limit] of [[390, .64, 127], [320, .7, 200]] as const) 
     await expect(math.locator('.when')).toContainText('週二 第 3、4 節（10:10–11:00、11:10–12:00）');
     await expect(math.locator('.when')).toContainText('週四 第 3 節（10:10–11:00）');
     await expect(rows.filter({ hasText: '鐘點未確認' }).first()).toBeVisible();
-    await page.getByRole('button', { name: '完整顯示' }).click();
-    await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+    await setCompact(page, false);
+    await expect(displayMenu(page).locator('summary')).toHaveText('排序與顯示 學期新到舊');
     expect(await heights(page)).toEqual(full);
   });
 }
@@ -209,7 +209,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await search(page, 390);
     await compactOn(page);
     const row = page.getByRole('article').first();
-    await toggle(page).focus();
+    await displayMenu(page).locator('summary').focus();
     const title = row.locator('[data-offering]');
     for (let presses = 0; presses < 12 && !(await title.evaluate((el) => el === document.activeElement)); presses++) await page.keyboard.press('Tab');
     const ring = () => page.evaluate(() => {

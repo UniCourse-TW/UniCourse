@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { scheduleLines } from '../src/lib/schedule';
 import { API, DOWN, WEB } from './servers';
+import { displayMenu, openDisplay } from './display-menu';
 
 const teacher = `/instructors/nthu/${encodeURIComponent('王示範')}`;
 const department = `/schools/nthu/departments/${encodeURIComponent('示範數學系')}`;
@@ -16,7 +17,7 @@ test('an empty search says how many sections each wider scope would find', async
 
 test('floating menus close with Escape, which returns focus, and with a press outside', async ({ page }) => {
   await page.goto('/?term=all', { waitUntil: 'networkidle' });
-  const summary = page.locator('summary', { hasText: '分組' });
+  const summary = displayMenu(page).locator('summary');
   const group = page.getByRole('combobox', { name: '分組方式' });
   await summary.click();
   await group.focus();
@@ -131,8 +132,9 @@ test('search controls can be applied, and are described correctly, without JavaS
     await page.getByRole('combobox', { name: /^學期/ }).selectOption('115-1');
     await page.getByRole('search').getByRole('button', { name: '搜尋', exact: true }).click();
     await expect(page).toHaveURL(/term=115-1/);
+    await openDisplay(page);
     await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
-    await page.getByRole('button', { name: '套用排序' }).click();
+    await page.getByRole('button', { name: '套用排序與分組' }).click();
     await expect(page).toHaveURL(/sort=enrolled/);
   } finally {
     await context.close();

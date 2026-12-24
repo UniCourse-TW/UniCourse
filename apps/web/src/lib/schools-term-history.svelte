@@ -168,9 +168,10 @@
   .legend { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--ink-2); font-size: var(--t-sm); }
   .legend li { display: flex; align-items: center; gap: var(--space-1); }
   .legend i, dd i { display: inline-block; flex: none; inline-size: .75rem; block-size: .4rem; border-radius: var(--radius-pill); background: var(--partial-hatch), var(--partial-fill); }
+  /* Shades of one hue: a semester is not a category of its own, and the newest term keeps the strongest mark. */
   .legend .semester-key, .column { --semester-color: var(--series-1); }
-  .legend .second-semester, .column.second-semester { --semester-color: var(--series-2); }
-  .legend .summer-semester, .column.summer-semester { --semester-color: var(--series-3); }
+  .legend .second-semester, .column.second-semester { --semester-color: var(--seq-3); }
+  .legend .summer-semester, .column.summer-semester { --semester-color: var(--control-line); }
   .legend .semester-key { background: var(--semester-color); }
   .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   .charts.school { grid-template-columns: minmax(0, 1fr); }

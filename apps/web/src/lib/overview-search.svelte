@@ -20,6 +20,7 @@
   import Pagination from './ui/Pagination.svelte';
   import { detailsPopover } from './details-popover';
   import { displayValue } from './ui/format';
+  import { courseParts, type CoursePart, type TermPart } from './result-groups';
 
   let { schools, terms, search }: { schools: School[]; terms: string[]; search: Extract<PageData['content'], { kind: 'search' }> } = $props();
 
@@ -103,6 +104,7 @@
   let sortOptions = $derived(searchSorts.map(({ value, label }) => ({
     value, label: value === 'relevance' ? filters.query ? '關聯性' : '學期新到舊' : label
   })));
+  let sortLabel = $derived(sortOptions.find(({ value }) => value === filters.sort)?.label.replace(/^依|排序$|（.*）$/g, '') ?? '');
   let pendingFilters = $state(false);
   let formVersion = $state(0);
   /** One status for every state of the page: it stays mounted, so each change of the list is read out. */
@@ -170,7 +172,8 @@
 
   /** Where the student is in the list: the section they last used if it is on screen, otherwise the first one that is. */
   function readingAnchor(goingToShortlist: boolean) {
-    const titles = [...document.querySelectorAll<HTMLElement>('.results-list [data-offering], .preview [data-offering]')];
+    const titles = [...document.querySelectorAll<HTMLElement>('.results-list [data-offering], .preview [data-offering]')]
+      .filter((title) => !title.closest('details:not([open])'));
     const top = Math.max(0, document.querySelector('.list-head')?.getBoundingClientRect().bottom ?? 0);
     const onScreen = (title: HTMLElement) => {
       const row = (title.closest('article') ?? title).getBoundingClientRect();
@@ -182,6 +185,12 @@
       ?? titles.find(onScreen)
       ?? ((titles[0]?.getBoundingClientRect().top ?? 0) > top ? titles[0] : titles.at(-1));
     return place?.dataset.offering;
+  }
+
+  /** A section opened from an older term: that term is open again on the way back. */
+  function unfold(id: string | undefined) {
+    const fold = id && document.querySelector(`.results-list [data-offering="${id}"]`)?.closest<HTMLDetailsElement>('details.older');
+    if (fold) fold.open = true;
   }
 
   function focusSection(id: string | undefined, instructorPath?: string) {
@@ -229,13 +238,14 @@
     if (restore) {
       // Back to the remembered place: the same scroll position, focus on the result that was opened or in view.
       requestAnimationFrame(() => {
+        unfold(restore.anchor);
         window.scrollTo({ top: restore.scrollY, behavior: 'instant' });
         focusSection(restore.anchor, restore.instructorPath);
       });
     } else if (type === 'popstate' && from && from.url.pathname !== '/') {
       // The browser's own Back restores the scroll position but leaves the focus on the page body.
       const last = lastSearch();
-      if (last?.href === page.url.pathname + page.url.search) requestAnimationFrame(() => focusSection(last.anchor, last.instructorPath));
+      if (last?.href === page.url.pathname + page.url.search) requestAnimationFrame(() => { unfold(last.anchor); focusSection(last.anchor, last.instructorPath); });
     }
     refocusMenu();
     if (displayMenu?.open) {
@@ -256,7 +266,11 @@
 
   /** Several sections share a title, so the link's name says which one it opens. */
   function which(course: Offering) {
-    return `${course.title}（${course.schoolName} ${course.term}${course.classCode ? ` 班次 ${course.classCode}` : ''}${course.isDemo ? '，示範資料' : ''}）`;
+    return `${course.title}（${course.schoolName} ${course.term}${course.classCode ? ` 班次 ${course.classCode}` : ` ${course.courseCode}`}${course.isDemo ? '，示範資料' : ''}）`;
+  }
+  /** Under a course heading the row shows only its section, so the name starts with that and adds the rest. */
+  function whichSection(course: Offering) {
+    return `${course.classCode ? `班次 ${course.classCode}` : course.courseCode} ${course.title}（${course.schoolName} ${course.term}${course.isDemo ? '，示範資料' : ''}）`;
   }
   function keywordMatch(text: string) {
     const query = filters.query;
@@ -505,7 +519,7 @@
       </nav>
     </div>
   {:else}
-    <div class="result-top" class:short-sort={filters.query && filters.sort === 'relevance' && groupMode === 'none'}>
+    <div class="result-top">
       <div class="result-summary">
         {#if pending}
           <p class="range pending"><span class="spinner" aria-hidden="true"></span>正在搜尋…下方仍是上一批結果</p>
@@ -516,31 +530,30 @@
           <Pagination {url} page={search.page} {totalPages} label="班次分頁（結果前）" compact showPageWords />
         {/if}
       </div>
-      <FilterSelect name="sort" form="course-search" label={groupMode === 'none' ? '排序' : '組內排序'} options={sortOptions} allLabel={null} value={filters.sort}
-        onchange={(event) => applyMenu(event.currentTarget)} />
-      <noscript><button class="button secondary" form="course-search">套用排序</button></noscript>
+      <!-- How the list looks is one menu: its button says what is in use, and the results start one row higher. -->
       <details name="result-display" bind:this={displayMenu} {@attach detailsPopover}>
-        <summary>分組{#if facetEntries.length > 1}與{facetLabel}{/if}</summary>
+        <summary>排序與顯示 <span class="display-now">{[sortLabel, groupMode === 'title' ? '依課名分組' : groupMode === 'term' ? '依學期分組' : '', enhanced && compact ? '精簡' : ''].filter(Boolean).join('・')}</span></summary>
         <div class="display-options">
-          <label class="result-sort">分組方式 <select form="course-search" name="group" onchange={(event) => applyMenu(event.currentTarget)}>
-            <option value="" selected={groupMode === 'none'}>不分組</option>
-            <option value="title" selected={filters.group === 'title'}>依課名分組</option>
-            <option value="term" selected={filters.group === 'term'}>依學期分組</option>
-          </select></label>
-          <noscript><button class="button secondary" form="course-search">套用分組</button></noscript>
+          <div class="display-menus">
+            <FilterSelect name="sort" form="course-search" label={groupMode === 'none' ? '排序' : '組內排序'} options={sortOptions} allLabel={null} value={filters.sort}
+              onchange={(event) => applyMenu(event.currentTarget)} />
+            <FilterSelect name="group" form="course-search" label="分組方式" allLabel="不分組" value={filters.group ?? ''}
+              options={[{ value: 'title', label: '依課名' }, { value: 'term', label: '依學期' }]} onchange={(event) => applyMenu(event.currentTarget)} />
+            <noscript><button class="button secondary" form="course-search">套用排序與分組</button></noscript>
+            {#if enhanced && (courses.length > 1 || compact)}
+              <!-- Both views are named, and the current one is marked: neither has to be guessed from the other. -->
+              <div class="density" role="group" aria-label="顯示方式">
+                <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => setCompact(true)}>精簡</button>
+                <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => setCompact(false)}>完整</button>
+              </div>
+            {/if}
+          </div>
           {#if facetEntries.length > 1}
             <p><strong>本頁{facetLabel}</strong> {pendingFilters ? '選取後，和其他修改一起套用。' : `選取後篩選全部結果。`}</p>
             {@render facets()}
           {/if}
         </div>
       </details>
-      {#if enhanced && (courses.length > 1 || compact)}
-        <!-- Both views are named, and the current one is marked: neither has to be guessed from the other. -->
-        <div class="density" role="group" aria-label="顯示方式">
-          <button type="button" aria-label="精簡顯示" aria-pressed={compact} onclick={() => setCompact(true)}>精簡</button>
-          <button type="button" aria-label="完整顯示" aria-pressed={!compact} onclick={() => setCompact(false)}>完整</button>
-        </div>
-      {/if}
       <p class="imported-note" class:pinned class:solo={totalPages === 1}>名額為匯入時資料，非即時</p>
     </div>
     {#if pinned || totalPages > 1}
@@ -573,12 +586,19 @@
         {#if groupMode === 'title' && rows.length > 1}
           <section class="course-group" aria-label={key}>
             <h2 class="group-heading">{key} <span class="group-count">本頁 {new Set(rows.map(({ school }) => school)).size} 校、{rows.length} 班</span></h2>
-            {#each rows as course (course.id)}{@render resultItem(course, 'h3')}{/each}
+            {#each courseParts(rows) as part (part.term)}
+              {#if part.folded}
+                <details class="older">
+                  <summary>{part.term} 學期 <span class="group-count">{part.schools > 1 ? `${part.schools} 校、` : ''}{part.count} 班</span></summary>
+                  {@render termPart(part)}
+                </details>
+              {:else}{@render termPart(part)}{/if}
+            {/each}
           </section>
         {:else if groupMode === 'term'}
           <section class="course-group" aria-label={`${key} 學期`}>
             <h2 class="group-heading">{key} 學期 <span class="group-count">本頁 {rows.length} 班</span></h2>
-            {#each rows as course (course.id)}{@render resultItem(course, 'h3')}{/each}
+            {#each rows as course (course.id)}{@render resultItem(course, 'h3', true)}{/each}
           </section>
         {:else}
           {#each rows as course (course.id)}{@render resultItem(course, groupMode === 'none' ? 'h2' : 'h3')}{/each}
@@ -586,9 +606,21 @@
       {/each}
       {/key}
     </div>
-    {#snippet resultItem(course: Offering, level: 'h2' | 'h3')}
+    {#snippet termPart({ term, folded, parts }: TermPart)}
+      {#each parts as part (part.key)}
+        <h3 class="part-heading">
+          {#if !filters.school}<strong>{schoolShort(part.schoolName)}</strong>{/if}
+          {#if !folded && filters.term === 'all'}<span class="mono">{term}</span>{/if}
+          <span class="mono">{part.courseCode}</span>
+          {#if part.credits}<span>{part.credits}</span>{/if}
+        </h3>
+        {#each part.rows as course (course.id)}{@render resultItem(course, 'h4', true, part)}{/each}
+      {/each}
+    {/snippet}
+    {#snippet resultItem(course: Offering, level: 'h2' | 'h3' | 'h4', inTerm = false, part?: CoursePart)}
       <article class="result">
-        <SectionSummary {compact} hideDemo={allDemo} offering={course} linkLabel={which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={filters.term !== 'all'}
+        <SectionSummary {compact} hideDemo={allDemo} offering={course} linkLabel={part ? whichSection(course) : which(course)} heading={level} hideSchool={Boolean(filters.school)} hideTerm={inTerm || filters.term !== 'all'}
+          sectionOnly={Boolean(part)} creditsStated={Boolean(part?.credits)}
           scheduleLimit={1} linkTeachers markLink>
           {#snippet titleText()}<span class="course-title" title={course.title}>{@render markMatch(course.title)}</span>{/snippet}
           {#snippet teacherText(name: string)}{@render markMatch(name)}{/snippet}
@@ -652,6 +684,8 @@
   .result-top summary { min-height: var(--target-min); padding-inline: var(--space-1); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; }
   .result-top details[open] summary { color: var(--ink); }
   .display-options { display: grid; gap: var(--space-2); position: absolute; inset: 100% 0 auto auto; z-index: 3; width: min(24rem, 100%); max-block-size: min(26rem, 45vh); overflow: auto; padding: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-card); background: var(--panel-raised); color: var(--ink-2); font-size: var(--t-sm); }
+  .display-now { color: var(--ink-2); font-weight: 450; }
+  .display-menus { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .display-options p { margin: 0; text-wrap: pretty; }
   .quick-chip[aria-current] { background: var(--brand-wash); color: var(--brand-ink); }
   .quick-filters { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-1); margin: 0; font-size: var(--t-sm); }
@@ -670,8 +704,6 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
   /* Stale rows are inert while the next page loads: their buttons look it too. */
-  .result-sort { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
-  .result-sort select { min-block-size: var(--target-min); min-inline-size: 0; max-inline-size: 8.25rem; padding-inline: var(--space-1); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: inherit; }
   /* A match reads as emphasis, not as a selected or visited state. */
   mark { background: none; color: inherit; font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; text-decoration-color: color-mix(in srgb, var(--brand) 70%, transparent); }
   .mobile-jump.text-action { display: none; }
@@ -742,6 +774,16 @@
   .course-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .group-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); margin: 0; padding: var(--space-1) var(--space-3); border-block-end: 1px solid var(--line); background: var(--brand-wash); color: var(--ink); font-size: var(--t-base); line-height: var(--leading-tight); }
   .course-group:first-of-type .group-heading { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+  /* What the sections below share, once. */
+  .part-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin: 0; padding: var(--space-2) var(--space-3) var(--space-1); border-block-start: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
+  .part-heading strong { color: var(--ink); }
+  .part-heading .mono { font-family: var(--font-mono); }
+  .group-heading + .part-heading { border-block-start: 0; }
+  .part-heading + .result { border-block-start: 1px solid var(--line); }
+  .older { border-block-start: 1px solid var(--line); }
+  .older > summary { min-block-size: var(--target-min); padding-inline: var(--space-3); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+  .older > summary:hover { background: var(--hover-row); }
+  .older > summary:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
   .group-count { color: var(--ink-2); font-size: var(--t-sm); font-weight: 450; }
   .sort-link { display: inline-flex; align-items: center; gap: 2px; min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 650; text-decoration: none; }
   .sort-link span { font-size: var(--t-xs); font-weight: 500; }
@@ -770,8 +812,7 @@
   /* Large text: nothing is pinned, so the header and the key scroll with the list. */
   :global(html[data-large-text]) .list-head, :global(html[data-large-text]) .page-pin { position: static; box-shadow: none; }
   @media (max-width: 56rem) {
-    .result-top summary { white-space: nowrap; }
-    .result-summary { gap: 0 var(--space-2); flex-basis: 100%; }
+    .result-summary { gap: 0 var(--space-2); }
     .page-pin:not(.single) { display: flex; }
     .page-pin { align-items: center; gap: var(--space-2); margin-inline: calc(-1 * var(--space-1)); padding-inline: var(--space-1); border-block-end: 1px solid var(--line); background: var(--bg); box-shadow: 0 8px 8px -8px rgb(0 0 0 / 0.28); }
     .mobile-jump.text-action { display: inline-flex; flex: none; min-block-size: var(--target-min); margin-inline-start: auto; padding-inline: var(--space-1); font-size: var(--t-sm); }
@@ -780,7 +821,6 @@
     .result-footer.paged { justify-content: center; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
     .result-footer.paged .back-to-top { justify-content: center; flex-basis: 100%; }
     .result-footer :global(.compact details form) { position: static; border: 0; padding-inline: 0; }
-    .result-top > :global(.field) { max-inline-size: min(13.5rem, 67%); }
   }
   /* The same width at which the site header stops being sticky, and with it its own 候選 link. */
   @media (max-width: 39rem) {
@@ -800,7 +840,6 @@
     .has-results .result-actions { margin-inline-start: auto; }
     .has-results h1 span { font-size: var(--t-lg); }
     .result-top > details > summary { min-inline-size: var(--target-min); }
-    .result-top.short-sort > :global(.field) { flex: 1 1 max(6.75rem, 128px); min-inline-size: min(100%, max(6.75rem, 128px)); }
     :global(html[data-large-text]) .has-results { flex-wrap: wrap; gap: 0; }
     .toolbar { margin-block-start: var(--space-2); }
     .applied-word { display: none; }
@@ -813,7 +852,7 @@
     /* The context row carries the page range on phones. */
     .result-top { gap: 0 var(--space-2); }
     .result-summary { order: 1; flex-basis: auto; margin-inline-end: 0; }
-    .result-top > .imported-note { order: 1; flex-basis: 100%; }
+    .result-top > .imported-note { order: 1; margin-inline: auto 0; }
     .result-summary:not(:has(.pending)) { display: none; }
     .result-top summary { padding-inline: 0; }
     .empty-browse ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-2); }

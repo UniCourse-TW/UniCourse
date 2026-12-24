@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { equivalentSpelling, nearMisses, searchSuggestions } from '../src/lib/server/search-suggestion';
+import { displayMenu, openDisplay, setCompact } from './display-menu';
 
 test('a department draft survives school and term changes and is applied once', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -188,9 +189,9 @@ test('compact search results retain section links and restore details after a re
   await page.goto('/?school=nthu&term=all', { waitUntil: 'networkidle' });
   const rows = page.locator('.results-list');
   const first = rows.getByRole('article').first();
-  const control = page.getByRole('button', { name: '精簡顯示' });
+  const summary = displayMenu(page).locator('summary');
   const height = (await rows.boundingBox())!.height;
-  await control.click();
+  await setCompact(page, true);
   await expect(first.locator('.dept')).toHaveCount(0);
   await expect(first.locator('.teachers a').first()).toBeVisible();
   await expect(first.getByRole('button', { name: /加入候選/ })).toBeVisible();
@@ -198,10 +199,10 @@ test('compact search results retain section links and restore details after a re
   await first.locator('[data-offering]').click();
   await page.waitForURL(/\/courses\//);
   await page.goBack();
-  await expect(control).toHaveAttribute('aria-pressed', 'true');
+  await expect(summary).toContainText('精簡');
   await expect(first.locator('[data-offering]')).toBeFocused();
-  await page.getByRole('button', { name: '完整顯示' }).click();
-  await expect(control).toHaveAttribute('aria-pressed', 'false');
+  await setCompact(page, false);
+  await expect(summary).not.toContainText('精簡');
   await expect(first.locator('.dept')).toBeVisible();
 });
 
@@ -331,6 +332,7 @@ test('suggestions combine weekday, credits and school while preserving explicit 
 test('the exact instructor intersection remains a removable filter after sorting', async ({ page }) => {
   await page.goto('/?q=王示範+線性代數&term=115-1', { waitUntil: 'networkidle' });
   await page.getByRole('navigation', { name: '搜尋建議' }).getByRole('link').first().click();
+  await openDisplay(page);
   await page.getByRole('combobox', { name: '排序' }).selectOption('title');
   await expect(page).toHaveURL(/sort=title/);
   expect(new URL(page.url()).searchParams.get('instructor')).toBe('王示範');

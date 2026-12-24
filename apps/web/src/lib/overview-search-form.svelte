@@ -338,6 +338,9 @@
     @container (max-width: 16em) {
       form.foldable:not(.compact) > .keyword { grid-column: 1 / 3; }
       form.foldable:not(.compact) > .toggle-filters { grid-area: 2 / 1 / 3 / -1; }
+      /* Folded, the button leaves room for the applied conditions beside it. */
+      form.foldable:not(.compact, .expanded) > .toggle-filters { justify-self: start; inline-size: 5.5rem; }
+      form.foldable:not(.compact, .expanded) > .form-foot { grid-area: 2 / 1 / 3 / -1; margin-inline-start: calc(5.5rem + var(--space-2)); }
     }
   }
 </style>

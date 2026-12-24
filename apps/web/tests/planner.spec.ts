@@ -219,7 +219,7 @@ test('credit targets follow included sections and the highest returned credits o
   await expect(heading).toBeVisible();
   await expect(choice).toBeFocused();
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
-  await expect(results.locator('.decide')).toContainText(`方案 ${top} 已是這 ${first.plans.length} 份中最高的 5.5 學分`);
+  await expect(results.locator('.decide')).toContainText(`這 ${first.plans.length} 份中，方案 ${top} 學分最高：5.5 學分。`);
   // The comparison names the trade-offs of every plan and can open one from there.
   await results.getByRole('link', { name: /比較差異/ }).click();
   const compare = results.locator('#plan-compare');
@@ -288,7 +288,7 @@ test('a partial list offers a higher minimum without claiming the returned plans
   await page.getByLabel('希望避開早八').check();
   await solve(page);
   const decide = page.locator('.decide');
-  await expect(decide).toContainText('方案 2 已是這 2 份中最高的 3 學分');
+  await expect(decide).toContainText('這 2 份中，方案 2 學分最高：3 學分。');
   await page.getByRole('button', { name: /^方案 1/ }).click();
   await expect(decide).toContainText('方案 2 學分最高：3 學分 · 1 班 · 時間待確認');
   await expect(decide).toContainText('比方案 1 多 1 學分。');
@@ -1312,4 +1312,41 @@ test('when every plan repeats a course across schools, the reason compares what 
   } satisfies PlanResponse }));
   await solve(page);
   await expect(page.locator('.decide')).toContainText('方案 2 有 12 學分，但跨校同名課只算一門後，沒有比方案 1 多，所以先打開方案 1。');
+});
+
+test('equal credits are not called the highest, and one-section plans can be left out in one action', async ({ page }) => {
+  const [a, b] = await openPair(page, (ids) => ids.map((id) => ({ offeringIds: [id], credits: 3, score: 98, uncertain: false, explanations: [] })));
+  await solve(page);
+  const decide = page.locator('.decide');
+  await expect(decide).toContainText('2 份都是 3 學分，差在班次。符合條件的組合已全部列出。');
+  await expect(decide).not.toContainText('最高');
+  // Every combination is listed, so a higher minimum would only hide some of them.
+  await expect(decide.getByRole('button')).toHaveCount(0);
+  const total = Math.round((a.credits! + b.credits!) * 100) / 100;
+  const slots = [{ day: 1, start: 610, end: 660, campus: null, location: null, weeks: [1], dates: ['2026-09-07'] }];
+  await page.route('**/shortlist/plan/solve', (route) => route.fulfill({ headers: { 'cache-control': 'private, no-store' }, json: {
+    complete: false, examined: 9, reasons: [],
+    candidates: [a, b].map(({ id, school, courseCode }) => ({ id, school, courseCode, slots, uncertain: false, partialDates: false, warnings: [] })),
+    plans: [[a.id], [a.id, b.id]].map((offeringIds, i) => ({ offeringIds, credits: i ? total : a.credits!, score: 98, uncertain: false, explanations: [] }))
+  } satisfies PlanResponse }));
+  await page.getByRole('button', { name: '產生課表', exact: true }).click();
+  await expect(decide).toContainText('其中 1 份只有一班。');
+  const sent = page.waitForRequest('**/shortlist/plan/solve');
+  await decide.getByRole('button', { name: `只排兩班以上（至少 ${total} 學分）` }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ minCredits: total });
+});
+
+test('the pinned bar never leaves half a line of the form above the timetable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openPair(page, (ids) => ids.map((id) => ({ offeringIds: [id], credits: 3, score: 98, uncertain: false, explanations: [] })));
+  await solve(page);
+  const [bar, line, results] = await Promise.all(['#generate', '.stored', '#plan-results'].map((selector) => page.locator(selector).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const box = el.matches('.stored') ? range.getBoundingClientRect() : el.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom };
+  })));
+  expect(line.bottom).toBeLessThanOrEqual(bar.bottom - 6);
+  expect(bar.bottom).toBeLessThan(results.top);
+  expect(bar.top).toBeGreaterThanOrEqual(-1);
 });

@@ -102,6 +102,9 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   await compose.getByRole('radio', { name: '提問' }).check();
   await compose.getByLabel('標題').fill(title);
   await compose.getByLabel('內容', { exact: true }).fill('第一行\n<b>不是粗體</b>');
+  // The tag field takes text like its neighbours, so it must not look read-only.
+  const fill = (selector: string) => compose.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await fill('.tag-input')).toBe(await fill('input[name=title]'));
   await compose.getByLabel('標籤').fill('期中考, 線代');
   await compose.getByRole('button', { name: '發表', exact: true }).click();
 

@@ -111,7 +111,7 @@
   filter: none;
 }
 /* Read-only fields (a form in flight) use the same quiet look: muted fill, solid border, text at full contrast. */
-.cm-input:read-only:not(select) { color: var(--ink); background: var(--chip); border-style: solid; border-color: color-mix(in srgb, var(--control-line) 45%, var(--line)); }
+:is(input, textarea).cm-input:read-only { color: var(--ink); background: var(--chip); border-style: solid; border-color: color-mix(in srgb, var(--control-line) 45%, var(--line)); }
 /* Signing out is the quiet danger kind (red label, red-tinted outline), the same on every page. */
 .cm-btn.leave { color: var(--down) !important; background: var(--panel-raised); border-color: color-mix(in srgb, var(--down) 60%, var(--line)); }
 .cm-btn.leave:hover { background: color-mix(in srgb, var(--down) var(--status-tint), var(--panel-raised)); filter: none; }

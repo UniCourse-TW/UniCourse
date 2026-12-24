@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
+import type { Offering } from '@unicourse/api-client';
+import { courseParts } from '../src/lib/result-groups';
 import { API } from './servers';
+import { displayMenu, openDisplay } from './display-menu';
 
 test('focusing a partly scrolled-off save button clears the pinned result header', async ({ page }) => {
   await page.goto('/?term=all', { waitUntil: 'networkidle' });
@@ -38,9 +41,9 @@ test('searches Chinese titles, filters by school and opens the mobile details pa
   // No dash shorthand any more, so no key for it.
   await expect(page.getByText('—＝人數與名額都未公布', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('article')).toHaveCount(2);
-  await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('relevance');
+  await expect(page.locator('select[name=sort]')).toHaveValue('relevance');
   await page.waitForLoadState('networkidle');
-  const display = page.getByText('分組與學校', { exact: true });
+  const display = displayMenu(page).locator('summary');
   const schoolChips = page.getByRole('navigation', { name: '依學校縮小範圍' });
   await expect(schoolChips).toHaveCount(0);
   await display.click();
@@ -106,6 +109,7 @@ test('filters by term and shows snapshot v2 details', async ({ page }) => {
   await expect(page).toHaveURL(/[?&]term=all(&|$)/);
   await expect(page.locator('select[name=term]')).toHaveValue('all');
   await expect(page.getByRole('link', { name: '線性代數' })).toHaveCount(2);
+  await openDisplay(page);
   await page.getByRole('combobox', { name: /^排序/ }).selectOption('enrolled');
   await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
   await expect(page.locator('select[name="sort"]')).toHaveValue('enrolled');
@@ -192,13 +196,15 @@ test('uses one result list with a sticky column header and keeps all parts insid
   await seatsHeader.click();
   await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
   await expect(header.getByRole('link', { name: /^修課／名額\s*・修課人數高到低\s*（目前排序）$/ })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('enrolled');
+  await expect(displayMenu(page).locator('summary')).toContainText('修課人數高到低');
   await expect(page.getByRole('article').first()).toContainText('58 / 60');
-  await page.getByText(/^分組/).filter({ visible: true }).first().click();
+  await openDisplay(page);
   await page.getByRole('combobox', { name: '分組方式' }).selectOption('term');
   await expect(page.getByRole('heading', { level: 2, name: /^114-2 學期/ })).toContainText('本頁 1 班');
   await header.getByRole('link', { name: /^課程/ }).click();
+  await openDisplay(page);
   await expect(page.getByRole('combobox', { name: '組內排序' })).toHaveValue('title');
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/[?&]group=term(&|$)/);
   await expect(page.getByRole('heading', { level: 2, name: /^114-2 學期/ })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -271,6 +277,7 @@ test('submits a search and persists the SSR theme without JavaScript', async ({ 
     await page.getByRole('button', { name: '查全部學期', exact: true }).click();
     await expect(page.getByRole('heading', { name: '搜尋「資料」' })).toBeVisible();
     await expect(page.getByRole('combobox', { name: '學期' })).toHaveValue('all');
+    await openDisplay(page);
     await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
     await page.getByRole('button', { name: '搜尋', exact: true }).click();
     await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
@@ -311,11 +318,15 @@ test('school, term and sort menus keep the keyboard focus and the new result is 
   const status = page.locator('p.sr-only[role=status]');
   await expect(status).toContainText('全部學期');
   const sort = page.getByRole('combobox', { name: '排序' });
+  await openDisplay(page);
   await sort.focus();
   await sort.selectOption('enrolled');
   await expect(page).toHaveURL(/[?&]sort=enrolled(&|$)/);
   await expect(status).toContainText('依修課人數高到低');
-  await expect(sort).toBeFocused();
+  // The menu closes over the new order, and its button, which names that order, takes the focus.
+  await expect(sort).toBeHidden();
+  await expect(displayMenu(page).locator('summary')).toBeFocused();
+  await expect(displayMenu(page).locator('summary')).toContainText('修課人數高到低');
 
   const term = page.getByRole('combobox', { name: /^學期/ });
   await term.focus();
@@ -510,6 +521,7 @@ test('editing a department holds the sort and an empty result keeps its own retu
   await page.getByRole('button', { name: '篩選', exact: true }).click();
   await form.getByLabel('開課單位').fill('不存在的學系');
   await expect(form.getByRole('status')).toContainText('結果尚未更新');
+  await openDisplay(page);
   await page.getByRole('combobox', { name: '排序' }).selectOption('title');
   await expect(page).toHaveURL(start);
   await form.getByRole('button', { name: '套用篩選' }).click();
@@ -569,7 +581,7 @@ test('a school facet cannot silently submit a draft on the next menu change', as
   await filters.click();
   await form.getByRole('searchbox').fill('線性');
   await form.getByLabel('學分', { exact: true }).fill('6');
-  await page.locator('details[name=result-display] > summary').click();
+  await openDisplay(page);
   const applied = page.url();
   const facet = page.locator('.quick-filters a').first();
   const school = new URL((await facet.getAttribute('href'))!, applied).searchParams.get('school');
@@ -654,4 +666,75 @@ test('a direct home visit resumes the newest successful search and its reading p
   await link.click();
   await expect(page).toHaveURL(current);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+});
+
+test('sections of one title are read by term, then by course, and only a long group folds its older terms', () => {
+  const row = (term: string, school: string, courseCode: string, credits: number | null = 3) =>
+    ({ term, school, schoolName: school, courseCode, credits, requirement: 'required' }) as unknown as Offering;
+  const rows = [row('113-2', 'nthu', 'A'), row('115-1', 'nthu', 'A'), row('115-1', 'ntnu', 'B', 2), row('115-1', 'nthu', 'A'), row('115-1', 'ntnu', 'B', null)];
+  const [newest, older] = courseParts(rows);
+  expect([newest.term, newest.folded, newest.schools, newest.count]).toEqual(['115-1', false, 2, 4]);
+  expect([older.term, older.folded, older.schools, older.count]).toEqual(['113-2', true, 1, 1]);
+  // What the sections share is said above them only when all of them agree.
+  expect(newest.parts.map(({ courseCode, credits, rows }) => [courseCode, credits, rows.length])).toEqual([['A', '3 學分・必修', 2], ['B', null, 2]]);
+  expect(courseParts(rows.slice(0, 4)).map(({ folded }) => folded)).toEqual([false, false]);
+});
+
+test('a course group says what its sections share once, and returning to an older one opens its term again', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The fixtures hold two sections of this course: repeat the newer one on the way to the browser to make a long group.
+  await page.route('**/__data.json*', async (route) => {
+    const response = await route.fetch();
+    const lines = (await response.text()).split('\n').map((line) => {
+      if (!line.trim()) return line;
+      const message = JSON.parse(line);
+      for (const flat of [message.data, ...(message.nodes ?? []).map((node: { data?: unknown[] } | null) => node?.data)]) {
+        if (!Array.isArray(flat)) continue;
+        const result = flat.find((value) => value && typeof value === 'object' && 'courses' in value && 'total' in value);
+        const courses = result && flat[result.courses] as number[];
+        const newer = courses?.find((at: number) => flat[flat[at].term] === '115-1');
+        if (!courses || newer === undefined) continue;
+        for (let i = 0; i < 4; i++) courses.push(flat.push({ ...flat[newer], id: flat.push(String(9_000_000 + i)) - 1, classCode: flat.push(`9${i}`) - 1 }) - 1);
+      }
+      return JSON.stringify(message);
+    });
+    await route.fulfill({ response, body: lines.join('\n') });
+  });
+  await page.goto('/?q=線性代數&term=all', { waitUntil: 'networkidle' });
+  await openDisplay(page);
+  await page.getByRole('combobox', { name: '分組方式' }).selectOption('title');
+  const group = page.getByRole('region', { name: '線性代數' });
+  await expect(group.getByRole('heading', { level: 3 })).toHaveText(/^清華 115-1 DEMO201/);
+  await expect(group.getByRole('article')).toHaveCount(5);
+  const row = group.getByRole('article').last();
+  await expect(row.getByRole('heading', { level: 4 })).toHaveText('班次 93');
+  await expect(row.locator('.meta')).toHaveCount(0);
+  await expect(row.locator('.credits')).toBeHidden();
+  const older = group.locator('details.older');
+  await expect(older.locator('summary')).toHaveText('114-2 學期 1 班');
+  await older.locator('summary').click();
+  const title = older.locator('[data-offering]');
+  await expect(title).toHaveAccessibleName(/^班次 \S+ 線性代數（國立清華大學 114-2/);
+  // One line holds the section and its teacher, with a full target each.
+  const [name, teacher] = [(await title.boundingBox())!, (await older.locator('.teachers a').first().boundingBox())!];
+  expect(Math.min(name.height, teacher.height)).toBeGreaterThanOrEqual(43.9);
+  expect(Math.abs(name.y - teacher.y)).toBeLessThan(6);
+  expect(name.x + name.width).toBeLessThanOrEqual(teacher.x);
+  await title.click();
+  await page.waitForURL(/\/courses\/\d+/);
+  await page.getByRole('link', { name: /回到搜尋結果/ }).first().click();
+  await expect(older).toHaveAttribute('open', '');
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
+});
+
+test('large text keeps the filter button and the applied term on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '24px'; }));
+  await page.goto('/?q=線性代數', { waitUntil: 'networkidle' });
+  const button = (await page.getByRole('button', { name: '篩選', exact: true }).boundingBox())!;
+  const chip = (await page.getByRole('group', { name: '已套用的篩選' }).getByRole('link').first().boundingBox())!;
+  expect(Math.abs(button.y - chip.y)).toBeLessThan(4);
+  expect(button.x + button.width).toBeLessThanOrEqual(chip.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

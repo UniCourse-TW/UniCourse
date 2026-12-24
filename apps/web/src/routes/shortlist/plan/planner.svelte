@@ -6,6 +6,7 @@
   import { credits } from '$lib/format';
   import { offeringLabel, schoolShort, sectionCode, teachers } from '$lib/shortlist-format';
   import { meetingSummary } from '../offerings';
+  import ClockText from '$lib/clock-text.svelte';
   import Blocks from './blocks.svelte';
   import { clock, weekdays } from './calendar';
   import CreditNotice from './credit-notice.svelte';
@@ -106,7 +107,7 @@
 
   // The previous timetable is for comparison only. Save and export only an exact request match.
   let signature = $derived(JSON.stringify(request));
-  type Run = { signature: string; request: PlanRequest; total: number; result: PlanResponse };
+  type Run = { signature: string; request: PlanRequest; total: number; pair: number | null; result: PlanResponse };
   let feasible = $state.raw<Run>();
   let noPlans = $state.raw<Run>();
   // An empty answer explains the current conditions without replacing the last selected timetable.
@@ -215,7 +216,7 @@
     if (!previous) feasible = undefined;
     noPlans = undefined;
     const sent = signature;
-    const total = creditGuide.total;
+    const { total, pair } = creditGuide;
     controller = new AbortController();
     try {
       const response = await fetch('/shortlist/plan/solve', {
@@ -227,7 +228,7 @@
         failed = { signature: sent, restore, error: message || '排課服務暫時無法使用，請稍後再試。' };
       } else {
         const result: PlanResponse = await response.json();
-        const run = { signature: sent, request: JSON.parse(sent), total, result };
+        const run = { signature: sent, request: JSON.parse(sent), total, pair, result };
         if (result.plans.length) {
           const matched = restore ? result.plans.findIndex(({ offeringIds }) =>
             offeringIds.length === restore.length && offeringIds.every((id) => restore.includes(id))) : -1;
@@ -335,7 +336,7 @@
                   {#if !included}<span class="muted">未納入</span>{/if}
                   <p>{schoolShort(o.schoolName)} · {sectionCode(o)} · {credits(o.credits) ?? '學分未公布'}</p>
                   <p>{teachers(o) ?? '教師未公布'}</p>
-                  <p>{meetings || '時間待確認'}</p>
+                  <p><ClockText text={meetings || '時間待確認'} /></p>
                 </div>
                 <div class="switches">
                   <label class="tick"><input type="checkbox" aria-label={`納入 ${label}`} checked={included}
@@ -387,7 +388,7 @@
          This bar stays on screen while editing, and stays behind with the form once the results are in view. -->
     <div id="generate" class="submit" tabindex="-1">
       <div>
-        <strong aria-live="polite">{term} <span class="wide">學期 </span>· 納入 {request.offeringIds.length} 班 · 必留 {request.requiredIds.length} 班 <span class="priority">· {order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</span></strong>
+        <strong aria-live="polite">{term}<span class="wide">{' 學期'}</span>{' · '}納入 {request.offeringIds.length} 班<span class:wide={!request.requiredIds.length}>{' · '}必留 {request.requiredIds.length} 班</span><span class="wide">{' · '}{order === 'credits' ? '高學分優先' : settings.avoidEarly ? '少早八優先' : '天數少優先'}</span></strong>
         {#if inverted}<a href="#min-credits">修正學分範圍</a>
         {:else if settings.minCredits == null || settings.maxCredits == null}
           <a href="#min-credits">填寫學分範圍</a>
@@ -415,7 +416,7 @@
     </div>
   {/if}
   {#if completed && (result || previous)}
-    <Results result={completed.result} request={completed.request} {current} {term} creditGuide={{ total: completed.total }}
+    <Results result={completed.result} request={completed.request} {current} {term} creditGuide={{ total: completed.total, pair: completed.pair }}
       stale={!result} {pending} restorePrevious={previous ? restorePrevious : undefined} hasError={Boolean(error)}
       {exportable} {showMore} {showSections} {openPreferred} {retryWithMinimum} bind:index bind:order />
   {/if}

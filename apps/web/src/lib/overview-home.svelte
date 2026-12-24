@@ -261,6 +261,7 @@
           {:else if column.id === 'course'}<div class="rank-title">{@render courseTitle(course)}</div>
           {:else if column.id === 'school'}<span class="school-meta">{course.schoolName} <small>{course.courseCode}</small></span>{#if course.lastOffered && course.lastOffered !== defaultTerm}<small class="rank-period">最近開課 {course.lastOffered}</small>{/if}{#if course.isDemo}<Badge label="示範" tone="demo" />{/if}
           {:else if column.id === 'terms'}{displayValue(course.terms)}
+            {#if course.publishedCount < course.terms}<small class="rank-period">{course.publishedCount} 期有數值</small>{/if}
           {:else if column.id === 'enrollment'}{@render metric(course)}
           {:else if column.id === 'latest'}
             {@render latestValue(course)}
@@ -268,8 +269,7 @@
           {:else if column.id === 'change'}
             {@render changeValue(course)}
             <small class="rank-period">
-              {#if course.change !== null && course.previous}<span>{course.previous.term}</span>{/if}
-              <span>{course.publishedCount} 期有數值</span>
+              {#if course.change !== null && course.previous}<span>較 {course.previous.term}</span>{/if}
             </small>
           {/if}
         {/snippet}
@@ -415,7 +415,6 @@
   .school-meta small { margin-inline: var(--space-1); font-family: var(--font-mono); }
   .rank-number { color: var(--muted); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .rank-period { display: block; }
-  .rank-period > span + span { margin-inline-start: var(--space-1); }
   .up { color: var(--up); }
   .down { color: var(--down); }
   abbr { text-decoration: none; }

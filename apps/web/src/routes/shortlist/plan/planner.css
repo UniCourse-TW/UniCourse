@@ -80,7 +80,6 @@
    results below. Large text and short (landscape) screens leave it in the page; the jump links remain. */
 @media (max-width: 40rem) and (min-height: 30rem) {
   .uc-plan .wide { display: none; }
-  .uc-plan .priority { display: inline-block; }
   /* Everything before the action fits one screen: short rows, and details one tap away. */
   html:not([data-large-text]) .uc-plan :is(.settings, .choices, .more) h2 { font-size: var(--t-lg); }
   html:not([data-large-text]) .uc-plan .limits { gap: var(--space-2); margin-block: var(--space-1); }
@@ -104,6 +103,7 @@
     font-size: var(--t-sm);
   }
   html:not([data-large-text]) .uc-plan .submit > div { flex: 1 1 0; min-inline-size: 0; }
+  html:not([data-large-text]) .uc-plan .submit strong { display: block; }
   html:not([data-large-text]) .uc-plan .submit .primary { flex: none; inline-size: auto; max-inline-size: 55%; padding-inline: var(--space-4); font-size: var(--t-md); }
   /* A focused control scrolls clear of the bar. */
   html:not([data-large-text]) .uc-plan fieldset :is(a, button, input, select, summary) { scroll-margin-block-end: 8rem; }
@@ -122,16 +122,20 @@
       position: sticky;
       order: -1;
       inset-block-start: 0;
-      margin-block: var(--space-2);
+      /* No margin below: at the end of the form the bar then covers the last line instead of leaving half of it. */
+      margin-block: var(--space-2) 0;
       z-index: 4;
       flex-wrap: nowrap;
       padding-block: var(--space-2);
       border: 1px solid var(--brand-ring);
       box-shadow: 0 8px 12px -10px rgb(0 0 0 / 0.3);
     }
+    html:not([data-large-text]) .uc-plan #plan-settings > fieldset { margin-block-start: var(--space-2); }
+    html:not([data-large-text]) .uc-plan .stored { padding-block-end: var(--space-2); }
     html:not([data-large-text]) .uc-plan .submit .primary { flex: none; inline-size: auto; }
     html:not([data-large-text]) .uc-plan fieldset :is(a, button, input, select, summary, h2, section) { scroll-margin-block-start: 7rem; }
   }
   /* Keep the submit action in reach when the result has just received focus. */
-  .uc-plan #plan-results { scroll-margin-block-start: 5rem; }
+  /* Clear of the bar, and far enough below the form that no half line of it shows between the two. */
+  .uc-plan #plan-results { margin-block-start: var(--space-8); scroll-margin-block-start: 5rem; }
 }

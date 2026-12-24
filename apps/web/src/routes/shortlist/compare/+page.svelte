@@ -162,11 +162,10 @@
   }
 
   /** Whether the sections can be taken together, said once for the whole comparison. */
-  let together = $derived.by(() => {
+  let verdict = $derived.by(() => {
     const columns = (kind: CompareNote['kind']) => notes.filter((note) => note.kind === kind)
       .map((note) => note.offeringIds.map((id) => items.findIndex(({ offering }) => offering.id === id)));
     const { clashes, open, clear } = clashSummary(items.map(({ offering }) => offering), week, columns('schedule_overlap'), columns('schedule_unknown').flat());
-    if (!clashes.length && !open.length) return [];
     const list = (indexes: number[]) => indexes.map((index) => letters[index]).join('、');
     // Alone in its term: nothing above is about it.
     const apart = items.flatMap(({ offering }, i) => items.some((other, j) => j !== i && other.offering.term === offering.term) ? [] : [i]);
@@ -176,11 +175,12 @@
     return [
       ...clashes.map(([i, j]) => ({ tone: 'warn', text: `${letters[i]} 與 ${letters[j]} 上課時間重疊` })),
       ...(open.length ? [{ tone: 'open', text: `${list(open)} 時間待確認` }] : []),
-      ...(!clear.length ? [] : all ? [{ tone: 'clear', text: `${list(rest)} ${rest.length > 2 ? '彼此' : ''}未見重疊` }]
-        : clear.map(([i, j]) => ({ tone: 'clear', text: `${letters[i]} 與 ${letters[j]} 未見重疊` }))),
-      ...(terms.length > 1 ? [{ tone: 'clear', text: apart.length ? `${list(apart)} 為不同學期，未比對` : '不同學期的班次未互相比對' }] : [])
+      ...(!clear.length ? [] : all ? [{ tone: 'clear', text: `${list(rest)} 已知時段${rest.length > 2 ? '彼此' : ''}未見重疊` }]
+        : clear.map(([i, j]) => ({ tone: 'clear', text: `${letters[i]} 與 ${letters[j]} 已知時段未見重疊` }))),
+      ...(terms.length > 1 ? [{ tone: 'apart', text: apart.length ? `${list(apart)} 為不同學期，未比對` : '不同學期的班次未互相比對' }] : [])
     ];
   });
+  let questioned = $derived(verdict.some(({ tone }) => tone === 'warn' || tone === 'open'));
   /** Rows the glance table already states in full. Phones do not repeat them further down. */
   let covered = $derived(new Set(['credits', 'requirement', ...(items.every(({ offering }) => offering.instructors.length < 2) ? ['teacher'] : [])]));
 
@@ -455,7 +455,7 @@
    */
   function split(rows: Row[]) {
     // A clash or an open question points at the times, so they stay in full even when every section shares them.
-    const kept = (row: Row) => row.key === 'schedule' && together.length > 0;
+    const kept = (row: Row) => row.key === 'schedule' && questioned;
     if (differencesOnly) return { shown: rows.filter((row) => !same(row) || kept(row)), folded: [] };
     const folded = rows.filter((row) => !row.matchLabel && same(row) && !kept(row));
     return { shown: rows.filter((row) => !folded.includes(row)), folded };
@@ -906,6 +906,13 @@
 
     <div class="desktop">
       {#if needsCandidates}<p class="limit-note save-hint" id="compare-save-wide" tabindex="-1">先在要保留的班次旁按「加入」，再換班。</p>{/if}
+      {#if verdict.length}
+        <!-- The answer first; the table below is where it comes from. -->
+        <div class="verdict">
+          <strong id="verdict-title">時段</strong>
+          <ul aria-labelledby="verdict-title">{#each verdict as { tone, text } (text)}<li class={tone}>{text}</li>{/each}</ul>
+        </div>
+      {/if}
       <div class="table-scroll" role="region" aria-label="班次比較表">
         <table class="grid">
           <caption class="sr-only">並排比較 {items.length} 個班次；欄是班次，列是比較項目</caption>
@@ -989,9 +996,9 @@
         <caption>重點對照</caption>
         <thead><tr role="row"><td></td>{#each items as item, index (item.offering.id)}<th role="columnheader" scope="col"><span class="letter tiny" aria-hidden="true">{letters[index]}</span><span class="cell-name" aria-hidden="true">{tags[index]}</span><span class="sr-only">{letters[index]} {offeringLabel(item.offering)}</span></th>{/each}</tr></thead>
         <tbody>
-          {#if together.length}
+          {#if verdict.length}
             <tr role="row" class="together"><th role="rowheader" scope="row">{#if week.days.length}<a href="#p-schedule">時段<span class="sr-only">，看各日時段</span> <span aria-hidden="true">↓</span></a>{:else}時段{/if}</th><td role="cell" colspan={items.length}>
-              {#each together as { tone, text } (text)}<span class={tone}>{text}</span>{/each}
+              {#each verdict as { tone, text } (text)}<span class={tone}>{text}</span>{/each}
             </td></tr>
           {/if}
           {#each glance as row (row.label)}
@@ -1219,6 +1226,14 @@
   .grid .shared .series-data ul { justify-content: center; }
   .grid tbody:last-child tr:last-child :is(th, td) { border-block-end: 0; }
   .save-hint { margin: 0; color: var(--ink-2); font-size: var(--t-base); }
+  .verdict { display: flex; align-items: baseline; gap: var(--space-4); margin-block-end: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); font-size: var(--t-md); }
+  .verdict strong { flex: none; color: var(--ink-2); font-size: var(--t-base); }
+  .verdict ul { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin: 0; padding: 0; list-style: none; }
+  .verdict .warn, .verdict .open { font-weight: 650; }
+  .verdict .warn { color: var(--ink); }
+  .verdict .warn::before { content: '⚠ '; color: var(--warn); }
+  .verdict .open::before { content: '? '; color: var(--warn); }
+  .verdict .clear::before { content: '✓ '; color: var(--up); }
   .desktop .save-hint { margin-block-end: var(--space-3); }
   .phone, .p-jump, .shared-title, .key-bar, .glance, .back > .on-phone, .notes .on-phone { display: none; }
   @media (pointer: coarse) {

@@ -472,6 +472,24 @@ test('the glance table separates a clash, an open question and times it cannot r
     // 「未定」 is published, so only the section without any time says 「未公布」.
     await expect(row('上課日')).toHaveText(['二、四', '見下方', '未公布']);
   }
+  // Wide screens open with the same answer, above the table.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const verdict = page.getByRole('list', { name: '時段' });
+  await expect(verdict.getByRole('listitem')).toHaveText(['B、C 時間待確認']);
+  await expect(verdict).toBeInViewport();
+});
+
+test('sections that do not meet are said to be clear, as far as their known times go', async ({ page }) => {
+  const [first, , , older] = await fourIds(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(compareUrl([first, older]), { waitUntil: 'networkidle' });
+  const verdict = page.getByRole('list', { name: '時段' }).getByRole('listitem');
+  await expect(verdict).toHaveText(['A、B 為不同學期，未比對']);
+  const { courses } = await (await page.request.get(`${API}/api/courses/search?term=115-1&limit=50`)).json() as { courses: { id: string; school: string; schedule: { day: number }[] | null }[] };
+  const timed = courses.filter(({ school, schedule }) => ['nthu', 'nycu'].includes(school) && schedule?.length);
+  const other = timed.find(({ id, schedule }) => id !== first && !schedule!.some(({ day }) => [2, 4].includes(day)))!;
+  await page.goto(compareUrl([first, other.id]), { waitUntil: 'networkidle' });
+  await expect(verdict).toHaveText(['A、B 已知時段未見重疊']);
 });
 
 test('two sections that share every time keep the times their clash points at', async ({ page }) => {
