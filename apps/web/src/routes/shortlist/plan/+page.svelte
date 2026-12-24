@@ -97,8 +97,8 @@
   {:else}
     <ErrorState level={2} title="暫時無法讀取候選班次資料" description={`已讀到清單中的 ${data.saved} 個班次編號，但讀不到課名、學分與上課時間，所以不能排課。${terms}請稍後再試一次。`} {retryHref} />
     {#if offline}
-      <OfflineList list={offline} title={`上次讀到的班次摘要（${offline.items.length}／${data.saved} 班）`}
-        note="恢復前只能查看教師與上課時間，不能排課或匯出。資料可能已變動，請以恢復後的內容為準。" />
+      <div class="kept"><OfflineList list={offline} title={`上次讀到的班次摘要（${offline.items.length}／${data.saved} 班）`}
+        note="恢復前只能查看教師與上課時間，不能排課或匯出。資料可能已變動，請以恢復後的內容為準。" /></div>
     {/if}
   {/if}
 {:else if !data.offerings.length}
@@ -137,6 +137,7 @@
   p { margin-block-start: var(--space-1); color: var(--ink-2); font-size: var(--t-base); }
   .latest { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); color: var(--muted); font-size: var(--t-sm); }
   .scope { overflow-wrap: anywhere; }
+  .kept { margin-block-start: var(--space-4); }
   .latest a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   @media (min-width: 60rem) {
     header { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); }

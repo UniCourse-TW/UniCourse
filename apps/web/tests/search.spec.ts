@@ -792,3 +792,26 @@ test('applying the phone filters folds the panel, also when nothing was changed'
   await expect(panel).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('article').first()).toBeInViewport({ ratio: 1 });
 });
+
+test('filters sent while a new order is still loading replace it and fold the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const held = Promise.withResolvers<void>();
+  await page.route((url) => url.pathname.endsWith('__data.json') && !url.searchParams.has('day', '2'), async (route) => {
+    await held.promise;
+    await route.continue().catch(() => {});
+  });
+  await openDisplay(page);
+  await page.getByRole('combobox', { name: '排序' }).selectOption('enrolled');
+  await expect(page.locator('.range.pending')).toBeVisible();
+  const panel = page.locator('.toggle-filters');
+  await panel.click();
+  await page.getByRole('combobox', { name: '星期' }).selectOption('2');
+  // The button reads 「搜尋中…」 while the first search is under way.
+  await page.locator('.advanced-apply').click();
+  await expect(page).toHaveURL(/day=2/);
+  await expect(panel).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('結果尚未更新')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: '已套用的篩選' })).toContainText('週二');
+  held.resolve();
+});

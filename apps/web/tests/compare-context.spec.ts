@@ -249,7 +249,7 @@ for (const [width, height] of [[390, 844], [1280, 700]]) {
     await back.first().click();
     await expect(page).toHaveURL(`${compareUrl(ids, true)}#course-${ids[1]}`);
     await expect(page.getByRole('button', { name: '顯示全部' })).toBeVisible();
-    if (width === 390) await expect(page.locator('details:has(> #compare-candidates)')).toHaveAttribute('open', '');
+    if (width === 390) await expect(page.locator('details:has(#compare-candidates)')).toHaveAttribute('open', '');
     await expect(title).toBeFocused();
     expect(Math.abs((await title.boundingBox())!.y - before)).toBeLessThan(3);
   });
@@ -552,4 +552,62 @@ test('a section alone in its term is said not to be compared beside a finding ab
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(compareUrl([id('115-1', '線性代數'), id('115-1', '藝術與人文導論'), id('114-2', '線性代數')]), { waitUntil: 'networkidle' });
   await expect(page.locator('.together td span')).toHaveText(['B 時間待確認', 'C 為不同學期，未比對']);
+});
+
+test('the browser Back button opens the same folds and returns to the same height', async ({ page }) => {
+  const ids = await requiredIds(page);
+  await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(compareUrl(ids), { waitUntil: 'networkidle' });
+  await openTimes(page);
+  for (const name of ['歷年資料', '班次資訊與操作']) await page.locator('.p-fold > summary').filter({ hasText: name }).click();
+  const title = page.locator(`[data-course="${ids[1]}"]:visible`);
+  await title.evaluate((link) => scrollBy(0, link.getBoundingClientRect().top - 360));
+  const before = (await title.boundingBox())!.y;
+  await title.click();
+  await expect(page.getByRole('heading', { level: 1, name: '微積分' })).toBeVisible();
+  await page.goBack();
+  await expect(title).toBeVisible();
+  await expect.poll(async () => Math.abs((await title.boundingBox())!.y - before)).toBeLessThan(3);
+  await expect(page.locator('#p-schedule .meet').first()).toBeVisible();
+  await expect(page.locator('#p-trend')).toBeVisible();
+  await expect(page.locator('#p-reviews')).toBeHidden();
+});
+
+test('a total that covers part of the terms says how many in the glance table', async ({ page }) => {
+  const [first, second] = await fourIds(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().addCookies([{ name: 'uc_shortlist', value: `${first}.${second}`, domain: '127.0.0.1', path: '/' }]);
+  // Every synthetic course publishes all of its terms, so one of them loses four on the way to the browser.
+  await page.route('**/shortlist/compare/__data.json*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as { nodes: ({ data?: unknown[] } | null)[] };
+    for (const node of body.nodes) {
+      const data = node?.data;
+      const course = data?.find((value): value is Record<string, number> => Boolean(value) && typeof value === 'object' && 'enrolledTerms' in value!);
+      if (data && course) { course.terms = data.push(5) - 1; course.enrolledTerms = data.push(1) - 1; }
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/shortlist', { waitUntil: 'networkidle' });
+  await page.locator('.compare-top').getByRole('button', { name: '比較所選 2 班' }).click();
+  const cells = page.getByRole('table', { name: '重點對照' }).getByRole('row', { name: /^歷年人次/ }).getByRole('cell');
+  await expect(cells.first()).toContainText('1/5 期');
+  await expect(cells.last()).not.toContainText('期');
+});
+
+test.describe('jumps without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('every shortcut opens the part it names', async ({ page }) => {
+    const ids = await requiredIds(page);
+    await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [name, part] of [['歷年', '#p-history'], ['評價', '#p-links'], ['班次資訊與操作', '#compare-candidates'], ['上課時間地點', '#p-schedule .meet']]) {
+      await page.goto(compareUrl(ids));
+      await expect(page.locator(part).first()).toBeHidden();
+      await page.getByRole('navigation', { name: '跳到比較項目' }).getByRole('link', { name, exact: true }).click();
+      await expect(page.locator(part).first()).toBeInViewport();
+    }
+  });
 });

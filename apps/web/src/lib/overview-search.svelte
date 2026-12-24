@@ -157,8 +157,17 @@
   }
 
   let displayMenu = $state<HTMLDetailsElement>();
-  /** The search under way came from the display menu, which leaves the filter panel as it is. */
+  /** The search under way came from the display menu, which leaves the filter panel as it is. Judged again at every
+   *  submit: a search that replaces an unfinished one never sees that one arrive. */
   let byMenu = false;
+  let applying = false;
+  onMount(() => {
+    const note = ({ target }: SubmitEvent) => {
+      if (target instanceof HTMLFormElement && target.id === 'course-search') byMenu = applying;
+    };
+    document.addEventListener('submit', note, true);
+    return () => document.removeEventListener('submit', note, true);
+  });
   function closeDisplay() {
     if (!displayMenu?.open) return;
     const restoreFocus = displayMenu.contains(document.activeElement);
@@ -167,8 +176,9 @@
   }
   /** A new order or grouping: out of the way at once, so the list and its 「正在搜尋」 are in view while it loads. */
   function applyDisplay(event: Event & { currentTarget: HTMLSelectElement }) {
-    byMenu = !pendingFilters;
+    applying = true;
     applyMenu(event.currentTarget);
+    applying = false;
     // A keyboard choice is applied as the focus leaves the menu: let it arrive first.
     if (!pendingFilters) requestAnimationFrame(closeDisplay);
   }
@@ -267,7 +277,6 @@
     }
     refocusMenu();
     closeDisplay();
-    byMenu = false;
     if (type === 'form') {
       requestAnimationFrame(() => {
         // Changing a select preserves its own focus. Explicit submission hands off to the results or the input to fix.

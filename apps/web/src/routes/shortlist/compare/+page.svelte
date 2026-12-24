@@ -45,9 +45,16 @@
     replaceState(url, page.state);
   }
   /** The browser's own Back button returns to the same view too. */
-  export const snapshot: Snapshot<{ differencesOnly: boolean; showCandidates: boolean }> = {
-    capture: () => ({ differencesOnly, showCandidates }),
-    restore: (value) => ({ differencesOnly, showCandidates } = value)
+  const folds = () => [...document.querySelectorAll<HTMLDetailsElement>('.phone details')];
+  export const snapshot: Snapshot<{ differencesOnly: boolean; showCandidates: boolean; open: boolean[]; top: number }> = {
+    capture: () => ({ differencesOnly, showCandidates, open: folds().map((fold) => fold.open), top: scrollY }),
+    restore: async (value) => {
+      ({ differencesOnly, showCandidates } = value);
+      await tick();
+      // The router has scrolled already, while everything was still folded.
+      folds().forEach((fold, i) => { fold.open = value.open[i] ?? fold.open; });
+      scrollTo({ top: value.top, behavior: 'instant' });
+    }
   };
   let needsCandidates = $derived(items.length >= 2 && !data.shortlist.unavailable && !data.shortlist.ids.length);
   let changeHref = $derived(items.length >= 2 ? `/shortlist?pick=${items.map(({ offering }) => offering.id).join('.')}` : '/shortlist');
@@ -189,7 +196,7 @@
 
   /** The facts most choices turn on, one short value each. Full times, rooms and counts follow below. */
   let glance = $derived.by(() => {
-    const cell = (text: string | null | undefined) => ({ text: text || '未公布', missing: !text, warn: false });
+    const cell = (text: string | null | undefined, note = '') => ({ text: text || '未公布', note, missing: !text, warn: false });
     const days = items.map((_, index) => {
       const listed = week.days.filter(({ meetings }) => meetings.some((meeting) => meeting.index === index)).map(({ day }) => weekday(day).replace('週', ''));
       // Published words without a readable weekday are not 「未公布」: they are printed in full below.
@@ -198,7 +205,7 @@
     });
     const rows = [
       { key: 'teacher', label: '教師', cells: items.map(({ offering: { instructors } }) => cell(instructors.length > 1 ? `${instructors[0]}等 ${instructors.length} 位` : instructors[0])) },
-      { key: 'days', label: '上課日', cells: days.map(cell) },
+      { key: 'days', label: '上課日', cells: days.map((text) => cell(text)) },
       { key: 'seats', label: '滿額率', cells: items.map(({ seats }) => {
         const ratio = fillRatio(seats.enrolled, seats.capacity);
         if (ratio == null && seats.enrolled != null && seats.capacity != null && !seats.enrolled) return { ...cell('無法計算'), missing: true };
@@ -207,8 +214,9 @@
       { key: 'credits', label: '學分', cells: items.map(({ offering }) => cell(offering.credits == null ? null : displayValue(offering.credits))) },
       { key: 'requirement', label: '必選修', cells: items.map(({ offering }) => cell(requirement(offering))) },
       // The history and the reviews are folded below: one figure each says whether they are worth opening.
-      { key: 'history', label: '歷年人次', cells: items.map(({ course }) => cell(course.enrolledTotal == null ? null : displayValue(course.enrolledTotal))) },
-      ...(noRatings ? [] : [{ key: 'ratings', label: '站內評價', cells: items.map(({ ratings }) => ratings.count ? cell(`★ ${averageScore(ratings.average)}`) : { ...cell('尚無'), missing: true }) }]),
+      { key: 'history', label: '歷年人次', cells: items.map(({ course }) => cell(course.enrolledTotal == null ? null : displayValue(course.enrolledTotal),
+        course.enrolledTotal != null && course.enrolledTerms < course.terms ? `${course.enrolledTerms}/${course.terms} 期` : '')) },
+      ...(noRatings ? [] : [{ key: 'ratings', label: '站內評價', cells: items.map(({ ratings }) => ratings.count ? cell(`★ ${averageScore(ratings.average)}`, `${ratings.count} 則`) : { ...cell('尚無'), missing: true }) }]),
       ...(noArticles ? [] : [{ key: 'external', label: '外站討論', cells: items.map((item) => articleCount(item) ? cell(`${articleCount(item)} 篇`)
         : { ...cell(item.external.indexed ? '0 篇' : '未收錄'), missing: !item.external.indexed }) }])
     ];
@@ -1003,7 +1011,7 @@
             <tr role="row" id={row.key === 'teacher' && covered.has('teacher') ? 'p-teacher' : undefined}><th role="rowheader" scope="row">{row.label}</th>{#each row.cells as cell, index (index)}
               {@const id = items[index].offering.id}
               <td role="cell" data-letter={letters[index]} data-name={tags[index]} class:warn={cell.warn} class:missing={cell.missing} id={row.key === 'teacher' && covered.has('teacher') ? teacherAnchor(id) : undefined}>
-                {#if row.key === 'teacher' && covered.has('teacher') && !cell.missing}{@render teacherCell(items[index])}{:else}{cell.text}{/if}
+                {#if row.key === 'teacher' && covered.has('teacher') && !cell.missing}{@render teacherCell(items[index])}{:else}{cell.text}{#if cell.note}{' '}<small>{cell.note}</small>{/if}{/if}
               </td>
             {/each}</tr>
           {/each}
@@ -1011,8 +1019,9 @@
       </table>
       {#each groups as group (group.key)}
         {@const parts = split(group.rows.filter((row) => !covered.has(row.key)))}
-        <section class="p-group" aria-labelledby={`p-${group.key}`}>
-          {#snippet title()}<h2 tabindex="-1" id={`p-${group.key}`}>{group.title}{#if courseTag(group.rows)}<span class="match-tag">{courseTag(group.rows)}</span>{/if}{#if group.note}<span class="group-note">{group.note}</span>{/if}</h2>{/snippet}
+        {@const fold = group.key === 'reviews' || (group.key === 'course' && parts.shown.some((row) => row.key === 'history'))}
+        <section class="p-group" aria-labelledby={fold ? `${group.key}-title` : `p-${group.key}`}>
+          {#snippet title()}<h2 {...(fold ? { id: `${group.key}-title` } : { id: `p-${group.key}`, tabindex: -1 })}>{group.title}{#if courseTag(group.rows)}<span class="match-tag">{courseTag(group.rows)}</span>{/if}{#if group.note}<span class="group-note">{group.note}</span>{/if}</h2>{/snippet}
           {#snippet fullRows()}
             {#if !parts.shown.length && !parts.folded.length}
               <div class="p-row">{group.rows.every(same) ? '這組項目全部相同' : '差異都在上方的重點對照'}</div>
@@ -1047,10 +1056,11 @@
               </div>
             {/if}
           {/snippet}
-          {#if group.key === 'reviews' || (group.key === 'course' && parts.shown.some((row) => row.key === 'history'))}
+          {#if fold}
+            <!-- The jump target is inside, so that a browser without scripting opens the fold around it. -->
             <details class="p-fold">
               <summary>{@render title()}</summary>
-              {@render fullRows()}
+              <div id={`p-${group.key}`} tabindex="-1">{@render fullRows()}</div>
             </details>
           {:else}
             {@render title()}
@@ -1059,13 +1069,15 @@
         </section>
       {/each}
       <!-- Full names, course links and the add/drop actions follow the values they would push off the first screen. -->
-      <section class="p-group" aria-labelledby="compare-sections">
+      <section class="p-group" aria-labelledby="sections-title">
         <details class="p-fold" bind:open={showCandidates}>
-        <summary><h2 tabindex="-1" id="compare-sections">班次資訊與操作<span class="group-note">完整名稱、學校頁{items.length > 2 ? '、不比這班' : ''}</span></h2></summary>
+        <summary><h2 id="sections-title">班次資訊與操作<span class="group-note">完整名稱、學校頁{items.length > 2 ? '、不比這班' : ''}</span></h2></summary>
+        <div id="compare-sections" tabindex="-1">
         {#if needsCandidates}<p class="p-row save-hint" id="compare-save" tabindex="-1">先在要保留的班次旁按「加入」，再換班。</p>{/if}
         <ol class="cands" id="compare-candidates" aria-label="比較的班次">
           {#each items as item, index (item.offering.id)}<li class="cand">{@render candidate(item, index, true)}</li>{/each}
         </ol>
+        </div>
         </details>
       </section>
     </div>
@@ -1261,6 +1273,10 @@
     .p-fold > summary::after { content: '▾'; margin-inline-start: auto; }
     .p-fold[open] > summary::after { content: '▴'; }
     .p-fold > summary:focus-visible { outline-offset: -3px; }
+    /* A jump lands on the content: leave room for the heading it belongs to. */
+    .p-fold > [id] { scroll-margin-block-start: calc(var(--key-height, 6.75rem) + 4.5rem); }
+    .p-fold > [id]:focus-visible { outline-offset: -3px; }
+    .glance small { color: var(--ink-2); font-size: var(--t-xs); font-weight: 450; white-space: nowrap; }
     .p-fold h2 { flex: 1; padding-inline: 0; background: none; }
     .p-row h3 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
     /* One letter column for the whole row, so charts and meters below each other start at the same x. */
