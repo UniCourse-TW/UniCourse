@@ -1399,6 +1399,10 @@ test('a phone shows the first section early, with hours, unknowns and both actio
     await page.goto('/shortlist', { waitUntil: 'networkidle' });
     const first = page.locator(`#item-${current}`);
     expect((await first.boundingBox())!.y).toBeLessThan(before);
+    const search = (await page.locator('.top .return').boundingBox())!;
+    expect(Math.min(search.width, search.height)).toBeGreaterThanOrEqual(44);
+    const title = (await page.locator('.top .head').boundingBox())!;
+    expect(search.x).toBeGreaterThanOrEqual(title.x + title.width);
     await expect(first).toBeInViewport({ ratio: 1 });
     // One action for the ticks, before the list. Planning takes a whole term, so its link names the term and its sections.
     const compare = page.locator('.compare-top').getByRole('button', { name: '比較所選 4 班' });

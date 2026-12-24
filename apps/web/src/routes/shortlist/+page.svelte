@@ -614,6 +614,9 @@
       @media (max-width: 24rem) {
         .top:has(.total):not(:has(.dek)) .head { column-gap: var(--space-2); }
         .top:has(.total):not(:has(.dek)) :global(.return.fallback svg) { display: none; }
+        /* The link keeps a full target: the title gives way first. */
+        .top:has(.total):not(:has(.dek)) { grid-template-columns: auto minmax(var(--target-min), 1fr); }
+        .top:has(.total):not(:has(.dek)) :global(.return.fallback) { min-inline-size: var(--target-min); }
       }
     }
   }
