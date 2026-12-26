@@ -3,6 +3,13 @@ import { scheduleSlots, unverifiedMatches } from '../src/lib/schedule';
 import { clockSpans } from '../src/routes/shortlist/compare/week';
 import { API } from './servers';
 
+test('only times decoded from school text carry the inference label', () => {
+  const source = { school: 'nthu', term: '115-1', scheduleText: 'M1;未定', schedule: null };
+  const time = '週一 第 1 節（08:00–08:50）';
+  expect(scheduleSlots(source).map(({ time }) => time)).toEqual(['週一（原文推讀） 第 1 節（08:00–08:50）', '未定']);
+  expect(scheduleSlots({ ...source, schedule: [{ day: 1, periods: ['1'] }] })[0].time).toBe(time);
+});
+
 test('cross-school clocks retain period codes, breaks and unverified terms', () => {
   const time = (school: string, periods: string[], term = '115-1') =>
     scheduleSlots({ school, scheduleText: null, schedule: [{ day: 2, periods }] }, term)[0].time;

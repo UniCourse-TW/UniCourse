@@ -632,8 +632,10 @@
 
 {#snippet missingText(text = '未公布')}<span class="missing">{text}</span>{/snippet}
 
-{#snippet teacherCell(item: CompareItem)}
-  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a class="teacher" href={`${instructorHref(item.offering.school, name)}?${compareQuery(item.offering.id)}`} data-teacher={item.offering.id}
+{#snippet teacherCell(item: CompareItem, wide = false)}
+  {@const id = item.offering.id}
+  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a class="teacher" id={wide && index === 0 ? teacherAnchor(id, true) : undefined}
+    href={`${instructorHref(item.offering.school, name)}?${compareQuery(id)}${wide && !enhanced ? '&link=wide-teacher' : ''}`} data-teacher={id}
     onclick={(event) => rememberPosition(teacherAnchor(item.offering.id), event.currentTarget.getBoundingClientRect().top)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
 {/snippet}
 

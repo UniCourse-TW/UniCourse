@@ -5,7 +5,7 @@ import { weekday } from './format';
 export interface ScheduleSlot { time: string; location?: string }
 
 type Source = Pick<Offering, 'schedule' | 'scheduleText'> & Partial<Pick<Offering, 'school' | 'term'>>;
-interface Slot { day: number; periods: string[]; location?: string }
+interface Slot { day: number; periods: string[]; location?: string; inferred?: true }
 
 const dayCodes = 'MTWRFSU';
 
@@ -99,7 +99,7 @@ function decodeLine(line: string): Slot[] | null {
     const day = dayCodes.indexOf(letter) + 1;
     byDay.set(day, [...(byDay.get(day) ?? []), ...periods]);
   }
-  return [...byDay].map(([day, periods]) => ({ day, periods, location }));
+  return [...byDay].map(([day, periods]) => ({ day, periods, location, inferred: true }));
 }
 
 /** Monday to Sunday, then by time of day. */
@@ -139,12 +139,16 @@ export function periodTimes(school: string | undefined, term: string, codes: str
   return { periods, times, clocks: times.every(Boolean) ? times.join('、') : null };
 }
 
+export function meetingDay(slot: Slot) {
+  return weekday(slot.day) + (slot.inferred ? '（原文推讀）' : '');
+}
+
 /** Only published timetables for the given semester may supply a clock time. */
 export function scheduleSlots(source: Source, compareTerm?: string, compact = false): ScheduleSlot[] {
   const { school, term } = source;
   return meetings(source).map((slot) => {
     if (typeof slot === 'string') return { time: compareTerm ? `${slot}（鐘點未確認）` : slot };
-    const day = weekday(slot.day);
+    const day = meetingDay(slot);
     const timetable = compareTerm ?? term;
     const { periods, clocks, times } = periodTimes(school, timetable ?? '', slot.periods);
     if (compact && !clocks) {

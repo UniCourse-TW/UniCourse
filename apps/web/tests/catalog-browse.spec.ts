@@ -172,8 +172,8 @@ test('meetings read from Monday to Sunday in each school\'s own period order', (
   expect(lines('ntu', [3, 'A 10'])).toEqual(['週三 第 10、A 節']);
   // A label whose place in the day is unknown stays as published, in the published order.
   expect(lines('nycu', [5, '5 X 3'])).toEqual(['週五 第 5、X、3 節']);
-  // Raw text agrees with the structured form; text in another form is not touched.
-  expect(scheduleLines({ school: 'nycu', schedule: null, scheduleText: 'R5n 示範館101;Mn' })).toEqual(['週一 12:20–13:10', '週四 12:20–13:10、第 5 節 · 示範館101']);
+  // Decoded lines keep their source label; text in another form is not touched.
+  expect(scheduleLines({ school: 'nycu', schedule: null, scheduleText: 'R5n 示範館101;Mn' })).toEqual(['週一（原文推讀） 12:20–13:10', '週四（原文推讀） 12:20–13:10、第 5 節 · 示範館101']);
   expect(scheduleLines({ school: 'nycu', schedule: null, scheduleText: '時間未定（另行公告）' })).toEqual(['時間未定（另行公告）']);
 });
 

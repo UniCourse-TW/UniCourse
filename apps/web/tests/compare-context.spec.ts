@@ -431,6 +431,20 @@ test.describe('without JavaScript', () => {
     await expect(page).toHaveURL(`${compareUrl(ids)}#wide-course-${ids[0]}`);
   });
 
+  test('desktop teacher filters return to the visible teacher without scripts', async ({ page }) => {
+    const ids = await requiredIds(page);
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await page.goto(compareUrl(ids, true));
+    const teacher = page.locator(`.desktop [data-teacher="${ids[1]}"]`);
+    await teacher.click();
+    await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
+    await page.getByRole('button', { name: '套用' }).click();
+    await page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).first().click();
+    await expect(page).toHaveURL(`${compareUrl(ids, true)}#wide-teacher-${ids[1]}`);
+    await expect(page.locator(':target')).toBeVisible();
+    await expect(teacher).toBeInViewport({ ratio: 1 });
+  });
+
   test('a course link returns directly to its section without scripts', async ({ page }) => {
     const ids = await requiredIds(page);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -860,7 +874,10 @@ for (const javaScriptEnabled of [true, false]) test(`a teacher opened from a com
     await page.locator(`.key [data-key="${ids[1]}"]`).click();
     const back = page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).first();
     await expect(back).toHaveAttribute('href', `${compareUrl(ids, true)}#key-${ids[1]}`);
-    await page.locator('.people').getByRole('link', { name: '林範例' }).click();
+    const teacher = page.locator('.people').getByRole('link', { name: '林範例' });
+    const historyTeacher = page.locator('.name-links').getByRole('link', { name: '林範例' });
+    await expect(historyTeacher).toHaveAttribute('href', (await teacher.getAttribute('href'))!);
+    await (javaScriptEnabled ? historyTeacher : teacher).click();
     await expect(page).toHaveURL(new RegExp(`/instructors/.*from=${ids[1]}`));
     // Narrowing the list twice keeps both ways back.
     await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');

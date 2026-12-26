@@ -9,6 +9,7 @@
     rows: HistoryRow[];
     /** The offering this page shows; its link becomes「本頁」. */
     currentId: string;
+    compareQuery?: string;
     school: string;
     courseCode: string;
     /** Rows shown before「查看全部」. */
@@ -17,7 +18,7 @@
     own?: { enrolled: number | null; capacity: number | null };
   }
 
-  let { rows, currentId, school, courseCode, initialRows = 5, own }: Props = $props();
+  let { rows, currentId, compareQuery, school, courseCode, initialRows = 5, own }: Props = $props();
 
   let slots = $derived(historySlots(rows));
   let numbers = $derived(rows.flatMap((row) => [row.enrolled, row.capacity]).filter((value): value is number => value != null));
@@ -353,7 +354,7 @@
                 <!-- Teacher links stay above the full-row section link on phones. -->
                 <span class="name-links">
                   {#each row.instructors as name, i (name)}
-                    {#if i > 0}<span class="separator">、</span>{/if}<a href={instructorHref(school, name)}>{name}</a>
+                    {#if i > 0}<span class="separator">、</span>{/if}<a href={instructorHref(school, name) + (compareQuery ? `?from=${currentId}&${compareQuery}` : '')}>{name}</a>
                   {:else}<span class="muted">未公布</span>{/each}
                   {#if row.instructorCount > row.instructors.length}
                     <span class="separator">，</span><a class="others" href={termSearch(row.term)} title={`${row.term} 全部 ${row.instructorCount} 位教師`}>另 {displayValue(row.instructorCount - row.instructors.length)} 位<span aria-hidden="true">&nbsp;→</span></a>

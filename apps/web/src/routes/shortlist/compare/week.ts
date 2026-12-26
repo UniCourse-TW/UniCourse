@@ -1,5 +1,5 @@
 import type { Offering } from '@unicourse/api-client';
-import { meetings, periodTimes, timesFrom, unverifiedMatches } from '$lib/schedule';
+import { meetings, periodTimes, unverifiedMatches } from '$lib/schedule';
 
 export type WeekOffering = Pick<Offering, 'school' | 'term' | 'schedule' | 'scheduleText'>;
 
@@ -40,7 +40,6 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
   const unlisted: Week['unlisted'] = [];
   offerings.forEach((offering, index) => {
     const slots = meetings(offering);
-    const inferred = timesFrom(offering) === 'data' ? undefined : { inferred: true as const };
     if (!slots.length) unlisted.push({ index, text: null });
     for (const slot of slots) {
       if (typeof slot === 'string') {
@@ -48,6 +47,7 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
         continue;
       }
       const { day, location } = slot;
+      const inferred = slot.inferred ? { inferred: true as const } : undefined;
       const { periods, times, clocks } = periodTimes(offering.school, offering.term, slot.periods);
       // In mixed slots keep verified periods in the comparison, and flag only the unknown codes.
       const mixed = !clocks && times.some(Boolean);
@@ -142,7 +142,7 @@ export interface ClashSummary {
   clashes: [number, number][];
   /** Sections whose own time leaves a question: unreadable, unchecked, or a clock nobody verified. */
   open: number[];
-  /** Pairs of the other sections that could be compared and do not meet. */
+  /** Pairs that could be compared and do not meet, even if another pair is uncertain. */
   clear: [number, number][];
 }
 
@@ -156,20 +156,21 @@ export function clashSummary(offerings: Pick<Offering, 'school' | 'term'>[], wee
   const unread = new Set([...unknown, ...week.unlisted.map(({ index }) => index)]);
   const known = [...sameSchool, ...week.days.flatMap(({ overlaps }) => overlaps.flatMap(({ pair, inferred }) => inferred ? [] : [pair]))];
   const clashes: [number, number][] = [];
-  const checked: [number, number][] = [];
+  const clear: [number, number][] = [];
   const open = new Set<number>();
   const inferred = new Set(week.days.flatMap(({ meetings }) => meetings.flatMap((meeting) => meeting.inferred ? [meeting.index] : [])));
   for (let i = 0; i < offerings.length; i++) for (let j = i + 1; j < offerings.length; j++) {
     if (offerings[i].term !== offerings[j].term) continue;
-    for (const index of [i, j]) if (unread.has(index) || inferred.has(index)) open.add(index);
+    const uncertain = [i, j].filter((index) => unread.has(index) || inferred.has(index));
     if (offerings[i].school !== offerings[j].school) {
       for (const { meetings } of week.days) {
         const both = meetings.filter(({ index }) => index === i || index === j);
-        if (new Set(both.map(({ index }) => index)).size > 1) for (const { index, pending } of both) if (pending) open.add(index);
+        if (new Set(both.map(({ index }) => index)).size > 1) for (const { index, pending } of both) if (pending) uncertain.push(index);
       }
     }
+    for (const index of uncertain) open.add(index);
     if (known.some((group) => group.includes(i) && group.includes(j))) clashes.push([i, j]);
-    else checked.push([i, j]);
+    else if (!uncertain.length) clear.push([i, j]);
   }
-  return { clashes, open: [...open].sort((a, b) => a - b), clear: checked.filter((pair) => !pair.some((index) => open.has(index))) };
+  return { clashes, open: [...open].sort((a, b) => a - b), clear };
 }

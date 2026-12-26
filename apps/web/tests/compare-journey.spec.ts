@@ -233,9 +233,11 @@ test('a question stays with the section whose time causes it, and nothing unread
   expect(summary(pair)).toEqual({ clashes: [], open: [], clear: [[0, 1]] });
   expect(summary(pair, [[0, 1]])).toEqual({ clashes: [[0, 1]], open: [], clear: [] });
   expect(summary(pair, [], [1])).toEqual({ clashes: [], open: [1], clear: [] });
+  // A third section on the same day needs clocks for cross-school comparisons only.
+  expect(summary([...pair, section('nthu', [[1, ['3']]])])).toEqual({ clashes: [], open: [0, 1], clear: [[0, 1]] });
   // One unverified clock at another school does not hide that the other three were compared.
   const four = [section('nthu', [[3, ['3']]]), section('nthu', [[2, ['4']]]), section('ntnu', [[3, ['3']]]), section('nycu', [[3, ['7']]])];
-  expect(summary(four)).toEqual({ clashes: [], open: [2], clear: [[0, 1], [0, 3], [1, 3]] });
+  expect(summary(four)).toEqual({ clashes: [], open: [2], clear: [[0, 1], [0, 3], [1, 2], [1, 3]] });
   // A clash with one section, a question about another.
   expect(summary([section('nthu', [[3, ['2']]]), section('nycu', [[3, ['2']]]), none])).toEqual({ clashes: [[0, 1]], open: [2], clear: [] });
 });

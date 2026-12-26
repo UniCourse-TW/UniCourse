@@ -33,10 +33,10 @@ export function readCompareOrigin(params: URLSearchParams): CompareOrigin | null
   return { ids, differences: params.get('diff') === '1', at };
 }
 
-export const teacherAnchor = (id: string) => `teacher-${id}`;
+export const teacherAnchor = (id: string, wide = false) => `${wide ? 'wide-' : ''}teacher-${id}`;
 export const courseAnchor = (id: string, wide = false) => `${wide ? 'wide-' : ''}course-${id}`;
 
-export function compareReturnHref({ ids, differences, at }: CompareOrigin, target: 'teacher' | 'course' | 'wide-course' | 'key' = 'teacher') {
+export function compareReturnHref({ ids, differences, at }: CompareOrigin, target: 'teacher' | 'wide-teacher' | 'course' | 'wide-course' | 'key' = 'teacher') {
   return `${compareHref(ids, differences)}#${target}-${at}`;
 }
 

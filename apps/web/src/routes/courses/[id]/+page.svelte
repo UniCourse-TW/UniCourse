@@ -358,7 +358,7 @@
     {#if !history.available}
       <p class="notice">歷年開課暫時無法取得，先列出本學期。</p>
     {/if}
-    <CourseHistory rows={history.rows} currentId={course.id} school={course.school} courseCode={course.courseCode} own={{ enrolled: course.enrolled ?? null, capacity }} />
+    <CourseHistory rows={history.rows} currentId={course.id} compareQuery={data.compare?.query} school={course.school} courseCode={course.courseCode} own={{ enrolled: course.enrolled ?? null, capacity }} />
     {#if history.available && history.rows.length === 1}
       <p class="muted small">目前只收錄到這一期，之後匯入其他學期後會在這裡畫出歷年修課人數。</p>
     {/if}

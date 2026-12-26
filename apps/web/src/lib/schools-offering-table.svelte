@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Offering, RatingStats } from '@unicourse/api-client';
-  import { isHttpUrl, requirement, weekday } from '$lib/format';
+  import { isHttpUrl, requirement } from '$lib/format';
   import { instructorHref } from '$lib/overview-paths';
   import ClockText from '$lib/clock-text.svelte';
-  import { meetings, periodTimes, scheduleSlots, sharedRoom } from '$lib/schedule';
+  import { meetingDay, meetings, periodTimes, scheduleSlots, sharedRoom } from '$lib/schedule';
   import { nearlyFull } from '$lib/course-history';
   import SeatFigure from '$lib/seat-figure.svelte';
   import { reportedCapacity } from '$lib/schools-offerings';
@@ -84,7 +84,7 @@
     const known = slots.filter((slot) => typeof slot !== 'string');
     const rooms = [...new Set(known.map(({ location }) => location ?? ''))];
     if (rooms.length > 1) return undefined;
-    return [[known.map(({ day, periods }) => `${weekday(day)} 第 ${periodTimes(row.school, row.term, periods).periods.join('、')} 節`).join('，'), rooms[0]].filter(Boolean).join(' · ')];
+    return [[known.map((slot) => `${meetingDay(slot)} 第 ${periodTimes(row.school, row.term, slot.periods).periods.join('、')} 節`).join('，'), rooms[0]].filter(Boolean).join(' · ')];
   }
 
   function groupLabel(group: Offering[]) {

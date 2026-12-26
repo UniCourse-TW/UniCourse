@@ -107,7 +107,7 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   await expect(page.getByRole('list', { name: '115-1 學期開課班次' }).getByText('餘 2')).toBeVisible();
   await termLinks.getByRole('link', { name: '114-2' }).click();
   await expect(page).toHaveURL(/[?&]term=114-2/);
-  await expect(page.getByRole('list', { name: '114-2 學期開課班次' }).getByText(/週一 第 3、4 節/)).toBeVisible();
+  await expect(page.getByRole('list', { name: '114-2 學期開課班次' }).getByText(/週一（原文推讀） 第 3、4 節/)).toBeVisible();
 
   await page.getByRole('link', { name: '王示範', exact: true }).first().click();
   await expect(page).toHaveURL(`/instructors/nthu/${encodeURIComponent('王示範')}`);
@@ -304,7 +304,7 @@ test('keeps school and department navigation usable without JavaScript', async (
     await page.getByRole('link', { name: '示範數學系' }).click();
     await page.getByRole('navigation', { name: '切換學期' }).getByRole('link', { name: '114-2' }).click();
     await expect(page).toHaveURL(/[?&]term=114-2/);
-    await expect(page.getByRole('region', { name: '114-2 學期課表' }).getByText(/週一 第 3、4 節/).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: '114-2 學期課表' }).getByText(/週一（原文推讀） 第 3、4 節/).filter({ visible: true })).toBeVisible();
   } finally {
     await context.close();
   }
