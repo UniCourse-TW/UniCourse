@@ -192,6 +192,26 @@ test('a mixed meeting keeps its known overlap and flags only the unverified peri
   expect(day.shifted).toEqual([]);
 });
 
+test('a time read from published text can hint at an overlap, but never settles one', () => {
+  const raw = (school: string, scheduleText: string, term = '115-1') => ({ school, term, schedule: null, scheduleText }) as WeekOffering;
+  const read = (sections: WeekOffering[], cross = true) => {
+    const week = compareWeek(sections, cross);
+    return { overlaps: week.days.flatMap(({ overlaps }) => overlaps), summary: clashSummary(sections, week, [], sections.flatMap(({ schedule }, i) => schedule ? [] : [i])) };
+  };
+  // Across schools: the same minutes, but one side is only text.
+  expect(read([raw('nthu', 'T3 示範館'), section('nycu', [[2, ['3']]])]))
+    .toEqual({ overlaps: [{ pair: [0, 1], time: '10:10–11:00', inferred: true }], summary: { clashes: [], open: [0], clear: [] } });
+  // Within a school the API compares structured data only, so the shared period is a hint here.
+  expect(read([section('nthu', [[2, ['3', '4']]], '114-2'), raw('nthu', 'T3T4', '114-2')], false))
+    .toEqual({ overlaps: [{ pair: [0, 1], time: '第 3、4 節', inferred: true }], summary: { clashes: [], open: [1], clear: [] } });
+  // Another period, another term, and text nobody can read: no hint, and never 「未見重疊」.
+  expect(read([raw('nthu', 'T4'), section('nycu', [[2, ['3']]])])).toEqual({ overlaps: [], summary: { clashes: [], open: [0], clear: [] } });
+  expect(read([raw('nthu', 'T3', '114-2'), section('nycu', [[2, ['3']]])])).toEqual({ overlaps: [], summary: { clashes: [], open: [], clear: [] } });
+  expect(read([raw('nthu', '時間未定'), section('nycu', [[2, ['3']]])]).overlaps).toEqual([]);
+  // Structured times on both sides stay a finding.
+  expect(read([section('nthu', [[2, ['3']]]), section('nycu', [[2, ['3']]])]).summary).toEqual({ clashes: [[0, 1]], open: [], clear: [] });
+});
+
 test('removing the other school keeps verified parts of a mixed meeting', () => {
   const own = [section('nthu', [[3, ['2', 'X']]]), section('nthu', [[3, ['3']]])];
   const before = compareWeek([...own, section('nycu', [[3, ['2']]])], true).days[0];

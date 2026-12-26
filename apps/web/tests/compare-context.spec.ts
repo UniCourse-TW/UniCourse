@@ -345,7 +345,7 @@ test('the comparison, course and search ways back stay separate on a teacher pag
   await page.goto(`${teacher}?from=${ids[0]}&${new URLSearchParams(compareFields({ ids, differences: false, at: ids[0] }))}`, { waitUntil: 'networkidle' });
   await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
   await expect(page).toHaveURL(/[?&]term=114-2/);
-  await expect(page.getByRole('link', { name: /^回到 線性代數/ })).toHaveAttribute('href', `/courses/${ids[0]}`);
+  await expect(page.getByRole('link', { name: /^回到 線性代數/ })).toHaveAttribute('href', `/courses/${ids[0]}?${new URLSearchParams(compareFields({ ids, differences: false, at: ids[0] }))}`);
   await expect(page.getByRole('link', { name: /回到搜尋結果\s*：「線性」/ })).toBeVisible();
   await expect(page.getByRole('link', { name: '回到並排比較（4 班）' }).first()).toHaveAttribute('href', `${compareUrl(ids)}#teacher-${ids[0]}`);
   // Anything but plain offering IDs offers no way back, and is not carried along by the filters.
@@ -714,7 +714,7 @@ test('a missing quota hides no headcount, and two sections open with their times
 });
 
 /** Opens a comparison of the two sections with `change` applied to what the browser receives. */
-async function openChanged(page: Page, ids: string[], change: (offerings: Record<string, number>[], put: (value: unknown) => number) => void) {
+async function openChanged(page: Page, ids: string[], change: (offerings: Record<string, number>[], put: (value: unknown) => number, unknown: (...offerings: Record<string, number>[]) => void) => void) {
   await page.context().addCookies([{ name: 'uc_shortlist', value: ids.join('.'), domain: '127.0.0.1', path: '/' }]);
   await page.route('**/shortlist/compare/__data.json*', async (route) => {
     const response = await route.fetch();
@@ -722,7 +722,13 @@ async function openChanged(page: Page, ids: string[], change: (offerings: Record
     for (const node of body.nodes) {
       const data = node?.data;
       const offerings = data?.filter((value): value is Record<string, number> => Boolean(value) && typeof value === 'object' && 'courseCode' in value! && 'schedule' in value!) ?? [];
-      if (data && offerings.length >= 2) change(offerings, (value) => data.push(value) - 1);
+      if (!data || offerings.length < 2) continue;
+      const put = (value: unknown) => data.push(value) - 1;
+      const comparison = data.find((value): value is Record<string, number> => Boolean(value) && typeof value === 'object' && 'notes' in value! && 'items' in value!);
+      const notes = () => data[comparison!.notes] as number[];
+      const kind = (note: number) => data[(data[note] as { kind: number }).kind];
+      // The API's own note for sections without structured times, in place of the one about the fixtures.
+      change(offerings, put, (...sections) => (data[comparison!.notes] = notes().filter((note) => kind(note) !== 'schedule_unknown')) && notes().push(put({ kind: put('schedule_unknown'), offeringIds: put(sections.map(({ id }) => id)), terms: put([]), periods: put([]), day: put(null) })));
     }
     await route.fulfill({ response, json: body });
   });
@@ -814,4 +820,73 @@ test('a section without a clock also names the ones that meet that day in other 
     }
   });
   await expect(page.locator('.verdict')).toContainText('C 鐘點未確認，與 A 在週二同節次，與 B 在週二也無法比對');
+});
+
+test('times read from published text are a hint to check, not a clash and not unreadable', async ({ page }) => {
+  const { courses } = await (await page.request.get(`${API}/api/courses/search`, { params: { term: '115-1', limit: '50' } })).json() as { courses: { id: string; school: string }[] };
+  const pair = ['nthu', 'nycu'].map((school) => courses.find((course) => course.school === school)!.id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openChanged(page, pair, ([text, data], put, unknown) => {
+    Object.assign(text, { schedule: put(null), scheduleText: put('T3 示範館') });
+    Object.assign(data, { schedule: put([put({ day: put(2), periods: put([put('3')]) })]), scheduleText: put(null) });
+    // Something equal, so the differences view has a row to leave out.
+    for (const section of [text, data]) section.credits = put(3);
+    unknown(text);
+  });
+  const answer = 'A 時段由校方原文推讀，與 B 在週二可能重疊，請核對';
+  const glance = page.getByRole('table', { name: '重點對照' });
+  await expect(page.locator('.together td span')).toHaveText([answer]);
+  await expect(glance.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '上課時間' }) }).getByRole('cell')).toHaveText([/^二 10:10–11:00\s*原文推讀$/, '二 10:10–11:00']);
+  await expect(page.locator('#p-schedule')).toContainText('A、B 10:10–11:00 可能重疊');
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const main = page.locator('main');
+    await expect(main.getByText(answer, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    for (const claim of ['上課時間重疊', '無法檢查', '時間待確認']) await expect(main.getByText(claim).filter({ visible: true }), `${width}px ${claim}`).toHaveCount(0);
+    expect(await noSideScroll(page)).toBe(true);
+  }
+  // The reading is explained once among the notes, and stays in the differences view.
+  await page.locator('.desktop .notes summary').click();
+  await expect(page.locator('.desktop .notes')).toContainText(/A（.+） 的時段由校方原文推讀，尚未核實，重疊提示僅供核對。/);
+  await page.getByRole('button', { name: '只看差異' }).click();
+  await expect(page.locator('.verdict')).toContainText(answer);
+});
+
+for (const javaScriptEnabled of [true, false]) test(`a teacher opened from a compared course leads back to the same comparison (scripts: ${javaScriptEnabled})`, async ({ browser }) => {
+  const page = await browser.newPage({ javaScriptEnabled, viewport: { width: 390, height: 844 } });
+  try {
+    const ids = await requiredIds(page);
+    await page.goto(compareUrl(ids, true), { waitUntil: 'networkidle' });
+    await page.locator(`.key [data-key="${ids[1]}"]`).click();
+    const back = page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).first();
+    await expect(back).toHaveAttribute('href', `${compareUrl(ids, true)}#key-${ids[1]}`);
+    await page.locator('.people').getByRole('link', { name: '林範例' }).click();
+    await expect(page).toHaveURL(new RegExp(`/instructors/.*from=${ids[1]}`));
+    // Narrowing the list twice keeps both ways back.
+    await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
+    if (!javaScriptEnabled) await page.getByRole('button', { name: '套用' }).click();
+    await expect(page).toHaveURL(/[?&]term=114-2/);
+    await expect(back).toHaveAttribute('href', `${compareUrl(ids, true)}#teacher-${ids[1]}`);
+    await page.getByRole('link', { name: /^回到 微積分/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/courses/${ids[1]}[?]`));
+    await expect(back).toHaveAttribute('href', `${compareUrl(ids, true)}#key-${ids[1]}`);
+    await back.click();
+    await expect(page).toHaveURL(`${compareUrl(ids, true)}#key-${ids[1]}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('並排比較 3 個班次');
+  } finally {
+    await page.close();
+  }
+});
+
+test('a teacher page passes a comparison on only to the section it was opened for', async ({ page }) => {
+  const ids = await fourIds(page);
+  const teacher = `/instructors/nthu/${encodeURIComponent('王示範')}`;
+  const back = page.getByRole('link', { name: /^回到 線性代數/ });
+  const fields = (at: string) => new URLSearchParams(compareFields({ ids, differences: true, at }));
+  await page.goto(`${teacher}?from=${ids[0]}&${fields(ids[3])}`);
+  await expect(back).toHaveAttribute('href', `/courses/${ids[0]}`);
+  await page.goto(`${teacher}?from=${ids[0]}&${fields(ids[0])}&link=https://example.com`);
+  await expect(back).toHaveAttribute('href', `/courses/${ids[0]}?${fields(ids[0])}`);
+  await page.goto(`${teacher}?from=${ids[0]}&compare=1.x&at=1`);
+  await expect(back).toHaveAttribute('href', `/courses/${ids[0]}`);
 });

@@ -15,11 +15,11 @@
   import SearchReturnLink from '$lib/search-return-link.svelte';
   import SeatFigure from '$lib/seat-figure.svelte';
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
-  import { legendNames, letters, noteText, noteTone, offeringLabel, schoolShort } from '$lib/shortlist-format';
+  import { legendNames, letters, noteText, noteTone, offeringLabel, schoolShort, unknownTimes } from '$lib/shortlist-format';
   import Badge from '$lib/ui/Badge.svelte';
   import ErrorState from '$lib/ui/ErrorState.svelte';
   import { displayValue } from '$lib/ui/format';
-  import { scheduleSlots } from '$lib/schedule';
+  import { scheduleSlots, timesFrom } from '$lib/schedule';
   import { eligibleForPlanner } from '../offerings';
   import type { PageProps, Snapshot } from './$types';
   import { sharedTerms, trendSlots, type Metric, type Point } from './trend';
@@ -65,6 +65,8 @@
   let needsCandidates = $derived(items.length >= 2 && !data.shortlist.unavailable && !data.shortlist.ids.length);
   let changeHref = $derived(items.length >= 2 ? `/shortlist?pick=${items.map(({ offering }) => offering.id).join('.')}` : '/shortlist');
   function important(note: CompareNote) {
+    // Times read from published text are already qualified in the answer: only what cannot be read is a warning.
+    if (note.kind === 'schedule_unknown' && unknownTimes(note, items).every(([from]) => from === 'text')) return false;
     return noteTone(note) === 'warn' || ['different_schools', 'different_terms', 'schedule_unknown'].includes(note.kind);
   }
   let warnings = $derived(notes.filter(important));
@@ -148,6 +150,27 @@
   /** The meetings by weekday: both layouts put the sections of one day next to each other. */
   let week = $derived(compareWeek(items.map(({ offering }) => offering), crossSchool));
   const pairName = ([i, j]: [number, number]) => `${letters[i]}、${letters[j]}`;
+  /** 「與 A、B 在週三、週五…」: sections that share their days share a clause. */
+  function clauses(others: Map<number, string[]>, what: string) {
+    const byDays = new Map<string, string[]>();
+    for (const [other, days] of [...others].sort(([a], [b]) => a - b)) byDays.set(days.join('、'), [...(byDays.get(days.join('、')) ?? []), letters[other]]);
+    return [...byDays].map(([days, names]) => `與 ${names.join('、')} 在${days}${what}`);
+  }
+  let sources = $derived(items.map(({ offering }) => timesFrom(offering)));
+  /** 「A 時段由校方原文推讀，與 B 在週二可能重疊，請核對」: a hint, never a clash. Each pair is named once. */
+  let inferred = $derived(new Map(items.flatMap((_, index): [number, string][] => {
+    if (sources[index] !== 'text' && sources[index] !== 'part') return [];
+    const others = new Map<number, string[]>();
+    for (const { day, overlaps } of week.days) {
+      for (const { pair, inferred } of overlaps) {
+        const other = pair[0] === index ? pair[1] : pair[1] === index ? pair[0] : -1;
+        if (!inferred || other < 0 || (other < index && sources[other] !== 'data') || others.get(other)?.includes(weekday(day))) continue;
+        others.set(other, [...(others.get(other) ?? []), weekday(day)]);
+      }
+    }
+    const read = sources[index] === 'part' ? '部分時段無法辨識，其餘由校方原文推讀' : '時段由校方原文推讀';
+    return [[index, [`${letters[index]} ${read}`, ...clauses(others, '可能重疊'), '請核對'].join('，')]];
+  })));
   /** 「C 鐘點未確認，與 A 在週三、週五同節次，與 B 在週五也無法比對」: said once, in the answer. The table marks each such time itself. */
   let unchecked = $derived.by(() => {
     const found = new Map<number, Map<number, string[]>>();
@@ -168,12 +191,6 @@
         && meetings.some((meeting) => meeting.index === index && meeting.pending) && meetings.some((meeting) => meeting.index === other));
       return days.length ? [[other, days.map(({ day }) => weekday(day))]] : [];
     }));
-    /** 「與 A、B 在週三、週五…」: sections that share their days share a clause. */
-    const clauses = (others: Map<number, string[]>, what: string) => {
-      const byDays = new Map<string, string[]>();
-      for (const [other, days] of [...others].sort(([a], [b]) => a - b)) byDays.set(days.join('、'), [...(byDays.get(days.join('、')) ?? []), letters[other]]);
-      return [...byDays].map(([days, names]) => `與 ${names.join('、')} 在${days}${what}`);
-    };
     return new Map([...found].map(([index, others]) =>
       [index, [`${letters[index]} 鐘點未確認`, ...clauses(others, '同節次'), ...clauses(beside(index), '也無法比對')].join('，')]));
   });
@@ -181,7 +198,8 @@
   let overlapping = $derived.by(() => {
     const byPair = new Map<string, Set<string>>();
     for (const { day, overlaps } of week.days) {
-      for (const { pair: [i, j] } of overlaps) {
+      for (const { pair: [i, j], inferred } of overlaps) {
+        if (inferred) continue;
         const name = `${letters[i]} 與 ${letters[j]}`;
         byPair.set(name, (byPair.get(name) ?? new Set()).add(weekday(day)));
       }
@@ -191,7 +209,7 @@
   /** What equal period codes do and do not say on this day, beside the times they are about. */
   function dayNotes({ shifted, overlaps }: Day) {
     return [...new Set([
-      ...overlaps.map(({ pair, time }) => `${pairName(pair)} ${time} 上課時間重疊`),
+      ...overlaps.map(({ pair, time, inferred }) => `${pairName(pair)} ${time} ${inferred ? '可能重疊' : '上課時間重疊'}`),
       ...shifted.map(({ pair, period }) => `${pairName(pair)} 同為第 ${period} 節，鐘點不同`)
     ])];
   }
@@ -210,7 +228,7 @@
       .map((note) => note.offeringIds.map((id) => items.findIndex(({ offering }) => offering.id === id)));
     const { clashes, open, clear } = clashSummary(items.map(({ offering }) => offering), week, columns('schedule_overlap'), columns('schedule_unknown').flat());
     const list = (indexes: number[]) => indexes.map((index) => letters[index]).join('、');
-    const vague = open.filter((index) => !unchecked.has(index));
+    const vague = open.filter((index) => !unchecked.has(index) && !inferred.has(index));
     // Alone in its term: nothing above is about it.
     const apart = items.flatMap(({ offering }, i) => items.some((other, j) => j !== i && other.offering.term === offering.term) ? [] : [i]);
     const rest = [...new Set(clear.flat())].sort((a, b) => a - b);
@@ -219,12 +237,15 @@
     return [
       ...clashes.map(([i, j]) => ({ tone: 'warn', text: `${letters[i]} 與 ${letters[j]} 上課時間重疊` })),
       ...open.flatMap((index) => unchecked.has(index) ? [{ tone: 'open', text: unchecked.get(index)! }] : []),
+      ...open.flatMap((index) => inferred.has(index) ? [{ tone: 'open', text: inferred.get(index)! }] : []),
       ...(vague.length ? [{ tone: 'open', text: `${list(vague)} 時間待確認` }] : []),
       ...(!clear.length ? [] : all ? [{ tone: 'clear', text: `${list(rest)} 已知時段${rest.length > 2 ? '彼此' : ''}未見重疊` }]
         : clear.map(([i, j]) => ({ tone: 'clear', text: `${letters[i]} 與 ${letters[j]} 已知時段未見重疊` }))),
       ...(terms.length > 1 ? [{ tone: 'apart', text: apart.length ? `${list(apart)} 為不同學期，未比對` : '不同學期的班次未互相比對' }] : [])
     ];
   });
+  /** A clash, or a hint of one: the times it is about open with it. */
+  let meets = $derived(verdict.some(({ tone }) => tone === 'warn') || week.days.some(({ overlaps }) => overlaps.length));
   let questioned = $derived(verdict.some(({ tone }) => tone === 'warn' || tone === 'open'));
   /** Rows the glance table already states in full. Phones do not repeat them further down. */
   let covered = $derived(new Set(['credits', 'requirement', ...(items.every(({ offering }) => offering.instructors.length < 2) ? ['teacher'] : [])]));
@@ -261,7 +282,8 @@
       // Period numbers are each school's own, and may change with the timetable: equal ones are no equal time.
       { key: 'days', label: '上課時間', cells: days.map((text, index) => {
         const { school, term } = items[index].offering;
-        return { ...cell(text), match: /第 .+ 節/u.test(text) ? `${text}|${school}|${term}` : text };
+        const read = sources[index] === 'text' || sources[index] === 'part';
+        return { ...cell(text, read ? '原文推讀' : ''), match: `${/第 .+ 節/u.test(text) ? `${text}|${school}|${term}` : text}${read ? '|text' : ''}` };
       }) },
       { key: 'seats', label: '修課／名額', cells: items.map(({ seats }) => {
         const { enrolled } = seats;
@@ -302,7 +324,7 @@
     const index = items.indexOf(item);
     const pending = week.unlisted.some((entry) => entry.index === index)
       || week.days.some(({ meetings }) => meetings.some((meeting) => meeting.index === index && meeting.pending));
-    return `${item.offering.school}|${pending ? item.offering.term : ''}|${JSON.stringify(slots)}`;
+    return `${item.offering.school}|${pending ? item.offering.term : ''}|${sources[index] === 'data' ? '' : 'text'}|${JSON.stringify(slots)}`;
   }
 
   /** Both numbers unpublished is 「no data」 ('—'), which never counts as the same value as another column. */
@@ -622,6 +644,7 @@
   <span class="when">
     {#if meeting.pending}<span class="pending">{meeting.main}</span>{:else}<span class="known">{@render clockText(meeting.main)}</span>{/if}
     {#if meeting.periods.length}<span class="periods">第 {meeting.periods.join('、')} 節</span>{/if}
+    {#if meeting.inferred}<span class="inferred">原文推讀</span>{/if}
   </span>
   {#if tag || meeting.location}
     <span class="where">
@@ -1102,7 +1125,7 @@
                 {#snippet heading()}<h3>{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint && row.key !== 'schedule'}<span class="row-hint">{row.hint}</span>{/if}</h3>{/snippet}
                 {#if row.key === 'schedule'}
                   <!-- The glance table says whether they meet. A clash opens the times it is about. -->
-                  <details class="fold" open={differencesOnly || items.length === 2 || verdict.some(({ tone }) => tone === 'warn')}>
+                  <details class="fold" open={differencesOnly || items.length === 2 || meets}>
                     <summary>{@render heading()}</summary>
                     <!-- The jump lands inside: browsers open a fold around a fragment by themselves, also without scripting. -->
                     <div id="p-schedule" tabindex="-1">
@@ -1232,6 +1255,7 @@
   .known { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
   /* Unlike a clock in shape as well as colour: a dashed outline around words, never a bold time. */
   .pending { padding-inline: .35rem; border: 1px dashed var(--warn); border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--t-sm); }
+  .inferred { padding-inline: .35rem; border: 1px dashed var(--control-line); border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; }
   .periods { color: var(--ink-2); font-size: var(--t-sm); }
   .day-name { color: var(--ink); font-size: var(--t-sm); font-weight: 700; }
   .day-note { display: block; margin: var(--space-1) 0 0; padding-inline-start: var(--space-2); border-inline-start: 2px solid var(--warn); color: var(--ink-2); font-size: var(--t-xs); font-weight: 450; }

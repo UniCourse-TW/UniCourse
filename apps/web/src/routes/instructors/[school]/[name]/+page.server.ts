@@ -69,8 +69,12 @@ export const load: PageServerLoad = async ({ fetch, params, url }) => {
 
   // Opened from a comparison: the address is rebuilt from checked IDs, independently of `from`.
   const origin = readCompareOrigin(url.searchParams);
-  const compare = origin && {
-    href: compareReturnHref(origin), fields: compareFields(origin),
+  const link = url.searchParams.get('link');
+  const fields = origin && { ...compareFields(origin), ...(link === 'wide-course' || link === 'key' ? { link } : {}) };
+  const compare = origin && fields && {
+    href: compareReturnHref(origin), fields,
+    // The course page takes the comparison back only for the section it was opened for.
+    course: from?.id === origin.at ? `?${new URLSearchParams(fields)}` : '',
     label: `${origin.ids.length} 班${origin.differences ? '・只看差異' : ''}`
   };
 

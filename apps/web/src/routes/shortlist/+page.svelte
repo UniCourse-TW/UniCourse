@@ -421,7 +421,7 @@
               {@const latest = newer(item)}
               {@const checked = chosen.includes(offering.id)}
               {@const next = neighbour(offering.id)}
-              {@const clashes = clashTags(data.clashes, offering.id, nameOf, offering.school)}
+              {@const clashes = clashTags(data.clashes, offering.id, nameOf, offering)}
               <li class="item" tabindex="-1" id={`item-${offering.id}`}>
                 <SectionSummary {offering} {compact} hideDemo={allDemo} linkLabel={label} hideTerm seats={{ enrolled: item.seats.enrolled, capacity: item.seats.capacity }} scheduleLimit={3}>
                   {#snippet lead()}

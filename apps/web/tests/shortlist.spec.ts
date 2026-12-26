@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { clashTags } from '../src/lib/shortlist-format';
+import { clashTags, noteText } from '../src/lib/shortlist-format';
 import { sharedTerms, trendSlots } from '../src/routes/shortlist/compare/trend';
 import { API, WEB } from './servers';
 const SEARCH = '/?q=線性&school=nthu&term=all';
@@ -12,6 +12,22 @@ test('identical clash labels keep separate offering keys, grouping multiple days
   expect(tags.map((tag) => tag.id)).toEqual(['22', '33']);
   expect(tags[0].text).toBe(tags[1].text);
   expect(tags[0].text).toContain('週三 第 3 節、週五 第 3 節');
+});
+
+test('a clash names a clock only where the timetable of that school and term is verified', () => {
+  const note = (periods: string[]) => ({ kind: 'schedule_overlap' as const, offeringIds: ['11', '22'], day: 2, periods, terms: [] });
+  const item = (id: string, school: string, term: string) => ({ offering: { id, school, term } }) as Parameters<typeof noteText>[2][number];
+  for (const [school, term, periods, text] of [
+    ['nthu', '114-2', ['n'], '週二 第 n 節'],
+    ['nycu', '114-2', ['y', 'z', '1'], '週二 第 y、z、1 節'],
+    ['nthu', '115-1', ['n'], '週二 12:10–13:00'],
+    ['nycu', '115-2', ['n'], '週二 12:20–13:10'],
+    ['nthu', '115-1', ['3', '4'], '週二 第 3、4 節']
+  ] as const) {
+    const [tag] = clashTags([note([...periods])], '11', () => '線性代數', { school, term });
+    expect(tag.text, `${school} ${term}`).toBe(`與〈線性代數〉同時段：${text}`);
+    expect(noteText(note([...periods]), (id) => id, [item('11', school, term), item('22', school, term)])).toContain(`都在${text}上課`);
+  }
 });
 
 test('comparison charts share the union of terms and keep no record, unpublished and 0 apart', () => {

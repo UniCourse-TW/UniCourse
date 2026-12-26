@@ -31,6 +31,8 @@
   let basic = $derived({ query: filters.query, sort: filters.sort, group: filters.group });
   let relaxed = $derived(overviewSearchHref({ ...basic, term: 'all' }));
   let withoutExtra = $derived(overviewSearchHref({ ...basic, school: filters.school, term: filters.term, department: filters.department }));
+  /** For an invalid field: the teacher is not among the conditions this names, so it stays. */
+  let withoutTimes = $derived(overviewSearchHref({ ...basic, school: filters.school, term: filters.term, department: filters.department, instructor: filters.instructor }));
   let extraLabels = $derived([
     { name: 'instructor', label: filters.instructor ? `教師 ${filters.instructor}` : '' },
     { name: 'day', label: filters.day == null ? '' : courseDays[filters.day - 1] ?? '星期無效' },
@@ -443,7 +445,7 @@
               <a class="button secondary" href={overviewSearchHref({ ...filters, period })}>改查第 {period} 節</a>
             {/each}
           {/if}
-          <a class="button secondary" href={withoutExtra}>清除時段、學分與名額條件</a>
+          <a class="button secondary" href={withoutTimes}>清除時段、學分與名額條件</a>
         {/snippet}
       </EmptyState>
     {:else if invalid}

@@ -80,7 +80,7 @@
   </nav>
     <span class="return-links">
       {@render compareLink()}
-      {#if data.from}<a class="back-course" href={`/courses/${data.from.id}`} onclick={backToCourse}><span aria-hidden="true">←</span> 回到 {data.from.title}<span class="back-meta">（{data.from.term}{#if data.from.classCode}{` 班次 ${data.from.classCode}`}{/if}）</span></a>{/if}
+      {#if data.from}<a class="back-course" href={`/courses/${data.from.id}${data.compare?.course ?? ''}`} onclick={backToCourse}><span aria-hidden="true">←</span> 回到 {data.from.title}<span class="back-meta">（{data.from.term}{#if data.from.classCode}{` 班次 ${data.from.classCode}`}{/if}）</span></a>{/if}
       <SearchReturnLink fallback={{ href: overviewSearchHref({ query: instructor.name, school: instructor.school, term: 'all' }), label: `搜尋${instructor.name}的課` }} />
     </span>
   </div>

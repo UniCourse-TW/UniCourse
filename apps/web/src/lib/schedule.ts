@@ -70,14 +70,15 @@ function chronological<T>(items: T[], place: (item: T) => number | undefined) {
   return ranked.sort((left, right) => left.at! - right.at!).map(({ item }) => item);
 }
 
-/** 「第 3、4 節」; letters with a known clock time read as that time, any other label stays as published. */
-export function periodText(school: string | undefined, periods: string[]) {
+/** 「第 3、4 節」; letters with a known clock time read as that time, any other label stays as published. With a `term`, only a
+ *  timetable published for it supplies the time, as in the times themselves. */
+export function periodText(school: string | undefined, periods: string[], term?: string) {
   const clocks = school ? clockTimes[school] : undefined;
   const parts: (string | string[])[] = [];
   for (const period of chronological([...new Set(periods)], (p) => rank(school, p))) {
-    const clock = clocks?.[period];
+    const time = term === undefined || clock(school, term, period) ? clocks?.[period] : undefined;
     const last = parts.at(-1);
-    if (clock) parts.push(clock);
+    if (time) parts.push(time);
     else if (Array.isArray(last)) last.push(period);
     else parts.push([period]);
   }
@@ -122,6 +123,14 @@ export function meetings({ school, schedule, scheduleText }: Source): (Slot | st
     const known = decoded[index];
     return known ? ordered(school, known) : [line];
   });
+}
+
+/** Where a section's times come from: the school's structured data, its published text (all of it or only a part), or nowhere. */
+export function timesFrom(offering: Source): 'data' | 'text' | 'part' | 'none' {
+  if (offering.schedule?.some(({ day, periods }) => day >= 1 && day <= 7 && periods.length)) return 'data';
+  const read = meetings(offering);
+  const known = read.filter((slot) => typeof slot !== 'string').length;
+  return !known ? 'none' : known < read.length ? 'part' : 'text';
 }
 
 export function periodTimes(school: string | undefined, term: string, codes: string[]) {

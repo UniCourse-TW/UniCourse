@@ -1,5 +1,5 @@
 import type { Offering } from '@unicourse/api-client';
-import { meetings, periodTimes, unverifiedMatches } from '$lib/schedule';
+import { meetings, periodTimes, timesFrom, unverifiedMatches } from '$lib/schedule';
 
 export type WeekOffering = Pick<Offering, 'school' | 'term' | 'schedule' | 'scheduleText'>;
 
@@ -13,13 +13,16 @@ export interface Meeting {
   /** Period codes to display alongside the clock or verification notice. */
   periods: string[];
   location?: string;
+  /** Read from the school's published text, without structured data to confirm it. */
+  inferred?: true;
 }
 export interface Day {
   day: number;
   /** In column order, so the letters keep their places from day to day. */
   meetings: Meeting[];
-  /** Intersections of verified weekly times for different schools in one term. */
-  overlaps: { pair: [number, number]; time: string }[];
+  /** Intersections of verified weekly times for different schools in one term. `inferred` ones rest on a time read from
+   *  published text, also within a school (the API only compares structured data): a hint to check, never a clash. */
+  overlaps: { pair: [number, number]; time: string; inferred?: true }[];
   /** Pairs that share a period code while at least one clock is unknown: neither a clash nor clear of one. */
   unverified: { pair: [number, number]; pending: number[] }[];
   /** Pairs that share a period code whose verified clocks differ, e.g. 第 n 節 at two schools. */
@@ -37,6 +40,7 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
   const unlisted: Week['unlisted'] = [];
   offerings.forEach((offering, index) => {
     const slots = meetings(offering);
+    const inferred = timesFrom(offering) === 'data' ? undefined : { inferred: true as const };
     if (!slots.length) unlisted.push({ index, text: null });
     for (const slot of slots) {
       if (typeof slot === 'string') {
@@ -50,24 +54,40 @@ export function compareWeek(offerings: WeekOffering[], crossSchool: boolean): We
       if (mixed) {
         byDay.set(day, [...(byDay.get(day) ?? []), {
           index, main: times.filter(Boolean).join('、'), pending: false,
-          periods: periods.filter((_, at) => times[at]), location
+          periods: periods.filter((_, at) => times[at]), location, ...inferred
         }]);
       }
       const remaining = mixed ? periods.filter((_, at) => !times[at]) : periods;
       const pending = !clocks;
       const main = clocks ?? '鐘點未確認';
       byDay.set(day, [...(byDay.get(day) ?? []), {
-        index, main, pending, periods: remaining, location
+        index, main, pending, periods: remaining, location, ...inferred
       }]);
     }
   });
   const days = [...byDay].sort(([left], [right]) => left - right).map(([day, meetings]) => ({
-    day, meetings, ...(crossSchool ? codeNotes(offerings, day, meetings) : { unverified: [], shifted: [], overlaps: [] })
+    day, meetings, ...withOwnSchool(offerings, meetings, crossSchool ? codeNotes(offerings, day, meetings) : { unverified: [], shifted: [], overlaps: [] })
   }));
   return { days, unlisted };
 }
 
-function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]): Pick<Day, 'unverified' | 'shifted' | 'overlaps'> {
+type Notes = Pick<Day, 'unverified' | 'shifted' | 'overlaps'>;
+
+/** Within a school a shared period is enough, but the API leaves out sections it only has text for. */
+function withOwnSchool(offerings: WeekOffering[], meetings: Meeting[], notes: Notes): Notes {
+  const overlaps = [...notes.overlaps];
+  const own = (index: number) => meetings.filter((meeting) => meeting.index === index);
+  offerings.forEach((left, i) => offerings.slice(i + 1).forEach((right, n) => {
+    const j = i + 1 + n;
+    if (left.school !== right.school || left.term !== right.term || ![...own(i), ...own(j)].some(({ inferred }) => inferred)) return;
+    const theirs = new Set(own(j).flatMap(({ periods }) => periods));
+    const shared = [...new Set(own(i).flatMap(({ periods }) => periods))].filter((period) => theirs.has(period));
+    if (shared.length) overlaps.push({ pair: [i, j], time: `第 ${shared.join('、')} 節`, inferred: true });
+  }));
+  return { ...notes, overlaps };
+}
+
+function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]): Notes {
   const of = (index: number) => meetings.filter((meeting) => meeting.index === index);
   const sameCode = (left: Meeting, right: Meeting) => left.periods.some((period) => right.periods.includes(period));
   const unverified = unverifiedMatches(offerings.map(({ school, term }, index) => ({
@@ -92,7 +112,7 @@ function codeNotes(offerings: WeekOffering[], day: number, meetings: Meeting[]):
           const [bStart, bEnd] = rightClock.split('–');
           const start = aStart > bStart ? aStart : bStart;
           const end = aEnd < bEnd ? aEnd : bEnd;
-          if (start < end) overlaps.push({ pair: [left.index, right.index], time: `${start}–${end}` });
+          if (start < end) overlaps.push({ pair: [left.index, right.index], time: `${start}–${end}`, ...(left.inferred || right.inferred ? { inferred: true } : {}) });
         }
       }
       left.periods.forEach((period, position) => {
@@ -134,13 +154,14 @@ export interface ClashSummary {
  */
 export function clashSummary(offerings: Pick<Offering, 'school' | 'term'>[], week: Week, sameSchool: number[][], unknown: number[]): ClashSummary {
   const unread = new Set([...unknown, ...week.unlisted.map(({ index }) => index)]);
-  const known = [...sameSchool, ...week.days.flatMap(({ overlaps }) => overlaps.map(({ pair }) => pair))];
+  const known = [...sameSchool, ...week.days.flatMap(({ overlaps }) => overlaps.flatMap(({ pair, inferred }) => inferred ? [] : [pair]))];
   const clashes: [number, number][] = [];
   const checked: [number, number][] = [];
   const open = new Set<number>();
+  const inferred = new Set(week.days.flatMap(({ meetings }) => meetings.flatMap((meeting) => meeting.inferred ? [meeting.index] : [])));
   for (let i = 0; i < offerings.length; i++) for (let j = i + 1; j < offerings.length; j++) {
     if (offerings[i].term !== offerings[j].term) continue;
-    for (const index of [i, j]) if (unread.has(index)) open.add(index);
+    for (const index of [i, j]) if (unread.has(index) || inferred.has(index)) open.add(index);
     if (offerings[i].school !== offerings[j].school) {
       for (const { meetings } of week.days) {
         const both = meetings.filter(({ index }) => index === i || index === j);

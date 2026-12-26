@@ -207,7 +207,7 @@
       </p>
       <!-- The facts students decide on, each on its own labelled line (same order on every screen). -->
       <dl class="key-facts">
-        <div><dt>教師</dt><dd class="people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={`${instructorHref(course.school, name)}?from=${course.id}`}>{name}</a>{:else}<span class="muted">校方未公布</span>{/each}</dd></div>
+        <div><dt>教師</dt><dd class="people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={`${instructorHref(course.school, name)}?from=${course.id}${data.compare ? `&${data.compare.query}` : ''}`}>{name}</a>{:else}<span class="muted">校方未公布</span>{/each}</dd></div>
         <div><dt>時間地點</dt><dd>
           {#each slots as slot, index (index)}
             <span class="slot"><span class="when"><ClockText text={slot.time} /></span>{#if slot.location && !room}<span class="room">{slot.location}</span>{/if}</span>
