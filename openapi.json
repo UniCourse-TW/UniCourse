@@ -466,6 +466,57 @@
             "schema": {
               "$ref": "#/components/schemas/SearchSort"
             }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Structured meeting day, from 1 (Monday) to 7 (Sunday).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "description": "Exact, case-sensitive period label in the same meeting as `day` when provided.\nSurrounding whitespace is trimmed and a blank label is ignored. Schedule text is never parsed.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "credits",
+            "in": "query",
+            "description": "Exact published credit value (finite and non-negative).",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "openSeats",
+            "in": "query",
+            "description": "If true, require both published counts and capacity greater than enrollment.",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "instructor",
+            "in": "query",
+            "description": "Exact instructor name in the offering's published list. A blank value is ignored.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4550,6 +4601,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "suggestedMinCredits": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "A lower minimum attained under the remaining constraints, only after proving the original range infeasible."
           }
         }
       },
@@ -5288,6 +5347,7 @@
         "type": "object",
         "required": [
           "total",
+          "seatScale",
           "offset",
           "courses"
         ],
@@ -5301,6 +5361,14 @@
           "offset": {
             "type": "integer",
             "format": "int64"
+          },
+          "seatScale": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Largest reported headcount or quota across all matching sections, before pagination."
           },
           "total": {
             "type": "integer",

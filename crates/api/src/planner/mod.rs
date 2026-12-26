@@ -55,6 +55,9 @@ pub(crate) struct PlanResponse {
     /// False means search was truncated. Neither optimality nor infeasibility is proven.
     complete: bool,
     examined: u32,
+    /// A lower minimum attained under the remaining constraints, only after proving the original range infeasible.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suggested_min_credits: Option<f64>,
     reasons: Vec<String>,
 }
 

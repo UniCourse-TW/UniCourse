@@ -54,12 +54,21 @@ active offerings only. Institutions without data remain in the directory with em
 
 - `GET /api/courses` retains its array response. `GET /api/courses/search` accepts the same filters
   plus `offset` (non-negative, default 0) and `sort` (`relevance`, `enrolled`, `title`), and returns
-  `{ total, offset, courses: Offering[] }`. Each page contains at most 50 active offerings. `total`
-  is the unpaginated count, including when `offset` is beyond the last match. Relevance prefers an
+  `{ total, seatScale, offset, courses: Offering[] }`. Each page contains at most 50 active offerings. `total`
+  is the unpaginated count, including when `offset` is beyond the last match. `seatScale` is the largest
+  published enrollment or positive quota among all matches, independent of sorting and offset.
+  It is null if neither value is available. Relevance prefers an
   exact code, an exact title, a title prefix, a title substring (ordered by trigram word similarity),
   a partial code, then instructor or department matches. It breaks ties by term and published
   enrollment, newest and largest first. Both Chinese and English titles participate. Explicit
   enrollment sort puts unpublished values last; explicit title sort is ascending.
+- Optional search filters apply before pagination. `day` is 1–7, Monday through Sunday.
+  `period` is one case-sensitive school period code. When both are set they must match
+  the same meeting. `credits` is an exact, finite, non-negative number. `openSeats=true`
+  requires published enrollment below published capacity at import time. A missing
+  value cannot match its corresponding filter.
+  The optional `instructor` filter matches an entire published name in the offering’s instructor list.
+  It trims surrounding whitespace, ignores blank input and combines with the existing keyword query.
 - `GET /api/schools/{school}/departments/{department}?term=` accepts an optional exact term.
   `total` and `offerings` match the filter, while `terms` always lists all available terms, newest
   first. A known department with no matches in the selected term returns 200 with an empty list.

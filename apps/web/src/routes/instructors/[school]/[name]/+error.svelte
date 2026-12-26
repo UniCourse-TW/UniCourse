@@ -1,21 +1,26 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import ErrorState from '$lib/ui/ErrorState.svelte';
-  import '$lib/schools-browse.css';
+  import ErrorPage from '$lib/error-page.svelte';
+  import { schoolHref } from '$lib/overview-paths';
 
-  const searchHref = $derived(`/?${new URLSearchParams({ school: page.params.school ?? '', term: 'all', q: page.params.name ?? '' })}`);
+  const notFound = $derived(page.status === 404);
+  const name = $derived(page.params.name ?? '');
+  const school = $derived(page.params.school ?? '');
+  const retryHref = $derived(page.url.pathname + page.url.search);
+  const search = $derived({
+    href: `/?${new URLSearchParams({ school, term: 'all', q: name })}`,
+    label: '用教師名搜尋課程（限本校）'
+  });
 </script>
 
-<svelte:head><title>教師資料未能顯示｜UniCourse</title></svelte:head>
-
-<div class="browse-page">
-  <h1>{page.status === 404 ? '找不到教師' : '暫時無法顯示教師資料'}</h1>
-  <ErrorState title={page.error?.message}>
-    {#snippet action()}
-      <div class="browse-actions">
-        {#if page.status !== 404}<a class="browse-button browse-primary" href={page.url.pathname + page.url.search} data-sveltekit-reload>再試一次</a>{/if}
-        <a class="browse-button" href={searchHref}>用教師名搜尋課程</a>
-      </div>
-    {/snippet}
-  </ErrorState>
-</div>
+<ErrorPage
+  status={page.status}
+  message={page.error?.message}
+  title={notFound ? '找不到這位教師' : '暫時無法顯示教師資料'}
+  description={notFound ? '姓名可能寫法不同，或這位教師的課程尚未收錄。試試用姓名的一部分搜尋。' : undefined}
+  search={notFound}
+  query={name}
+  secondary={{ href: schoolHref(school), label: '回學校頁' }}
+  also={notFound ? [search, { href: retryHref, label: '重試' }] : [search]}
+  {retryHref}
+/>

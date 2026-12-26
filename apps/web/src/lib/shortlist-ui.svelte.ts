@@ -1,5 +1,6 @@
 import { deserialize } from '$app/forms';
 import { invalidate } from '$app/navigation';
+import { navigating } from '$app/state';
 
 /** One message at a time, read out by the layout's live region (and shown as a toast). */
 export interface ShortlistNotice {
@@ -20,10 +21,14 @@ class ShortlistUi {
   notify(notice: ShortlistNotice) {
     this.notice = notice;
     this.serial += 1;
-    clearTimeout(this.#timer);
+    this.resume();
+  }
+
+  resume() {
+    this.hold();
     // Errors and undo offers stay until dismissed (or, for undo, until leaving the page), so nobody has to
     // race a timer; plain confirmations fade after a while unless the pointer or focus is on them.
-    if (notice.tone === 'done' && !notice.undo) this.#timer = setTimeout(() => this.dismiss(), 8000);
+    if (this.notice?.tone === 'done' && !this.notice.undo) this.#timer = setTimeout(() => this.dismiss(), 4000);
   }
 
   hold() {
@@ -62,6 +67,18 @@ export function postShortlist(action: 'add' | 'remove', id: string): Promise<Sho
   return run;
 }
 
+export async function refreshShortlist() {
+  // Invalidating the old route cancels a pending navigation in SvelteKit.
+  // Refresh the destination instead, including when another link supersedes it.
+  let navigation = navigating.complete;
+  while (navigation) {
+    await navigation.catch(() => undefined);
+    if (navigating.complete === navigation) break;
+    navigation = navigating.complete;
+  }
+  await invalidate('app:shortlist');
+}
+
 async function send(action: 'add' | 'remove', id: string): Promise<ShortlistResult> {
   const body = new FormData();
   body.set('id', id);
@@ -71,7 +88,7 @@ async function send(action: 'add' | 'remove', id: string): Promise<ShortlistResu
     });
     const result = deserialize(await response.text());
     if (result.type === 'success' || result.type === 'redirect') {
-      await invalidate('app:shortlist');
+      await refreshShortlist();
       const count = result.type === 'success' && typeof result.data?.count === 'number' ? result.data.count : -1;
       return { ok: true, count };
     }

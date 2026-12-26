@@ -7,7 +7,7 @@
 </script>
 
 <svelte:head>
-  <title>{data.content.kind === 'search' ? '課程搜尋｜UniCourse' : 'UniCourse｜跨校查課，看十年修課人數'}</title>
+  <title>{data.content.kind === 'search' ? '課程搜尋｜UniCourse' : 'UniCourse｜跨校查課，看歷年修課人數'}</title>
   <meta name="description" content="用課名、教師或課號跨校查課，比較開課班次與歷年修課人數。" />
 </svelte:head>
 

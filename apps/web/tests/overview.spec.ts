@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { API, WEB } from './servers';
 
-test('keeps sign-in and error pages neutral and shows progress during client navigation', async ({ page }) => {
+test('marks sign-in as current, keeps error pages neutral and shows progress during client navigation', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: '主要導覽' });
   const login = nav.getByRole('link', { name: '登入／註冊' });
   const progress = page.locator('.site-header .progress');
   await page.goto('/auth?next=%2Fschools');
   await expect(login).toHaveAttribute('href', '/auth?next=%2Fschools');
-  await expect(nav.locator('[aria-current]')).toHaveCount(0);
+  await expect(login).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('.tabs [aria-current]')).toHaveCount(0);
 
   expect((await page.goto('/courses/999999999'))?.status()).toBe(404);
   await expect(nav.locator('[aria-current]')).toHaveCount(0);
@@ -73,8 +74,10 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   await expect(page.getByRole('region', { name: '目前收錄' }).getByRole('link', { name: '看累計修課排行' })).toHaveAttribute('href', '#ranking');
   const coverage = page.getByRole('region', { name: '各校收錄摘要' });
   await expect(coverage.getByText(/涵蓋 4 個學期以上/)).toBeVisible();
+  await coverage.locator('.recent-coverage summary').click();
+  await expect(coverage.getByRole('link', { name: '國立清華大學' })).toHaveAttribute('href', '/schools/nthu');
   await coverage.getByRole('link', { name: /查看全部 \d+ 所學校/ }).click();
-  await expect(page).toHaveURL('/schools');
+  await expect(page).toHaveURL('/schools?view=all#directory');
 
   const school = page.getByRole('table').getByRole('row').filter({ hasText: '國立清華大學' });
   const details = school.getByLabel('國立清華大學的收錄明細');
@@ -106,12 +109,12 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   await expect(page).toHaveURL(/[?&]term=114-2/);
   await expect(page.getByRole('list', { name: '114-2 學期開課班次' }).getByText(/週一 第 3、4 節/)).toBeVisible();
 
-  await page.getByRole('link', { name: '王示範' }).first().click();
+  await page.getByRole('link', { name: '王示範', exact: true }).first().click();
   await expect(page).toHaveURL(`/instructors/nthu/${encodeURIComponent('王示範')}`);
-  await expect(page.getByRole('heading', { name: '王示範' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '王示範', level: 1, exact: true })).toBeVisible();
   const history = page.getByRole('table', { name: '課程與學年授課紀錄' });
-  await expect(history.getByRole('link', { name: /115 學年.*58 人.*查看最新班次/ })).toBeVisible();
-  await expect(page.getByRole('list', { name: '授課班次' }).getByRole('link', { name: '王示範' })).toHaveCount(0);
+  await expect(history.getByRole('link', { name: /線性代數，115 學年，修課人次・班次：58・1 班.*查看最新班次/ })).toBeVisible();
+  await expect(page.getByRole('list', { name: '授課班次' }).getByRole('link', { name: '王示範', exact: true })).toHaveCount(0);
   // Filters apply on change on every viewport (no 套用 button with JavaScript).
   await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
   await expect(page).toHaveURL(/[?&]term=114-2/);
@@ -138,16 +141,26 @@ test('shows indexed instructor discussions separately from outbound searches', a
   await expect(discussions.getByRole('link', { name: /搜尋 Dcard/ })).toHaveAttribute('href', /^https:\/\/www\.dcard\.tw\/search\?/);
 });
 
-test('shows recovery links for an empty semester and an unknown teacher', async ({ page }) => {
+test('shows recovery links for an empty semester', async ({ page }) => {
   const department = `/schools/nthu/departments/${encodeURIComponent('示範數學系')}`;
   await page.goto(`${department}?term=999-1`);
   await expect(page.getByText('999-1 學期沒有開課紀錄')).toBeVisible();
   await page.getByRole('link', { name: '查看所有學期' }).click();
   await expect(page.getByRole('list', { name: '所有學期開課班次' }).getByRole('listitem')).toHaveCount(3);
+});
 
-  const response = await page.goto('/instructors/nthu/not-found');
-  expect(response?.status()).toBe(404);
+test('an unknown teacher offers a prefilled search, a school link and retry', async ({ page }) => {
+  const path = '/instructors/nthu/not-found';
+  expect((await page.goto(path))?.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1, name: '找不到這位教師' })).toBeVisible();
+  const form = page.getByRole('search', { name: '搜尋課程' });
+  await expect(form.getByRole('searchbox')).toHaveValue('not-found');
+  await expect(form.getByRole('combobox')).toHaveValue('all');
   await expect(page.getByRole('link', { name: '用教師名搜尋課程' })).toHaveAttribute('href', '/?school=nthu&term=all&q=not-found');
+  await expect(page.getByRole('link', { name: '回學校頁' })).toHaveAttribute('href', '/schools/nthu');
+  await expect(page.getByRole('link', { name: '重試' })).toHaveAttribute('href', path);
+  await form.getByRole('button', { name: '搜尋課程' }).click();
+  await expect(page).toHaveURL(/\?q=not-found&term=all$/);
 });
 
 test('derives directory coverage from crawler status and imported offerings', async ({ page, request }) => {
@@ -158,6 +171,31 @@ test('derives directory coverage from crawler status and imported offerings', as
   const pendingCount = institutions.filter((school: School) => ['live', 'partial'].includes(school.status) && (!school.offerings || !school.terms.length)).length;
 
   await page.goto('/schools', { waitUntil: 'networkidle' });
+  // Schools with courses to search come first; the whole directory is one link away and any filter searches it.
+  const scope = page.getByRole('navigation', { name: '名錄範圍' });
+  await expect(scope.getByRole('link', { name: `可查課程 ${liveCount} 所` })).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('table', { name: /大專校院收錄狀態/ }).locator('tbody tr')).toHaveCount(liveCount);
+  await scope.getByRole('link', { name: `全部學校 ${institutions.length} 所` }).click();
+  await expect(page).toHaveURL('/schools?view=all#directory');
+  // Addresses from before this view, and re-sorting the whole directory, keep listing every school.
+  for (const old of ['?sort=name&order=asc', '?size=50', '?directory_order=name:asc', '?page=1']) {
+    await page.goto('/schools' + old);
+    await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
+  }
+  await page.getByRole('columnheader').getByRole('link', { name: '學校' }).click();
+  await expect(page).toHaveURL(/sort=name&order=asc.*view=all/);
+  await expect(page.getByRole('table', { name: /大專校院收錄狀態/ }).locator('tbody tr')).toHaveCount(Math.min(20, institutions.length));
+  // And back: an order in the address does not trap the reader in either list.
+  await scope.getByRole('link', { name: /可查課程/ }).click();
+  await expect(page).toHaveURL(/view=imported/);
+  await expect(page.getByRole('table', { name: /大專校院收錄狀態/ }).locator('tbody tr')).toHaveCount(liveCount);
+  await scope.getByRole('link', { name: /全部學校/ }).click();
+  await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
+  await page.goto('/');
+  await page.getByRole('link', { name: /查看全部 \d+ 所學校/ }).click();
+  await expect(scope.getByRole('link', { name: /全部學校/ })).toHaveAttribute('aria-current', 'true');
+  // The filter panel below is opened by a click, so the page has to be ready for it.
+  await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { level: 1, name: '各校收錄狀態' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: '主要導覽' }).getByRole('link', { name: '學校' })).toHaveAttribute(
     'aria-current',
@@ -171,12 +209,12 @@ test('derives directory coverage from crawler status and imported offerings', as
   }
   await openShortcuts();
   const chips = shortcuts.getByRole('link');
-  await expect(chips.filter({ hasNotText: '待匯入' }).filter({ hasText: /(^|\s)0 所/ })).toHaveCount(0);
+  await expect(chips.filter({ hasNotText: '待收錄' }).filter({ hasText: /(^|\s)0 所/ })).toHaveCount(0);
   await expect(chips.filter({ hasText: '已收錄' })).toContainText(`已收錄 ${liveCount} 所`);
-  if (pendingCount) await expect(chips.filter({ hasText: '待匯入' })).toContainText(`待匯入 ${pendingCount} 所`);
-  else await expect(chips.filter({ hasText: '待匯入' })).toHaveCount(0);
-  const blockedChip = chips.filter({ hasText: '受阻' });
-  if (blockedCount) await expect(blockedChip).toContainText(`受阻 ${blockedCount} 所`);
+  if (pendingCount) await expect(chips.filter({ hasText: '待收錄' })).toContainText(`待收錄 ${pendingCount} 所`);
+  else await expect(chips.filter({ hasText: '待收錄' })).toHaveCount(0);
+  const blockedChip = chips.filter({ hasText: '暫時無法取得' });
+  if (blockedCount) await expect(blockedChip).toContainText(`暫時無法取得 ${blockedCount} 所`);
   else await expect(blockedChip).toHaveCount(0);
 
   const table = page.getByRole('table', { name: /大專校院收錄狀態/ });
@@ -205,7 +243,7 @@ test('derives directory coverage from crawler status and imported offerings', as
   if (institutions.length > 20) {
     await expect(page.getByRole('link', { name: '前往分頁 ↓' })).toHaveAttribute('href', '#directory-pages');
     await page.getByRole('navigation', { name: '學校名錄分頁' }).getByRole('link', { name: '下一頁' }).click();
-    await expect(page).toHaveURL(/\?page=2/);
+    await expect(page).toHaveURL(/[?&]page=2/);
     await expect(rows).toHaveCount(Math.min(20, institutions.length - 20));
     await page.waitForLoadState('networkidle');
     await openShortcuts();
@@ -234,12 +272,16 @@ test('derives directory coverage from crawler status and imported offerings', as
   await expect(page.getByText(/本頁皆已收錄/)).toBeVisible();
   await expect(table.locator('th').filter({ hasText: /^收錄狀態/ })).toHaveCount(0);
 
-  await chips.filter({ hasText: '待匯入' }).click();
+  await chips.filter({ hasText: '待收錄' }).click();
   await expect(page).toHaveURL(/status=pending_import/);
   await expect(rows).toHaveCount(Math.min(20, pendingCount));
+  await expect(rows.filter({ hasText: /每日更新|每週更新/ })).toHaveCount(0);
   const ntu = rows.filter({ hasText: '國立臺灣大學' });
-  await expect(page.getByText(/本頁皆待匯入/)).toBeVisible();
-  await ntu.getByLabel('國立臺灣大學的收錄明細').click();
+  await expect(page.getByText(/本頁皆待收錄/)).toBeVisible();
+  const ntuDetails = ntu.getByLabel('國立臺灣大學的收錄明細');
+  await expect(ntuDetails).toHaveAccessibleName(/國立臺灣大學的收錄明細.*課程整理中/);
+  await expect(ntu.getByText('爬蟲已接入，本站尚無匯入')).toBeHidden();
+  await ntuDetails.click();
   await expect(ntu.getByText('爬蟲已接入，本站尚無匯入').filter({ visible: true })).toBeVisible();
   await expect(ntu.getByRole('link', { name: '國立臺灣大學', exact: true })).toHaveCount(0);
 
@@ -266,4 +308,42 @@ test('keeps school and department navigation usable without JavaScript', async (
   } finally {
     await context.close();
   }
+});
+
+test('tabbing through the header follows each visible row from left to right', async ({ page }) => {
+  await page.goto('/schools', { waitUntil: 'networkidle' });
+  const nav = page.getByRole('navigation', { name: '主要導覽' });
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const controls = nav.locator('a:visible, input:visible, button:visible');
+    const count = await controls.count();
+    await expect(nav.getByRole('link', { name: '網站總覽' })).toHaveCount(1);
+    await controls.first().focus();
+    let last = (await controls.first().boundingBox())!;
+    for (let i = 1; i < count; i++) {
+      await page.keyboard.press('Tab');
+      await expect(controls.nth(i)).toBeFocused();
+      const box = (await controls.nth(i).boundingBox())!;
+      expect(box.y + box.height / 2).toBeGreaterThanOrEqual(last.y + last.height / 2 - 1);
+      if (box.y < last.y + last.height) expect(box.x).toBeGreaterThan(last.x);
+      last = box;
+    }
+  }
+});
+
+test('the directory recognises the same school abbreviations as the landscape', async ({ page }) => {
+  for (const [q, school] of [['清大', '國立清華大學'], ['交大', '國立陽明交通大學'], ['台師大', '國立臺灣師範大學'], ['NTHU', '國立清華大學']]) {
+    await page.goto('/schools?q=' + encodeURIComponent(q));
+    await expect(page.getByRole('table').getByRole('link', { name: school, exact: true })).toBeVisible();
+  }
+});
+
+test('courses without published enrollment have no ranks or empty trend tables', async ({ page }) => {
+  await page.goto('/?rank_school=ntnu#ranking');
+  const section = page.locator('#ranking');
+  await expect(section.getByRole('heading', { name: '開課紀錄' })).toBeVisible();
+  await expect(section).toContainText('未公布修課人數，不列名次');
+  await expect(section.locator('.rank-number, .mobile-latest')).toHaveCount(0);
+  await expect(section.getByText('查看各期修課人數')).toHaveCount(0);
+  await expect(section.getByRole('link', { name: '資料結構' })).toBeVisible();
 });

@@ -5,6 +5,7 @@
   import Stars from '$lib/community-stars.svelte';
   import { loginHref, profileHref } from '$lib/community-paths';
   import type { CommunityUser, MyRating, Rating, RatingStats } from '$lib/community-types';
+  import { confirmLeaving } from '$lib/unsent-draft';
   import type { SubmitFunction } from '@sveltejs/kit';
 
   interface RatingForm {
@@ -20,12 +21,17 @@
     user,
     form,
     courseCode,
+    courseOfferings,
+    compareQuery,
     firstDiscussionHref
   }: {
     ratings: { stats: RatingStats; list: Rating[]; mine: MyRating | null } | undefined;
     user: CommunityUser | null;
     form: RatingForm | null | undefined;
     courseCode: string;
+    /** Offerings known to be this same course: their pages keep this form and what is typed in it. */
+    courseOfferings: string[];
+    compareQuery?: string;
     firstDiscussionHref?: string;
   } = $props();
 
@@ -34,6 +40,8 @@
   /** Fewer ratings than this are called out as too few to lean on. */
   const sparseBelow = 3;
 
+  let rateLogin = $derived(loginHref(`${page.url.pathname}${compareQuery ? '?' + compareQuery : ''}#ratings`));
+  let actionQuery = $derived(compareQuery ? `&${compareQuery}` : '');
   let count = $derived(ratings?.stats.count ?? 0);
   let largest = $derived(Math.max(1, ...(ratings?.stats.histogram ?? [])));
   let review = $derived(form?.action === 'rate' && form.review != null ? form.review : (ratings?.mine?.review ?? ''));
@@ -42,13 +50,30 @@
   let editorOpen = $derived(!ratings?.mine || Boolean(form?.action));
   let rounded = $derived(ratings?.stats.average == null ? 0 : Math.round(ratings.stats.average));
 
+  let rateForm: HTMLFormElement | undefined = $state();
+  // Reviews posted without JavaScript are stored with CRLF line breaks.
+  const entry = (score: unknown, text: unknown) => `${score ?? ''}|${String(text ?? '').replace(/\r\n/g, '\n').trim()}`;
+  const typed = (fields: FormData) => entry(fields.get('score'), fields.get('review'));
+  const current = () => (rateForm ? typed(new FormData(rateForm)) : undefined);
+  /** The stored rating, or what deleting it left behind in the form. */
+  let settled = $derived(entry(ratings?.mine?.score, ratings?.mine?.review));
+  confirmLeaving('課程評價尚未送出。確定要離開並捨棄內容嗎？', (to) =>
+    Boolean(rateForm) && current() !== settled &&
+    !(to?.route.id === page.route.id && courseOfferings.includes(to?.params?.id ?? ''))
+  );
+
   /** Keeps the typed review after saving; deleting asks first (without JavaScript it deletes directly). */
-  const submit: SubmitFunction = ({ action, cancel }) => {
-    if (action.search.includes('unrate') && !confirm('確定要刪除你對這門課的評價嗎？刪除後無法復原。')) {
+  const submit: SubmitFunction = ({ action, formData, cancel }) => {
+    const deleting = action.search.includes('unrate');
+    if (deleting && !confirm('確定要刪除你對這門課的評價嗎？刪除後無法復原。')) {
       cancel();
       return;
     }
-    return async ({ update }) => update({ reset: false });
+    return async ({ result, update }) => {
+      const untouched = current() === typed(formData);
+      await update({ reset: false });
+      if (deleting && untouched && result.type === 'success') settled = current() ?? settled;
+    };
   };
 </script>
 
@@ -66,7 +91,7 @@
       <div class="first-actions">
         <p id="forum-title">還沒有同學在 UniCourse 評價或討論這門課<span class="counts">（0 則評價・0 篇討論）</span></p>
         <div class="first-buttons">
-          {#if !user}<a class="cta-button" href={loginHref(`${page.url.pathname}#ratings`)}>登入後評分</a>{:else if !ratings.mine}<a class="cta-button" href="#rate-form">給這門課評分 ↓</a>{/if}
+          {#if !user}<a class="cta-button" href={rateLogin}>登入後評分</a>{:else if !ratings.mine}<a class="cta-button" href="#rate-form">給這門課評分 ↓</a>{/if}
           <a class="cta-link" href={firstDiscussionHref}>發表第一篇文章</a>
         </div>
       </div>
@@ -98,13 +123,13 @@
           <div class="first">
             <p class="lead">尚無評價</p>
             <p>還沒有人評價這門課。修過的話，給個 1–5 分、寫兩句上課方式或作業量，就能幫到下一位同學。</p>
-            {#if !user}<p><a class="cta" href={loginHref(`${page.url.pathname}#ratings`)}>登入後成為第一個評分 →</a></p>{/if}
+            {#if !user}<p><a class="cta" href={rateLogin}>登入後成為第一個評分 →</a></p>{/if}
           </div>
         {/if}
       </div>
     {/if}
     {#if count > 0 && count < sparseBelow}
-      <p class="sparse-note">評價還很少，平均分容易被單一意見左右，僅供參考。{#if user && !ratings.mine}修過這門課？<a href="#rate-form">加上你的評分 ↓</a>{:else if !user}修過這門課？<a href={loginHref(`${page.url.pathname}#ratings`)}>登入後加上你的評分</a>{/if}</p>
+      <p class="sparse-note">評價還很少，平均分容易被單一意見左右，僅供參考。{#if user && !ratings.mine}修過這門課？<a href="#rate-form">加上你的評分 ↓</a>{:else if !user}修過這門課？<a href={rateLogin}>登入後加上你的評分</a>{/if}</p>
     {/if}
 
     {#if ratings.list.length}
@@ -136,7 +161,7 @@
             <span>我要評分</span><span class="edit"><span class="caret" aria-hidden="true"></span></span>
           {/if}
         </summary>
-        <form method="POST" action="?/rate" class="rate" use:enhance={submit}>
+        <form method="POST" action="?/rate{actionQuery}" class="rate" bind:this={rateForm} use:enhance={submit}>
           <fieldset>
             <legend>{ratings.mine ? '更新我的評分' : '我的評分'}</legend>
             <div class="scores">
@@ -166,14 +191,14 @@
           <div class="actions">
             <button class="primary">{ratings.mine ? '更新評價' : '送出評價'}</button>
             {#if ratings.mine}
-              <button class="danger" formaction="?/unrate" formnovalidate>刪除我的評價</button>
+              <button class="danger" formaction="?/unrate{actionQuery}" formnovalidate>刪除我的評價</button>
             {/if}
           </div>
         </form>
       </details>
     {:else if count >= sparseBelow}
       <!-- With no or few ratings the summary above already carries the one sign-in link. -->
-      <p class="login"><a href={loginHref(`${page.url.pathname}#ratings`)}>登入</a>後即可評分與撰寫評論。</p>
+      <p class="login"><a href={rateLogin}>登入</a>後即可評分與撰寫評論。</p>
     {/if}
   {/if}
 </section>
@@ -190,7 +215,7 @@
   .first-buttons { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .cta-button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--brand); border-radius: var(--radius-control); background: var(--brand); color: var(--on-brand) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; }
   .cta-button:hover { filter: brightness(1.08); }
-  .cta-link { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-2); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; text-underline-offset: 0.15em; }
+  .cta-link { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-2); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; text-underline-offset: 0.15em; }
   .ratings :is(h2, p) { margin: 0; }
   .ratings a { color: var(--brand-ink); text-underline-offset: 0.15em; }
   .ratings :is(a, button, input, textarea, summary):focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
@@ -218,7 +243,7 @@
   .first .lead { color: var(--ink); font-size: var(--t-lg); font-weight: 650; }
   .first .cta { font-weight: 650; }
   .sparse-note { margin-block-start: calc(-1 * var(--space-2)) !important; padding: var(--space-2) var(--space-3); border-inline-start: 3px solid var(--warn); background: var(--warn-wash); color: var(--ink); font-size: 0.8125rem; }
-  .sparse-note a { margin-inline-start: var(--space-1); font-weight: 650; }
+  .sparse-note a { margin-inline-start: var(--space-1); font-weight: 500; }
 
   .list { display: grid; margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--line); }
   .list li { padding-block: var(--space-3); border-block-end: 1px solid var(--line); }
@@ -226,18 +251,18 @@
   /* A 44 px tall target that does not change the line height. */
   .who a { padding-block: 0.75rem; margin-block: -0.75rem; }
   .who { display: flex; flex-wrap: wrap; gap: 0.125rem var(--space-3); align-items: baseline; font-size: var(--t-base); }
-  .who a { font-weight: 650; overflow-wrap: anywhere; }
+  .who a { font-weight: 500; overflow-wrap: anywhere; }
   .when { margin-inline-start: auto; color: var(--muted); font-size: 0.8125rem; }
   .text { margin-block-start: var(--space-1) !important; color: var(--ink-2); font-size: var(--t-base); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .more summary { display: flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; list-style: none; cursor: pointer; }
+  .more summary { display: flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   .more summary::-webkit-details-marker, .mine summary::-webkit-details-marker { display: none; }
   .more[open] .closed, .more:not([open]) .opened { display: none; }
   .list + .more { margin-block-start: calc(-1 * var(--space-3)); }
 
   .mine { border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel-raised); }
-  .mine summary { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; min-block-size: var(--target-min); padding-inline: var(--space-3); font-size: var(--t-base); font-weight: 650; list-style: none; cursor: pointer; }
+  .mine summary { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; min-block-size: var(--target-min); padding-inline: var(--space-3); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   /* One control: 「編輯評價 ▾」 reads as a single button-like label on the right. */
-  .mine .edit { display: inline-flex; gap: 0.3em; align-items: center; margin-inline-start: auto; color: var(--brand-ink); font-weight: 600; white-space: nowrap; }
+  .mine .edit { display: inline-flex; gap: 0.3em; align-items: center; margin-inline-start: auto; color: var(--brand-ink); font-weight: 500; white-space: nowrap; }
   .mine .caret::before { content: '▾'; }
   .mine[open] .caret::before { content: '▴'; }
   .mine summary:hover .edit { text-decoration: underline; text-underline-offset: 0.15em; }
@@ -266,7 +291,7 @@
   .primary:hover { background: var(--brand-ink); border-color: var(--brand-ink); }
   .danger { margin-inline-start: auto; padding: 0 var(--space-2); border: 0; background: transparent; color: var(--down); text-decoration: underline; text-underline-offset: 0.15em; }
   .login { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); color: var(--ink-2); font-size: var(--t-base); }
-  .login a { font-weight: 650; }
+  .login a { font-weight: 500; }
   .error { padding: var(--space-2) var(--space-3); border: 1px solid var(--down); border-radius: var(--radius-control); background: color-mix(in srgb, var(--down) var(--status-tint), var(--panel-raised)); color: var(--ink); font-size: var(--t-base); }
   .saved { padding: var(--space-2) var(--space-3); border: 1px solid var(--up); border-radius: var(--radius-control); background: color-mix(in srgb, var(--up) var(--status-tint), var(--panel-raised)); color: var(--ink); font-size: var(--t-base); }
 

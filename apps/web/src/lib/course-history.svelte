@@ -101,8 +101,8 @@
   let hiddenRows = $derived(rows.slice(initialRows).filter((row) => !row.current).length);
   /** Index of the first folded row: the「⋯ 展開其餘 N 期」 row sits there, at the gap it fills. */
   let firstHidden = $derived(rows.findIndex((row, index) => index >= initialRows && !row.current));
-  /** Phones fold at the same row as desktops, so both list the same terms before 「展開」. */
-  let phoneRows = $derived(initialRows);
+  /** A phone row is three lines tall, and the chart above already has every term: fewer rows before 「展開」. */
+  let phoneRows = $derived(showChart ? Math.min(initialRows, 3) : initialRows);
   let phoneHidden = $derived(rows.slice(phoneRows).filter((row) => !row.current).length);
   let phoneFirst = $derived(rows.findIndex((row, index) => index >= phoneRows && !row.current));
   /** 上／下 (and 暑) under each column instead of bare semester digits. */
@@ -158,6 +158,8 @@
     <span class="only partial-badge" class:phone title={`其他學期通常約 ${displayValue(row.usualSections)} 班`}>只收錄 {displayValue(row.offeringCount)} 班</span>
   {:else if ratio != null && ratio > 1}
     <span class="over" class:phone title={`修課人數是名額的 ${Math.round(ratio * 100)}%，超收 ${displayValue((row.enrolled ?? 0) - (row.capacity ?? 0))} 人`}>超額</span>
+  {:else if ratio != null && ratio >= nearlyFull}
+    <span class="only" class:phone>{ratio === 1 ? '額滿' : '接近額滿'}</span>
   {:else if hasEnrolled && row.enrolled == null && row.capacity != null}
     <span class="only" class:phone>只公布名額</span>
   {/if}
@@ -236,8 +238,7 @@
                 {#if row?.current}
                   <!-- 「本班」 sits in a band above the plot, with a dashed leader down to the bar, so even a
                        very short bar keeps its true height and the label never crowds the axis. -->
-                  {@const measured = row.enrolled ?? row.capacity}
-                  <span class="here-flag" class:end={slotIndex >= slots.length - 3} class:start={slotIndex <= 1}>本班 {row.term}{#if row.partial && measured != null}・{displayValue(measured)} 人{/if}</span>
+                  <span class="here-flag" class:end={slotIndex >= slots.length - 3} class:start={slotIndex <= 1}>本班所在學期 {row.term}</span>
                   <span class="leader" style:bottom={`calc(${percent(Math.max(row.enrolled ?? 0, row.capacity ?? 0))}% + 3px)`}></span>
                 {/if}
               </div>
@@ -264,7 +265,7 @@
   {#if !showChart && rows.length > 1}
     <p class="note">{published === 0 ? '各學期都沒有公布修課人數與名額，因此只列出開課紀錄。' : `只有 ${published} 個學期公布人數或名額，數值直接列在表格中。`}</p>
   {/if}
-  <div class="frame" class:collapsible={phoneHidden > 0} id="history-table">
+  <div class="frame" class:collapsible={phoneHidden > 0} class:phone-fold={phoneHidden > 0 && !hiddenRows} id="history-table">
     <!-- The bar key sits on the table itself (phones too), not in a long column header. -->
     <!-- Two short lines: what the rows are, then how to read the fill-rate bars (each term's own rate). -->
     <div class="table-key">
@@ -326,7 +327,7 @@
                 <td class="ratio">
                   <span class="cell-bar">
                     {#if ratio != null}
-                      <span class="track" class:warn={ratio >= nearlyFull && ratio <= 1} class:scaled={ratioMax > 1} style:--full={share(1)} aria-hidden="true">
+                      <span class="track" class:scaled={ratioMax > 1} style:--full={share(1)} aria-hidden="true">
                         <span class="fill" style:width={share(Math.min(1, ratio))}></span>
                         {#if ratio > 1}<span class="over-fill" class:capped={ratio > ratioMax} style:inset-inline-start={share(1)} style:width={`calc(${share(ratio)} - ${share(1)})`}></span>{/if}
                       </span>
@@ -341,17 +342,23 @@
               <td class="sections">
                 <!-- One link per term: its sections are listed on the search page, so rows stay one action wide. -->
                 {#if row.offeringCount > 1}
-                  <a class="more" href={termSearch(row.term)} aria-label={`看 ${row.term} 的 ${row.offeringCount} 個班次`}>{displayValue(row.offeringCount)} 個班次 →</a>
+                  <a class="more" href={termSearch(row.term)} aria-label={`${displayValue(row.offeringCount)} 個班次 → ${courseCode}，${row.term} 學期`}>{displayValue(row.offeringCount)} 個班次 →</a>
                 {:else if row.offerings[0] && row.offerings[0].id !== currentId}
-                  <a class="more" href={`/courses/${row.offerings[0].id}`} aria-label={`看 ${row.term} 的這一班${row.offerings[0].active ? '' : '（已下架）'}`}>看這班 →</a>
+                  <a class="more" href={`/courses/${row.offerings[0].id}`} aria-label={`看這班 → ${courseCode}，${row.term} 學期${row.offerings[0].active ? '' : '（已下架）'}`}>看這班 →</a>
                 {/if}
                 {#if row.withdrawn}<span class="withdrawn">已下架</span>{/if}
               </td>
               <td class="names">
                 {@render ratioBadge(row, ratio, true)}
-                <!-- Desktop links each teacher (last column, so the numbers sit next to the term); on phones the row
-                     itself links to the term's sections, so the names are plain text there (no 17 px tall targets). -->
-                <span class="name-links">{#each row.instructors as name, i (name)}<span class="name">{#if i > 0}、{/if}<a href={instructorHref(school, name)}>{name}</a></span>{:else}<span class="muted">未公布</span>{/each}</span><span class="name-text">{row.instructors.join('、') || '教師未公布'}</span>{#if row.instructorCount > row.instructors.length}<span class="count">，<a class="others" href={termSearch(row.term)} title={`${row.term} 全部 ${row.instructorCount} 位教師`}>另 {displayValue(row.instructorCount - row.instructors.length)} 位<span aria-hidden="true">&nbsp;→</span></a><span class="others-text">另 {displayValue(row.instructorCount - row.instructors.length)} 位</span></span>{/if}
+                <!-- Teacher links stay above the full-row section link on phones. -->
+                <span class="name-links">
+                  {#each row.instructors as name, i (name)}
+                    {#if i > 0}<span class="separator">、</span>{/if}<a href={instructorHref(school, name)}>{name}</a>
+                  {:else}<span class="muted">未公布</span>{/each}
+                  {#if row.instructorCount > row.instructors.length}
+                    <span class="separator">，</span><a class="others" href={termSearch(row.term)} title={`${row.term} 全部 ${row.instructorCount} 位教師`}>另 {displayValue(row.instructorCount - row.instructors.length)} 位<span aria-hidden="true">&nbsp;→</span></a>
+                  {/if}
+                </span>
               </td>
             </tr>
           {/each}
@@ -373,7 +380,7 @@
 
   .chart { margin: 0; padding: var(--space-3) var(--space-4) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); }
   figcaption { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: baseline; justify-content: space-between; margin-block-end: var(--space-3); font-size: 0.8125rem; color: var(--ink-2); }
-  .phone-n, .name-text, .others-text, .gap-row.phone { display: none; }
+  .phone-n, .gap-row.phone { display: none; }
   .readout { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: baseline; min-block-size: 1.5rem; color: var(--ink-2); }
   .readout strong { color: var(--ink); font-size: var(--t-base); }
   .readout b { color: var(--ink); font-size: var(--t-base); font-weight: 600; }
@@ -438,25 +445,24 @@
   .sem .gap { opacity: 0.55; }
   .sem .current { padding-inline: 2px; background: var(--brand); color: var(--on-brand); font-weight: 700; }
   .x { display: grid; grid-template-columns: repeat(var(--slots), minmax(0.75rem, 1fr)); min-inline-size: calc(var(--slots) * 0.75rem); margin-block-start: 2px; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.2; }
-  /* Flex centring lets a label wider than its one-term year spill evenly; the last one spills inwards. */
+  /* Flex centring lets a label wider than its one-term year spill evenly; on phones the last one spills inwards. */
   .x span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; border-inline-start: 1px solid var(--line); }
-  .x span:last-child { justify-content: flex-end; }
   .x span:first-child { border-inline-start: 0; }
   .note { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.5; text-wrap: pretty; }
   .chart .note { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; }
   .chart .note .partial-note { flex-basis: 100%; }
   .chart .note .axis-note { flex: 1 1 14rem; }
   /* The exact numbers are one tap away from the chart: a full-size target in the chart frame. */
-  .to-table { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .to-table { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; text-decoration: none; white-space: nowrap; }
   .to-table:hover { background: var(--hover-row); }
   .swipe { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--ink-2); font-size: 0.8125rem; }
   .swipe b { color: var(--ink); }
-  .swipe button { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 600; cursor: pointer; }
+  .swipe button { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font: inherit; font-weight: 500; cursor: pointer; }
 
   .frame { position: relative; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
   .table-key { display: grid; gap: 2px; padding: var(--space-2) 0.625rem; border-block-end: 1px solid var(--line); background: var(--table-head); color: var(--ink-2); font-size: 0.8125rem; }
   .table-key p { margin: 0; }
-  .key-scope { color: var(--ink); font-weight: 600; }
+  .key-scope { color: var(--ink); font-weight: 500; }
   .key-bars { display: flex; flex-wrap: wrap; gap: 2px var(--space-4); }
   .key-bars span { display: inline-flex; gap: 0.4em; align-items: center; }
   .tk { display: inline-block; inline-size: 14px; block-size: 8px; border-radius: var(--radius-pill); }
@@ -473,8 +479,7 @@
   tbody tr.current > th { box-shadow: inset 3px 0 0 var(--brand); }
   .num { text-align: end; }
   .names { min-inline-size: 6rem; overflow-wrap: anywhere; }
-  .names .count { margin-inline-start: 0.15em; color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; }
-  .names .others { color: var(--ink-2); font-weight: 600; }
+  .names .others { color: var(--ink-2); font-size: 0.8125rem; white-space: nowrap; font-weight: 500; }
   .names .others:hover { color: var(--brand-ink); }
   /* The term column takes its content width; the teachers (last) take the rest, so 修課／名額 sits by the term. */
   td.names, thead th:last-child { inline-size: 100%; }
@@ -490,7 +495,6 @@
   .track .over-fill.capped { -webkit-mask-image: linear-gradient(110deg, #000 calc(100% - 7px), transparent calc(100% - 7px) calc(100% - 4px), #000 calc(100% - 4px)); mask-image: linear-gradient(110deg, #000 calc(100% - 7px), transparent calc(100% - 7px) calc(100% - 4px), #000 calc(100% - 4px)); }
   .track > span { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; }
   .track .fill { background: var(--brand); }
-  .track.warn .fill { background: var(--warn); }
   .track .over-fill { background: var(--warn); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
   .track.scaled .fill { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
   .track.scaled { overflow: visible; }
@@ -513,7 +517,7 @@
   td.value .partial-badge { margin-inline-start: var(--space-2); }
   td.sections { inline-size: 1%; }
   .sections { white-space: nowrap; }
-  .sections a { display: inline-flex; align-items: center; min-block-size: 2rem; font-weight: 600; }
+  .sections a { display: inline-flex; align-items: center; min-block-size: 2rem; font-weight: 500; }
   .here { margin-inline-start: var(--space-2); padding: 0 6px; border-radius: var(--radius-pill); background: var(--brand-wash); color: var(--brand-ink); font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 650; }
   .withdrawn { padding: 0 6px; border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
   .more { color: var(--brand-ink); font-size: 0.8125rem; white-space: nowrap; }
@@ -522,10 +526,12 @@
   .sections a { min-block-size: var(--target-min); }
   .collapsible:has(.expand:checked) .gap-row, .collapsible:not(:has(.expand:checked)) .collapse-row { display: none; }
   :is(.gap-row, .collapse-row) td { padding: 0; }
-  :is(.gap-row, .collapse-row) label { display: flex; gap: var(--space-2); align-items: center; justify-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; cursor: pointer; }
+  :is(.gap-row, .collapse-row) label { display: flex; gap: var(--space-2); align-items: center; justify-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; cursor: pointer; }
   :is(.gap-row, .collapse-row) label:hover { background: var(--hover-row); }
   .gap-row td { background: repeating-linear-gradient(to right, var(--control-line) 0 6px, transparent 6px 12px) top / 100% 1px no-repeat, color-mix(in srgb, var(--brand) 5%, var(--panel-raised)); }
   .gap-row .dots { color: var(--muted); font-size: var(--t-lg); line-height: 1; }
+  /* Only phones have something to fold here. */
+  @media (min-width: 40.01rem) { .phone-fold :is(.expand, .collapse-row) { display: none; } }
   .collapse-row td { border-block-start: 1px solid var(--line); }
   .collapsible:has(.expand:focus-visible) :is(.gap-row, .collapse-row) label { outline: var(--focus-ring); outline-offset: -3px; }
 
@@ -533,12 +539,14 @@
     .chart { padding-inline: var(--space-3); }
     /* Up to ~24 terms fit at 390 px without sideways scrolling. Up to 14 terms keep the 上／下 row under
        each bar; longer histories name only academic years (every other one, the latest always), and
-       「本班 108-2」 above its bar names the term. */
+       「本班所在學期 108-2」 above its bar names the term. */
     .sem { font-size: 0.75rem; margin-block-start: 4px; }
     .sem.crowded { display: none; }
     .x { margin-block-start: 6px; }
     .x.crowded .year.alt { visibility: hidden; }
-    .readout { display: none; }
+    .x.crowded span:last-child { justify-content: flex-end; }
+    .readout { gap: 0 var(--space-2); font-size: var(--t-sm); }
+    .readout > span { white-space: normal; }
     figcaption { margin-block-end: var(--space-2); }
     .to-table { flex: 1 1 100%; justify-content: center; margin-block-start: var(--space-1); }
     .gap-row.desk, .desk-n { display: none; }
@@ -546,18 +554,20 @@
     .phone-n { display: inline; }
     .collapsible:not(:has(.expand:checked)) tr.phone-extra { display: none; }
     .collapsible:has(.expand:checked) .gap-row.phone { display: none; }
-    /* The row is the link to the term's sections; teacher names stay links (as on desktops), above the
-       row link, with a taller invisible target. */
-    .names :is(.name-links a, .others) { position: relative; z-index: 1; padding-block: 0.625rem; }
+    .frame { container-type: inline-size; }
+    .name-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+    .separator { display: none; }
+    .name-links a {
+      position: relative; z-index: 1; display: inline-flex; align-items: center;
+      min-block-size: max(44px, 1.8em); min-inline-size: 44px;
+    }
     tbody tr { position: relative; }
     .sections .more::after { content: ''; position: absolute; inset: 0; }
     tbody tr:has(.more:hover) { background: var(--hover-row); }
     tbody tr:has(.more:focus-visible) { outline: var(--focus-ring); outline-offset: -2px; }
     .sections .more:focus-visible { outline: none; }
     .table-key { padding-inline: var(--space-3); }
-    /* Phones keep 本頁 and「全部 N 班」; single section links live behind「全部 N 班」. */
-    /* Each term becomes a two-line row (term + numbers, then teachers + sections), so nothing is
-       clipped at 390 px and no horizontal scroll is needed. */
+    /* Keep each term’s figures together, with teachers and section links below. */
     table, tbody { display: block; }
     thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--line); }
@@ -588,7 +598,16 @@
     .track { max-inline-size: 5.5rem; }
     .value { min-inline-size: 0; }
     .sections { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; white-space: normal; }
-    .sections .more { flex: none; white-space: nowrap; margin-inline-start: auto; padding-inline: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); min-block-size: 2.25rem; display: inline-flex; align-items: center; }
-    .sections a { min-block-size: var(--target-min); }
+    .sections .more { flex: none; white-space: nowrap; margin-inline-start: auto; padding-inline: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); min-block-size: var(--target-min); display: inline-flex; align-items: center; }
+    @container (width < 21rem) {
+      tbody tr { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); }
+      tbody th { white-space: normal; }
+      td.value { grid-column: 2; }
+      td.ratio { grid-row: 2; grid-column: 1 / -1; }
+      .ratio .track { max-inline-size: none; }
+      .names { grid-row: 3; grid-column: 1; }
+      .sections { grid-row: 3; grid-column: 2; }
+      tr:not(:has(.sections > *)) .names { grid-column: 1 / -1; }
+    }
   }
 </style>

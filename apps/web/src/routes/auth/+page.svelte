@@ -45,16 +45,12 @@
   onMount(() => {
     hydrated = true;
     typedUsername = (document.getElementById('username') as HTMLInputElement | null)?.value ?? '';
-    // The nav's「登入」 is this page: mark it current for assistive tech.
-    const navLogin = document.querySelector<HTMLAnchorElement>('.site-header a.login');
-    navLogin?.setAttribute('aria-current', 'page');
     // 「忘記密碼？」 followed before hydration (or a shared #reset-help link) still opens the folded help.
     const openFromHash = () => { if (location.hash === '#reset-help') resetOpen = true; };
     openFromHash();
     window.addEventListener('hashchange', openFromHash);
     return () => {
       window.removeEventListener('hashchange', openFromHash);
-      navLogin?.removeAttribute('aria-current');
       stopWaiting();
     };
   });
@@ -66,7 +62,7 @@
     event.preventDefault();
     resetOpen = true;
     await tick();
-    document.getElementById('reset-help')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    document.getElementById('reset-help')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     document.querySelector<HTMLElement>('#reset-help summary')?.focus({ preventScroll: true });
   }
   /** A few passwords every guesser tries first; long enough to pass the length rule, still weak. */
@@ -93,6 +89,10 @@
     if (path.startsWith('/courses/')) return '課程頁';
     if (/^\/forum\/\d+/.test(path)) return '討論串';
     if (path === '/forum') return url.searchParams.get('compose') === '1' ? '論壇發文' : '論壇';
+    if (path === '/shortlist') return '候選清單';
+    if (path === '/shortlist/compare') return '班次比較';
+    if (path === '/shortlist/plan') return '清交智慧排課';
+    if (path === '/landscape') return '課程網站總覽';
     if (path === '/settings') return '設定';
     if (path.startsWith('/u/')) return '個人頁';
     if (path.startsWith('/instructors/')) return '教師頁';
@@ -362,7 +362,7 @@
               {#if credentialError}
                 <!-- Which half is wrong is unknown: the summary offers both fixes (and the password help) as targets. -->
                 <!-- Says what was kept and cleared, then the two fixes; password help stays beside the field (one entry). -->
-                <p class="alert-note">帳號已保留，密碼已清空。</p>
+                <p class="alert-note">帳號已保留，密碼已清空。重設密碼需用 GitHub 私密回報，通常七天內回覆。</p>
                 <p class="alert-fix">
                   <a class="fix-main" href="#password" onclick={(event) => fixField(event, 'password')}>重新輸入密碼</a>
                   <a href="#username" onclick={(event) => fixField(event, 'username')}>修改帳號</a>
@@ -475,7 +475,7 @@
                   if (checked.password) checkPassword(event.currentTarget.value);
                 }}
                 aria-invalid={passwordInvalid || undefined}
-                aria-describedby={describedBy('password-rule', 'password-state', passwordInvalid && 'password-error')} />
+                aria-describedby={describedBy('password-rule', 'password-recovery', 'password-state', passwordInvalid && 'password-error')} />
               {@render passwordToggle()}
             </div>
             <!-- Two rules on two lines: the length (ticked live, with what is missing) and what is allowed. -->
@@ -487,6 +487,7 @@
               {@render capsNote()}
               <p id="password-state" class="rule state" aria-live="polite">{#if passwordLength >= 8 && weakPassword}<span class="weak"><span aria-hidden="true">!</span> 長度夠，但這是常見密碼（或與帳號相同），很容易被猜到</span>{/if}</p>
             </div>
+            <p class="cm-hint" id="password-recovery">請保存密碼。忘記時需用 GitHub 私密回報，維護者通常七天內回覆。</p>
             {#if serverPasswordError}{@render fieldError('password-error', 'password')}
             {:else if checked.password}<p id="password-error" class="field-error" role="alert">{checked.password}</p>{/if}
           </div>
@@ -543,7 +544,7 @@
   .go-on { margin-block-start: var(--space-4); }
   .signed-in { display: grid; margin-block-start: var(--space-1); border-block-end: 1px solid var(--line); }
   .rows-head { padding-block-end: var(--space-1); border-block-end: 1px solid var(--line); color: var(--ink-2); font-size: 0.8125rem !important; font-weight: 650; }
-  .compose { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; }
+  .compose { display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; }
   .signed-in a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: center; min-block-size: 3.5rem; padding: var(--space-2) var(--space-1); color: var(--ink); text-decoration: none; }
   .signed-in a + a { border-block-start: 1px solid var(--line); }
   .signed-in a:hover { background: var(--hover-row); }
@@ -551,7 +552,7 @@
   .signed-in a:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-control); }
   .row-title { grid-column: 1; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; }
   .row-sub { grid-column: 1; color: var(--ink-2); font-size: 0.8125rem; }
-  .row-go { grid-column: 2; grid-row: 1 / span 2; color: var(--brand-ink); font-size: var(--t-lg); font-weight: 650; }
+  .row-go { grid-column: 2; grid-row: 1 / span 2; color: var(--brand-ink); font-size: var(--t-lg); font-weight: 500; }
 
   /* Two tabs under a hairline; the current one carries the brand underline, the same mark as the site nav. */
   .tabs {
@@ -614,7 +615,7 @@
   .cm-input::placeholder { color: var(--muted); opacity: 1; }
   .auth .cm-hint { font-size: 0.8125rem; }
   /* A small text action at the end of a label row (忘記密碼？). */
-  .field-action { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: calc(-1 * var(--space-2)); padding: 0 var(--space-2) 0 var(--space-4); border: 0; background: none; color: var(--brand-ink); font: 600 0.8125rem / 1 var(--font-sans); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
+  .field-action { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: calc(-1 * var(--space-2)); padding: 0 var(--space-2) 0 var(--space-4); border: 0; background: none; color: var(--brand-ink); font: 500 0.8125rem / 1 var(--font-sans); text-decoration: underline; text-underline-offset: 0.15em; cursor: pointer; }
   .cm-form[aria-busy='true'] .field-action { color: var(--ink-2); }
   .field-action:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
   /* In flight the shortcut steps out of sight but keeps its place, so nothing moves. */
@@ -685,7 +686,7 @@
   .suggest-chip b { color: var(--brand-ink); }
   .suggest-chip:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   /* 「是你的帳號？改用它登入」 follows the conflict on the same line (wrapping under it on phones), padded to touch height. */
-  .use-login { display: inline-block; margin-inline-start: var(--space-2); padding-block: 0.7rem; margin-block: -0.7rem; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.15em; white-space: nowrap; }
+  .use-login { display: inline-block; margin-inline-start: var(--space-2); padding-block: 0.7rem; margin-block: -0.7rem; color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 0.15em; white-space: nowrap; }
   .use-login:hover { color: var(--brand-ink); }
   .use-login:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
   /* A taken name already passed the format: the ticks step aside (still read via aria-describedby). */
@@ -722,7 +723,7 @@
      adding height. */
   .terms { margin-block-start: var(--space-1) !important; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.6; text-wrap: pretty; }
   .terms-end { white-space: nowrap; }
-  .terms a { padding: 0.8rem 0; color: var(--brand-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.15em; }
+  .terms a { padding: 0.8rem 0; color: var(--brand-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 0.15em; }
   .terms a:hover { color: var(--ink); }
   .terms a:focus-visible { outline: var(--focus-ring); outline-offset: -0.6rem; border-radius: 4px; }
   .after { display: grid; justify-items: center; margin-block-start: calc(-1 * var(--space-1)); text-align: center; color: var(--ink-2); font-size: 0.8125rem; }
@@ -739,7 +740,7 @@
   .auth .cm-btn.quiet { margin-block-start: calc(-1 * var(--space-2)); color: var(--brand-ink) !important; }
   /* The optional block is a text disclosure under the password field; opened, the field follows. */
   /* The whole row is the control, with a chevron at its end (not a bare 「＋」 before the text). */
-  .optional summary { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; justify-content: flex-start; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block: 1px solid var(--line); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; list-style: none; cursor: pointer; }
+  .optional summary { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; justify-content: flex-start; min-block-size: var(--target-min); padding: 0 var(--space-2); border-block: 1px solid var(--line); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   .optional summary:hover { background: var(--hover-row); }
   /* The marker leads the label, like the site's other disclosures. */
   .optional .chev::before { content: '▸'; color: var(--brand-ink); }

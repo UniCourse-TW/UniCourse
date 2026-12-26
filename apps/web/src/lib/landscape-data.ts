@@ -6,7 +6,7 @@
 import rawSites from '../../../../data/course-sites.json';
 import rawInstitutions from '../../../../data/institutions.json';
 import type { EducationSystem, Ownership } from '$lib/institutions';
-import { systemLabels, systems } from '$lib/institutions';
+import { matchesSchoolName, systemLabels, systems } from '$lib/institutions';
 
 export type SiteScope = 'school' | 'multi_school' | 'national';
 export type SiteOperator = 'official' | 'student' | 'company' | 'government' | 'community' | 'unknown';
@@ -182,18 +182,6 @@ function siteMatches(site: Site, filters: LandscapeFilters, queryMatchesSchool: 
   return site.schools.includes(needle) || [site.name, site.url, site.features, site.notes, site.operatorName, ...site.category.map((category) => categoryLabels[category]), ...schoolNames(site)].some(
     (field) => !!field && normalize(field).includes(needle)
   );
-}
-
-/** Match both official school names and familiar abbreviations such as 清大 or 北科. */
-export function matchesSchoolName(name: string, query: string) {
-  const needle = normalize(query).replace(/\s+/g, '');
-  if (!needle) return false;
-  let index = 0;
-  for (const char of normalize(name)) {
-    if (char === needle[index]) index += 1;
-    if (index === needle.length) return true;
-  }
-  return false;
 }
 
 export interface SchoolSection {

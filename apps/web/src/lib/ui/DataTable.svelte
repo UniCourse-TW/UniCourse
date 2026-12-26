@@ -154,7 +154,7 @@
   .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   caption { padding: var(--space-2) var(--space-3); text-align: start; color: var(--muted); font-size: var(--t-sm); }
   th, td { padding: var(--table-pad-block, 0.375rem) 0.625rem; border-block-end: 1px solid var(--line); text-align: start; }
-  .row-group td { padding-block: var(--space-1); background: var(--table-group-bg, var(--table-head)); color: var(--ink-2); font-weight: 650; font-size: var(--table-group-font-size, var(--t-sm)); }
+  .row-group td { padding-block: var(--space-1); background: var(--table-group-bg, var(--table-head)); color: var(--ink-2); font-weight: 500; font-size: var(--table-group-font-size, var(--t-sm)); }
   thead th {
     position: sticky;
     inset-block-start: 0;
@@ -162,7 +162,7 @@
     color: var(--muted);
     background: var(--table-head);
     font-size: var(--t-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   th[aria-sort] { color: var(--brand-ink); }
   .sortable { block-size: calc(var(--target-min) + 1px); }

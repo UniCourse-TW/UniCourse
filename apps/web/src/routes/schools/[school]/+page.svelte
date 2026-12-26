@@ -126,13 +126,14 @@
       {#if institution?.note && institution.note !== '每日更新'}<p class="browse-note">{institution.note}</p>{/if}
     </div>
     <div class="school-actions">
-      <form class="term-lookup" action="/" method="GET" aria-label="查本校課程">
+      <form class="term-lookup" action="/" method="GET" role="search" aria-label="查本校課程">
         <input type="hidden" name="school" value={school.slug} />
+        <input class="lookup-query" name="q" type="search" maxlength="100" placeholder="搜尋本校課程" aria-label="本校課程關鍵字" />
         <FilterSelect name="term" label="查課學期" allLabel={null} value="all" options={[{ value: 'all', label: '所有收錄學期' }, ...termOptions]} />
         <button class="browse-button browse-primary">查本校課程</button>
         {#if institution?.website && isHttpUrl(institution.website)}<a class="browse-button" href={institution.website} rel="external">官網 ↗</a>{/if}
       </form>
-      <p class="browse-note term-scope">學期只套用於「查本校課程」。</p>
+      <p class="browse-note term-scope">關鍵字可留空，列出本校該學期的所有班次。</p>
     </div>
   </header>
 
@@ -154,14 +155,18 @@
     {:else if data.trends.length}
       {@const current = latestChartTerm ? trendsByTerm.get(latestChartTerm) : undefined}
       {@const previous = current ? trendsByTerm.get(terms[terms.indexOf(current.term) - 1]) : undefined}
-      <SchoolsTermHistory label={`每學期開課班次${period ? ` · ${period}` : ''}`} points={terms.map((term) => ({ term, value: trendsByTerm.get(term)?.offerings ?? null, partial: partial.has(term) }))}
-        termHref={(term) => overviewSearchHref({ school: school.slug, term })} kind={partial.size ? 'column' : 'line'} yearsOnly zeroBaseline highlight={latestChartTerm} peak={busiest?.term} conciseSchoolPlot>
+      {@const peakCount = data.trends.filter((row) => row.offerings === busiest?.offerings).length}
+      <SchoolsTermHistory schoolLabel={`每學期開課班次${period ? ` · ${period}` : ''}`}
+        rows={terms.map((term) => trendsByTerm.get(term) ?? { term, offerings: null, enrolled: null })}
+        termHref={(term) => overviewSearchHref({ school: school.slug, term })} term={latestChartTerm}>
         {#snippet header()}
           <div class="chart-header">
             {#if current}
                 <p class="browse-note chart-latest"><span>最新收錄</span> <a class="latest-term" href={overviewSearchHref({ school: school.slug, term: current.term })}>{current.term} 學期 · {displayValue(current.offerings)} 班{partial.has(current.term) ? '（部分班次）' : ''}</a>{#if previous && !partial.has(current.term) && !partial.has(previous.term)}<span>較上期 {current.offerings === previous.offerings ? '持平' : `${current.offerings > previous.offerings ? '+' : '−'}${displayValue(Math.abs(current.offerings - previous.offerings))} 班`}</span>{/if}</p>
             {/if}
-            {#if busiest && busiest.term !== current?.term}<p class="browse-note">高點 <strong>{busiest.term} 學期 · {displayValue(busiest.offerings)} 班</strong></p>{/if}
+            {#if busiest && trendsByTerm.size > 1}
+              <p class="browse-note">單學期最多 <strong>{displayValue(busiest.offerings)} 班</strong>（{peakCount > 1 ? `${displayValue(peakCount)} 個學期並列` : `${busiest.term} 學期`}）</p>
+            {/if}
           </div>
         {/snippet}
       </SchoolsTermHistory>
@@ -203,7 +208,7 @@
           {#if navigating.to?.url.hash === '#ranking'}<span class="browse-note" role="status">更新排行中…</span>{/if}
           <noscript><button class="browse-button">套用</button></noscript>
         </form>
-        {#if data.rankings !== null}<a class="browse-button" href={rankingHref(school.slug, true, data.includeNonAcademic)} aria-label="看前 50 門（校內歷年累計）">看前 50 門 →</a>{/if}
+        {#if data.rankings !== null}<a class="browse-button" href={rankingHref(school.slug, true, data.includeNonAcademic)} aria-label="看前 50 門 → 校內歷年累計">看前 50 門 →</a>{/if}
       </div>
       {#if data.rankings === null}
         <ErrorState title="暫時無法取得校內排行" retryHref={page.url.pathname + page.url.search} />
@@ -256,7 +261,6 @@
 </div>
 
 <style>
-  .school-page h1 { font-size: var(--t-2xl); font-weight: 650; }
   .school-page { gap: var(--space-3); --section-jump-top: var(--shell-height, calc(3.75rem + 1px)); }
   .school-page .browse-crumbs + .browse-head { margin-block-start: calc(-1 * var(--space-2)); }
   .unit-section { --bar-cell-track-size: 8rem; }
@@ -267,6 +271,10 @@
   .unit-total :global(.bar-cell) { display: grid; grid-template-columns: minmax(0, 1fr) 6ch; }
   .chart-header, .term-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .term-lookup { align-items: end; }
+  .school-actions { flex: 0 1 34rem; min-inline-size: 0; }
+  .lookup-query { flex: 1 1 100%; min-inline-size: 0; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: 1rem var(--font-sans); }
+  .lookup-query::placeholder { color: var(--muted); opacity: 1; }
+  .term-lookup > :global(.field) { flex: 1 1 auto; }
   .term-lookup button { cursor: pointer; font-family: inherit; }
   .school-page { --t-sm: .8125rem; --t-xs: .8125rem; }
   .browse-crumbs a, .back-to-top { min-inline-size: var(--target-min); justify-content: center; }
@@ -275,21 +283,25 @@
     content: ''; position: absolute; inset: 0;
   }
   .unit-section :global(tr:focus-within), .mobile-rank li:focus-within { background: var(--hover-row); }
-  .rank-measures .recent, .desktop-rank .browse-code:not(.older) { color: var(--ink); font-weight: 650; }
+  .rank-measures .recent, .desktop-rank .browse-code:not(.older) { color: var(--ink); font-weight: 500; }
   .unit-section :global(td), .unit-section :global(th) { padding-inline: var(--unit-table-gutter, .625rem); }
-  .chart-header { margin-block-end: var(--space-1); column-gap: var(--space-4); }
+  .chart-header { gap: 0 var(--space-4); }
+  .latest-term { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .chart-latest { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-1); }
   .term-scope { margin-block-start: var(--space-1); }
   .unit-heading { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--space-2); }
   .unit-heading h2 { margin: 0; font-size: var(--t-lg); line-height: var(--leading-tight); font-weight: 650; }
   .unit-heading p { grid-column: 1 / -1; }
   .unit-jump { display: none; position: relative; font-size: var(--t-sm); }
-  .unit-jump::after { content: ''; position: absolute; inset: -.75rem 0; }
+  .browse-compact-stats { container-type: inline-size; }
+  @container (width < 20rem) {
+    .browse-compact-stats :global(.stat-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .school-page .browse-compact-stats :global(.tile > p) { font-size: .8125rem; }
   .back-to-top { justify-self: start; align-content: center; min-block-size: var(--target-min); font-size: var(--t-base); }
   .edition { white-space: nowrap; }
   .unit-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-1) var(--space-2); align-items: end; }
-  .unit-filter button { font: inherit; font-weight: 650; cursor: pointer; }
+  .unit-filter button { font: inherit; font-weight: 500; cursor: pointer; }
   .unit-sort:not([open]) > summary { white-space: nowrap; }
   .unit-sort > summary { min-block-size: var(--target-min); min-inline-size: var(--target-min); align-content: center; color: var(--brand-ink); font-size: var(--t-sm); cursor: pointer; }
   .unit-sort[open] { grid-column: 1 / -1; }
@@ -326,7 +338,7 @@
   .browse-button { justify-self: start; }
   @media (max-width: 40rem) {
     .desktop-rank { display: none; }
-    .unit-jump { display: inline-flex; align-items: center; min-block-size: 1.25rem; }
+    .unit-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
     .school-details > section:last-child { gap: var(--space-2); }
     .unit-section :global(.row-link) { min-inline-size: var(--target-min); }
     .term-lookup { column-gap: var(--space-1); }
@@ -357,4 +369,7 @@
     .term-lookup > :global(.field) { flex-basis: 100%; }
   }
   @media (max-width: 39rem) { .school-page { --section-jump-top: var(--shell-height, 0px); } }
+  @container page (max-width: 18rem) {
+    .edition { white-space: normal; }
+  }
 </style>

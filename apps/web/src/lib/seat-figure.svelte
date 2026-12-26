@@ -1,27 +1,27 @@
 <script lang="ts">
+  import { fillRatio, publishedQuota, seatStatus } from './course-history';
   import { displayValue } from './ui/format';
 
   /**
    * One way to state enrolment everywhere (search, shortlist, comparison, instructor lists):
    * 「修課 / 名額 人」 in that order, 「未公布」 for a missing number, a status word when it matters.
+   * The bar shows one thing on every page: how much of this section's own quota is taken. A full track is a
+   * full class, so it needs no key. Without both numbers there is no share to draw, and no bar.
    */
   interface Props {
     enrolled: number | null | undefined;
     /** As published; a 0 next to real enrolment means 「not published」 and is shown as such. */
     capacity: number | null | undefined;
-    /** Bar scale (e.g. the largest enrolment on the page); omitted → scaled to the quota. */
-    scaleMax?: number;
     meter?: boolean;
     /** Visible 「修課／名額」 prefix, for places without a column heading. */
     labelled?: boolean;
   }
-  let { enrolled, capacity, scaleMax, meter = true, labelled = false }: Props = $props();
+  let { enrolled, capacity, meter = true, labelled = false }: Props = $props();
 
-  let seats = $derived(capacity === 0 && enrolled != null && enrolled > 0 ? null : capacity ?? null);
+  let seats = $derived(publishedQuota(enrolled, capacity));
   let count = $derived(enrolled ?? null);
-  let ratio = $derived(count != null && seats ? count / seats : null);
-  let status = $derived(ratio == null ? null : ratio > 1 ? '超額' : ratio >= 1 ? '額滿' : ratio >= 0.9 ? '接近額滿' : null);
-  let scale = $derived(Math.max(scaleMax ?? 0, seats ?? 0, count ?? 0, 1));
+  let ratio = $derived(fillRatio(count, seats));
+  let status = $derived(seatStatus(ratio));
   let spoken = $derived(
     count == null && seats == null ? '修課人數與名額都未公布'
       : `修課 ${count == null ? '未公布' : `${displayValue(count)} 人`}，名額 ${seats == null ? '未公布' : displayValue(seats)}${ratio != null ? `，${Math.round(ratio * 100)}%` : ''}${status ? `，${status}` : ''}`
@@ -40,19 +40,18 @@
       {#if status}<span class="status" class:over={status === '超額'}>{status}</span>{/if}
     {/if}
   </span>
-  <!-- No quota, no bar: a fill with nothing to measure against would compete with the real fill levels. -->
-  {#if meter && seats != null}
-    <span class="meter" aria-hidden="true">
-      {#if count != null}<span class="fill" class:over={ratio != null && ratio > 1} style:inline-size={`${Math.min(100, (100 * count) / scale)}%`}></span>{/if}
-      {#if seats != null}<span class="tick" style:inset-inline-start={`${Math.min(100, (100 * seats) / scale)}%`}></span>{/if}
+  {#if meter && ratio != null}
+    <span class="meter" aria-hidden="true" title={spoken}>
+      <span class="fill" class:over={ratio > 1} style:inline-size={`${Math.min(100, 100 * ratio)}%`}></span>
     </span>
   {/if}
 </span>
 
 <style>
-  .seat-figure { display: inline-grid; gap: 3px; min-inline-size: 0; max-inline-size: 100%; }
+  /* Fills its cell, so every bar in a list has the same track however long the numbers or status above it are. */
+  .seat-figure { display: grid; gap: 3px; min-inline-size: 0; max-inline-size: 100%; }
   .text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-  .label { color: var(--muted); font-size: var(--t-xs); font-weight: 600; }
+  .label { color: var(--muted); font-size: var(--t-xs); font-weight: 500; }
   .nums { color: var(--ink); white-space: nowrap; }
   .nums strong { font-weight: 700; }
   .pct, .missing { color: var(--muted); font-size: var(--t-sm); }
@@ -61,6 +60,5 @@
   .meter { position: relative; display: block; inline-size: 100%; max-inline-size: 9rem; block-size: 4px; border-radius: 2px; background: color-mix(in srgb, var(--axis, var(--line)) 55%, transparent); }
   .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 2px; background: var(--brand); }
   .fill.over { background: var(--warn); }
-  .tick { position: absolute; inset-block: -3px; inline-size: 2px; margin-inline-start: -1px; background: var(--ink-2); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

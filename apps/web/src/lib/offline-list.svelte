@@ -1,13 +1,15 @@
 <script lang="ts">
   import { compareTerms } from './course-history';
   import { savedAtLabel, searchKnown, type CachedList, type CachedOffering } from './offline-cache';
+  import { isHttpUrl } from './format';
   import { offeringLabel } from './shortlist-format';
   import type { ComponentProps } from 'svelte';
   import SectionSummary from './section-summary.svelte';
   import ShortlistToggle from './shortlist-toggle.svelte';
 
   interface Props {
-    list: CachedList;
+    /** A course or comparison can combine sections saved at different times. */
+    list: CachedList | { ids: string[]; items: CachedOffering[]; savedAt: Map<string, string> };
     /** Heading text, e.g. 「上次查到的班次」. */
     title: string;
     /** One sentence on what this is and what still works. */
@@ -53,9 +55,9 @@
 </script>
 
 <!-- Shown only while the catalog is unreachable: the copy this browser kept from its last successful reads. -->
-<section class="offline" aria-labelledby={`${uid}-title`}>
+<section class="offline" class:recovered={'ids' in list} aria-labelledby={`${uid}-title`}>
   <svelte:element this={`h${level}`} id={`${uid}-title`} class="title">{title}</svelte:element>
-  <p class="note">{note}<span class="saved">（這個瀏覽器在 <time datetime={list.savedAt}>{savedAtLabel(list.savedAt)}</time> 保存）</span></p>
+  <p class="note">{note}{#if !('ids' in list)}<span class="saved">（這個瀏覽器在 <time datetime={list.savedAt}>{savedAtLabel(list.savedAt)}</time> 保存）</span>{/if}</p>
 
   {#if searchable !== undefined}
     <div class="find" role="search" aria-label="在看過的班次裡找">
@@ -74,6 +76,10 @@
       {#each rows as item (item.id)}
         {@const capped = !chosen.includes(item.id) && chosen.length >= LIMIT}
         <li>
+          {#if 'ids' in list}
+            {@const date = list.savedAt.get(item.id)!}
+            <p class="count">{#if list.ids.length > 1}第 {list.ids.indexOf(item.id) + 1} 筆 · {/if}這個瀏覽器於 <time datetime={date}>{savedAtLabel(date)}</time> 保存</p>
+          {/if}
           <!-- The same row as the live lists, minus what only the catalog can say (course page, credits, seats). -->
           <SectionSummary offering={asOffering(item)} lines={item.schedule} href={null} seats={false} showCredits={false} linkTeachers={false} heading={comparable || level === 3 ? 'h4' : 'h3'} hideTerm={comparable}>
             {#snippet lead()}
@@ -86,7 +92,7 @@
             {#snippet actions()}
               <div class="acts">
                 {#if action}<ShortlistToggle id={item.id} label={label(item)} size="compact" removeOnly={action === 'remove'} />{/if}
-                {#if item.sourceUrl}<a class="source" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">校方課程頁<span aria-hidden="true"> ↗</span><span class="sr-only">：{label(item)}（外部網站）</span></a>{/if}
+                {#if item.sourceUrl && isHttpUrl(item.sourceUrl)}<a class="source" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">校方課程頁<span aria-hidden="true"> ↗</span><span class="sr-only">：{label(item)}（外部網站）</span></a>{/if}
               </div>
             {/snippet}
           </SectionSummary>
@@ -130,10 +136,15 @@
   /* min-inline-size: 0 so the side-by-side table scrolls inside its box instead of widening the page. */
   .offline { min-inline-size: 0; margin-block-start: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-panel); background: var(--panel); }
   .title { margin: 0; font-size: var(--t-md); }
+  .recovered { margin-block-start: 0; --summary-cols: 1fr 2fr; }
+  .recovered li > .count { margin-block-end: var(--space-1); }
+  @media (min-width: 60rem) {
+    .recovered ul:has(li + li) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-5); }
+  }
   .note { margin: var(--space-1) 0 var(--space-2); color: var(--ink-2); font-size: var(--t-base); }
   .saved { color: var(--muted); }
   .find { display: grid; gap: var(--space-1); margin-block-end: var(--space-2); }
-  .find label { color: var(--ink-2); font-size: var(--t-sm); font-weight: 650; }
+  .find label { color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   .find input { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: inherit; font-size: 1rem; }
   .count { margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .side-wrap { margin-block-start: var(--space-3); }
@@ -141,7 +152,7 @@
   .side:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .letter { display: inline-grid; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; margin-inline-end: var(--space-1); border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: var(--t-xs); font-weight: 750; vertical-align: middle; }
   .side-stack { display: none; }
-  .side-legend { display: grid; gap: var(--space-1); margin: var(--space-2) 0; padding: 0; list-style: none; font-size: var(--t-sm); font-weight: 650; }
+  .side-legend { display: grid; gap: var(--space-1); margin: var(--space-2) 0; padding: 0; list-style: none; font-size: var(--t-sm); font-weight: 500; }
   .sub-inline { margin-inline-start: var(--space-1); color: var(--ink-2); font-weight: 450; }
   .srow { padding-block: var(--space-2); border-block-start: 1px solid var(--line); }
   .srow h4 { margin: 0 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
@@ -165,7 +176,7 @@
   .pick input:disabled { opacity: 1; }
   .mono { font-family: var(--font-mono); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--space-1) var(--space-2); }
-  .source { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+  .source { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-1); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .none { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--t-base); }
   .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 40rem) {

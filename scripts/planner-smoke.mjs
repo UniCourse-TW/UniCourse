@@ -62,6 +62,7 @@ try {
   } else {
     await page.getByLabel('最低學分').fill('18');
     await page.getByLabel('最高學分').fill('21');
+    if (!(await page.getByLabel('跨校緩衝（分鐘）').isVisible())) await page.locator('.more summary').click();
     await page.getByLabel('跨校緩衝（分鐘）').fill('30');
     await page.getByLabel('希望避開早八').check();
     await page.getByRole('button', { name: '週五全空' }).click();

@@ -5,13 +5,15 @@
   import { forumHref, loginHref } from '$lib/community-paths';
   import CourseExternalReviews from '$lib/course-external-reviews.svelte';
   import CourseHistory from '$lib/course-history.svelte';
-  import { fillRatio, nearlyFull, publishedCapacity } from '$lib/course-history';
+  import { fillRatio, publishedCapacity, seatStatus } from '$lib/course-history';
   import { averageScore, courseKey } from '$lib/community-format';
   import { labelledExtra } from '$lib/course-extra';
   import { englishTitle } from '$lib/course-title';
   import { shortDateTime } from '$lib/community-format';
-  import { importedAt, isHttpUrl, meeting, requirement } from '$lib/format';
+  import { importedAt, isHttpUrl, requirement } from '$lib/format';
   import { departmentHref, instructorHref, overviewSearchHref, schoolHref } from '$lib/overview-paths';
+  import ClockText from '$lib/clock-text.svelte';
+  import { scheduleSlots, sharedRoom } from '$lib/schedule';
   import Badge from '$lib/ui/Badge.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import SearchReturnLink from '$lib/search-return-link.svelte';
@@ -27,7 +29,6 @@
   let extra = $derived(labelledExtra(course.extra));
   let capacity = $derived(publishedCapacity(course.capacity));
   let ratio = $derived(fillRatio(course.enrolled, capacity));
-  let full = $derived(ratio != null && ratio >= nearlyFull);
   let totals = $derived(history.totals);
   let stats = $derived(data.ratings?.stats);
   // Some schools list 必選修 per class and program (「資工系114BA 必修 …」); the tile shows the category
@@ -52,8 +53,8 @@
   let span = $derived(history.rows.length > 1 ? `${history.rows.at(-1)?.term}–${history.rows[0]?.term}` : undefined);
   let hasAbout = $derived(Boolean(course.description || course.notes || extra.length || requirementDetail));
   // When and where is what a student checks first: the head lists every slot, once, on the page.
-  let slots = $derived(course.schedule ?? []);
-  let scheduleText = $derived(slots.length ? undefined : course.scheduleText?.trim() || undefined);
+  let slots = $derived(scheduleSlots(course));
+  let room = $derived(sharedRoom(slots));
   // A term of the current academic year (August to July) is still running: its numbers are a snapshot of
   // the last import. Anything older is a finished class whose numbers are its final selection result,
   // even when it is the newest term UniCourse has for this school.
@@ -63,6 +64,8 @@
     const academic = now.getFullYear() - 1911 - (now.getMonth() < 7 ? 1 : 0);
     return Number.isFinite(year) && year >= academic && history.rows[0]?.term === course.term;
   });
+  /** Schools that publish a bare digit mean the year of study; on its own「1」 says nothing. */
+  let gradeLabel = $derived(course.grade && /^\d$/.test(course.grade) ? `${course.grade} 年級` : course.grade);
   let titleEn = $derived(englishTitle(course.titleEn));
   let externalTotal = $derived(data.externalReviews?.sources.reduce((sum, source) => sum + source.count, 0) ?? 0);
   /** Indexed posts naming this offering's teacher, when every post is listed (same rule as the section). */
@@ -121,16 +124,20 @@
   onMount(() => {
     // The section whose top has passed the sticky bars most recently is the one being read.
     const update = () => {
-      const line = (chipRow?.getBoundingClientRect().bottom ?? 0) + 24;
+      // Fragment navigation accounts for both the root padding and the heading's scroll margin.
+      const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      const line = (chipRow?.getBoundingClientRect().bottom ?? 0) + 1;
       let current = '';
       for (const section of sections) {
         const el = document.getElementById(section.id);
-        if (el && el.getBoundingClientRect().top <= line) current = section.id;
+        if (!el) continue;
+        const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+        if (el.getBoundingClientRect().top <= Math.max(line, padding + margin + 1)) current = section.id;
       }
       if (current !== inView) {
         inView = current;
         const chip = chipRow?.querySelector<HTMLElement>(`[data-section="${current}"]`);
-        if (chip && chipRow) chipRow.scrollTo({ left: chip.offsetLeft - chipRow.clientWidth / 2 + chip.offsetWidth / 2, behavior: 'smooth' });
+        if (chip && chipRow) chipRow.scrollTo({ left: chip.offsetLeft - chipRow.clientWidth / 2 + chip.offsetWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       }
     };
     update();
@@ -169,8 +176,15 @@
   <meta name="description" content={`${course.schoolName} ${course.term} ${course.title}（${course.courseCode}）的時間地點、修課人數、歷年開課與同學評價。`} />
 </svelte:head>
 
+{#snippet compareReturn()}
+  {#if data.compare}
+    <a class="back-compare" href={data.compare.href}><span aria-hidden="true">←</span> 回到並排比較<span class="muted">（{data.compare.label}）</span></a>
+  {/if}
+{/snippet}
+
 <div class="course-page">
   <div class="top-links">
+    {@render compareReturn()}
   <nav class="crumbs" aria-label="所在位置">
     <a href="/">查課</a><span aria-hidden="true">/</span><a href={schoolHref(course.school)}>{course.schoolName}</a>
     {#if course.department}<span aria-hidden="true">/</span><a class="dept" href={departmentHref(course.school, course.department)} title={course.department}>{course.department}</a>{/if}
@@ -189,17 +203,18 @@
         <span class="item mono">{course.courseCode}{#if course.classCode}<span class="nowrap">&nbsp;· 班次&nbsp;{course.classCode}</span>{/if}</span>
         {#if course.language}<span class="item">{course.language}授課</span>{/if}
         {#if course.campus}<span class="item">{course.campus}</span>{/if}
-        {#if course.grade}<span class="item">{course.grade}</span>{/if}
+        {#if course.grade}<span class="item">{gradeLabel}</span>{/if}
       </p>
       <!-- The facts students decide on, each on its own labelled line (same order on every screen). -->
       <dl class="key-facts">
-        <div><dt>教師</dt><dd class="people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={`${instructorHref(course.school, name)}?from=${course.id}`}>{name}</a>{:else}<span class="muted">校方未公布</span>{/each}</dd></div>
+        <div><dt>教師</dt><dd class="people">{#each course.instructors as name, index (name)}{#if index > 0}、{/if}<a href={`${instructorHref(course.school, name)}?from=${course.id}${data.compare ? `&${data.compare.query}` : ''}`}>{name}</a>{:else}<span class="muted">校方未公布</span>{/each}</dd></div>
         <div><dt>時間地點</dt><dd>
           {#each slots as slot, index (index)}
-            <span class="slot"><span class="when">{meeting(slot)}</span>{#if slot.location}<span class="room">{slot.location}</span>{/if}</span>
+            <span class="slot"><span class="when"><ClockText text={slot.time} /></span>{#if slot.location && !room}<span class="room">{slot.location}</span>{/if}</span>
           {:else}
-            {#if scheduleText}<span class="slot"><span class="when">{scheduleText}</span></span>{:else}<span class="slot muted">校方未公布上課時間</span>{/if}
+            <span class="slot muted">校方未公布上課時間</span>
           {/each}
+          {#if room}<span class="slot shared-room">{room}</span>{/if}
         </dd></div>
         <div><dt>學分</dt><dd>{#if course.credits != null}<span><span class="num">{credits(course.credits)}</span> 學分</span>{:else}<span class="muted">未公布</span>{/if}<span class="sep" aria-hidden="true">・</span>{#if requirementLabel}<span>{requirementLabel}</span>{#if requirementDetail}<a class="detail" href="#requirement-detail" title={`校方原文：「${requirementDetail}」`} aria-label="必選修的校方原文">ⓘ</a>{/if}{:else}<span class="muted">必選修未公布</span>{/if}</dd></div>
       </dl>
@@ -234,7 +249,7 @@
   {/if}
 
   <!-- Four numbers, each with the scope in its label (本班 / 該學期全部班次 / 歷年) and a link down. -->
-  <div role="group" aria-label="課程重點"><dl class="tiles" class:three={!termTotal}>
+  <div class="course-stats" role="group" aria-label="課程重點"><dl class="tiles" class:three={!termTotal}>
     <div class="tile seats">
       {#if course.enrolled == null && capacity != null}
         <!-- Only 名額 was published: the tile leads with it instead of a dash. -->
@@ -252,10 +267,9 @@
         {#if ratio != null}
           {@const share = Math.round(ratio * 100)}
           <!-- The same status words as every seat figure on the site (seat-figure.svelte). -->
-          {@const status = ratio > 1 ? '超額' : ratio >= 1 ? '額滿' : full ? '接近額滿' : null}
-          {@const scale = Math.max(ratio, 1)}
-          <!-- Drawn like every list's seat figure: brand fill, a tick at the quota, the status as a chip. -->
-          <dd class="meter" aria-hidden="true"><span class="fill" class:over={ratio > 1} style:inline-size={`${(100 * ratio) / scale}%`}></span><span class="tick" style:inset-inline-start={`${100 / scale}%`}></span></dd>
+          {@const status = seatStatus(ratio)}
+          <!-- Drawn like every list's seat figure: the share of the quota, full when the class is. -->
+          <dd class="meter" aria-hidden="true"><span class="fill" class:over={ratio > 1} style:inline-size={`${Math.min(100, 100 * ratio)}%`}></span></dd>
           <!-- The term is in the sentence, so an older term's snapshot is not read as today's seats. -->
           <dd class="note" title={latestTerm ? 'UniCourse 匯入校方資料當時的快照，即時名額以校方為準' : undefined}>{latestTerm ? `${course.term} 修課占名額` : '修課人數占名額'} <span class="ui-tabular">{share}%</span>{#if status}{' '}<span class="status" class:over={status === '超額'}>{status}</span>{/if}</dd>
         {:else}
@@ -328,11 +342,13 @@
 
   <!-- Jump chips in page order. Phones keep them in one sticky, horizontally scrolling row under the site
        header, with the section in view highlighted (the same row on every long page). -->
+  <div class="section-rail">
   <nav class="section-links" aria-label="本頁段落" bind:this={chipRow} class:fade-end={chipsCut.end} class:fade-start={chipsCut.start} onscroll={readChips}>
     {#each sections as section (section.id)}
       <a href={`#${section.id}`} data-section={section.id} class:here={inView === section.id} aria-current={inView === section.id ? 'location' : undefined} ><span class="long">{section.label}</span>{#if section.count != null} <span class="num">{displayValue(section.count)}</span>{/if}</a>
     {/each}
   </nav>
+  </div>
 
   <section class="history" aria-labelledby="history">
     <div class="section-head">
@@ -354,8 +370,12 @@
 
   <!-- Site ratings and site threads side by side; indexed posts from other sites get the full width below. -->
   <div class="community" class:combined={communityEmpty}>
-    <CommunityRatings ratings={data.ratings} user={data.user} {form} courseCode={course.courseCode}
-      firstDiscussionHref={communityEmpty ? discussionHref : undefined} />
+    <!-- Ratings belong to the course: its other terms keep the form, another course starts a new one. -->
+    {#key courseKey(course.school, course.courseCode)}
+      <CommunityRatings compareQuery={data.compare?.query} ratings={data.ratings} user={data.user} {form} courseCode={course.courseCode}
+        courseOfferings={history.rows.flatMap((row) => row.offerings.map((offering) => offering.id))}
+        firstDiscussionHref={communityEmpty ? discussionHref : undefined} />
+    {/key}
 
     {#if !communityEmpty}
       <section class="forum" aria-labelledby="forum-title">
@@ -422,6 +442,7 @@
     </section>
   {/if}
 
+  {@render compareReturn()}
   <p class="source">
     資料來源：{course.schoolName}{course.isDemo ? '（示範資料）' : '課程查詢系統'} · 最近匯入 <time datetime={course.importedAt} title={importedAt(course.importedAt)}>{updated}</time>（臺北時間）
   </p>
@@ -439,6 +460,8 @@
   .muted { color: var(--muted); }
   .small { font-size: 0.8125rem; }
 
+  .back-compare { justify-self: start; padding-block: calc((var(--target-min) - 1.45em) / 2); font-size: var(--t-sm); font-weight: 500; line-height: 1.45; }
+  .back-compare .muted { color: var(--ink-2); font-weight: 500; }
   .top-links { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); margin-block-end: calc(-1 * var(--space-5)); }
   /* One line: a long department shortens with 「…」 (full name in its tooltip) instead of wrapping under a stray 「/」. */
   .crumbs { display: flex; flex-wrap: nowrap; gap: 0 var(--space-2); align-items: center; min-inline-size: 0; max-inline-size: 100%; color: var(--muted); font-size: var(--t-base); }
@@ -447,19 +470,27 @@
   /* Padding with an equal negative margin: a 44 px wide target for short crumbs (「查課」) without moving the text. */
   .crumbs a { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--space-2); color: var(--ink-2); }
 
-  /* Actions sit under the facts they act on, left-aligned on every screen (a long meta line used to push
-     them onto a centred row of their own on desktop). */
   .head { display: grid; gap: var(--space-3); align-items: start; }
-  .title { flex: 1 1 28rem; display: grid; gap: var(--space-1); min-inline-size: 0; }
+  @container page (min-width: 54rem) {
+    .head { grid-template-columns: minmax(0, 1fr) minmax(22rem, 36%); gap: var(--space-5); }
+    .head .actions { border-inline-start: 1px solid var(--line); padding-inline-start: var(--space-5); }
+    .head .save-group { flex-basis: 100%; }
+    .head .actions-note { font-size: var(--t-sm); }
+    .head .actions .stored { order: 1; }
+    .head .actions .button { order: 2; }
+    .head .actions-note:not(.stored) { order: 3; }
+  }
+  .title { display: grid; gap: var(--space-1); min-inline-size: 0; }
   /* Long titles use the full line: balancing left a third of each line empty on phones. */
   h1 { font-size: var(--t-2xl); overflow-wrap: anywhere; text-wrap: pretty !important; }
   /* The English name is secondary: one smaller line (full text in the tooltip and for screen readers). */
-  .en { overflow: hidden; color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; text-overflow: ellipsis; }
+  .en { color: var(--ink-2); font-size: var(--t-base); overflow-wrap: anywhere; text-wrap: pretty; }
   .key-facts { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; font-size: var(--t-md); }
   .key-facts > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; }
-  .key-facts dt { color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+  .key-facts dt { color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .key-facts dd { margin: 0; color: var(--ink); }
   .key-facts .slot { display: block; }
+  .key-facts .shared-room { color: var(--ink-2); }
   .key-facts .room::before { content: '・'; color: var(--muted); }
   .key-facts .sep { color: var(--muted); }
   /* Teacher links: invisible block padding makes a 44 px tall target without changing the line. */
@@ -476,23 +507,24 @@
   .actions-note { flex-basis: 100%; color: var(--ink-2); font-size: 0.8125rem; text-align: start; }
   .stored { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .save-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
-  .to-list { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+  .to-list { display: inline-flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .nowrap { white-space: nowrap; }
-  .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 650; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink) !important; font-size: var(--t-base); font-weight: 500; text-decoration: none; white-space: nowrap; touch-action: manipulation; }
   .button:hover { background: var(--hover-row); }
-  .button.primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand) !important; }
+  .button.primary { font-weight: 650; border-color: var(--brand); background: var(--brand); color: var(--on-brand) !important; }
   .button.primary:hover { border-color: var(--brand-ink); background: var(--brand-ink); }
   .course-page :focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 
   .notices { display: grid; gap: var(--space-2); margin-block-start: calc(-1 * var(--space-3)); }
   .notice { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); color: var(--ink-2); font-size: var(--t-base); overflow-wrap: anywhere; }
   .notice.demo { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--warn-wash); color: var(--ink); }
-  .notice a { margin-inline-start: var(--space-2); font-weight: 600; }
+  .notice a { margin-inline-start: var(--space-2); font-weight: 500; }
 
+  .course-stats { container-type: inline-size; }
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
   .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tile { display: grid; align-content: start; gap: var(--space-1); min-inline-size: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); }
-  .tile dt { color: var(--ink-2); font-size: var(--t-base); font-weight: 650; }
+  .tile dt { color: var(--ink-2); font-size: var(--t-base); font-weight: 500; }
   .tile dd { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); align-items: baseline; margin: 0; min-inline-size: 0; }
   .tile .value { font-size: var(--t-3xl); font-weight: 600; line-height: var(--leading-tight); overflow-wrap: anywhere; }
   .tile small { color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
@@ -503,7 +535,7 @@
   .tile.link-tile:hover .note a { color: var(--brand-ink); text-decoration: underline; }
   .tile.link-tile:has(.note a:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .tile.link-tile .note a:focus-visible { outline: none; }
-  .tile .note a { font-weight: 600; }
+  .tile .note a { font-weight: 500; }
   .tile .mine-note b { color: var(--ink); font-weight: 700; }
   .tile .note { color: var(--ink-2); font-size: 0.8125rem; text-wrap: pretty; }
   .tile .note a { color: var(--ink-2); text-decoration: none; }
@@ -521,11 +553,10 @@
   /* Partial coverage is a data note, not a warning: a grey outlined chip (amber stays for thin rating samples). */
   .tile-badge.partial { background: var(--chip); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--control-line); }
   .lead-facts { padding-block: var(--space-2) var(--space-4); }
-  /* Same marks as seat-figure.svelte (fill, quota tick, status chip), at tile size. */
+  /* Same marks as seat-figure.svelte (fill, status chip), at tile size. */
   .meter { position: relative; display: block !important; block-size: 6px; margin-block: var(--space-2) 0 !important; border-radius: 3px; background: color-mix(in srgb, var(--axis, var(--line)) 55%, transparent); }
   .meter .fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: 3px; background: var(--brand); }
   .meter .fill.over { background: var(--warn); }
-  .meter .tick { position: absolute; inset-block: -4px; inline-size: 2px; margin-inline-start: -1px; background: var(--ink-2); }
   .seats .status { padding-inline: 0.35rem; border-radius: var(--radius-pill); background: var(--warn-wash); color: var(--ink); font-size: var(--t-xs); font-weight: 650; white-space: nowrap; }
   .seats .status.over { background: color-mix(in srgb, var(--down) 14%, transparent); }
 
@@ -538,9 +569,10 @@
   /* An explicit size, so the code in the sentence never drops under 13 px. */
   .sub .mono { font-size: max(0.92em, 0.8125rem); }
 
+  .section-rail { display: contents; }
   .section-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; margin-block: calc(-1 * var(--space-3)); font-size: var(--t-base); }
-  .section-links a { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 650; }
-  .section-links .num { color: var(--ink-2); font-weight: 600; }
+  .section-links a { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
+  .section-links .num { color: var(--ink-2); font-weight: 500; }
   .section-links a.here { text-decoration-thickness: 2px; }
   .course-page :is(#history, #forum-title, #about-title, #notes), .course-page :global(:is(#ratings, #external-reviews, #external-mine)) { scroll-margin-block-start: 7.5rem; }
   .community { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
@@ -569,6 +601,9 @@
     .actions { justify-content: start; }
     .community { grid-template-columns: minmax(0, 1fr); }
   }
+  @container (width < 19rem) {
+    .tiles, .tiles.three { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 40rem) {
     .course-page { gap: var(--space-5); }
     .top-links { margin-block-end: calc(-1 * var(--space-4)); }
@@ -578,16 +613,17 @@
     .actions :global(.shortlist-toggle button:not(.on)) { inline-size: 100%; }
     .actions .button { flex: 1 1 auto; }
     .actions-note { text-align: start; }
-    .notes-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; font-size: var(--t-base); font-weight: 600; }
+    .notes-jump { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; font-size: var(--t-base); font-weight: 500; }
     .tiles { gap: var(--space-2); }
     .tile { padding: var(--space-3); }
     .tile .value { font-size: var(--t-2xl); }
     /* Jump chips: one sticky row under the site header (two rows of 44 px plus its border), scrolling
        sideways; the section in view is filled. Long phone pages share this look. */
-    .section-links { position: sticky; inset-block-start: var(--shell-height); z-index: 5; display: flex; flex-wrap: nowrap; gap: var(--space-2); margin-block: 0 calc(-1 * var(--space-2)); margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); padding: var(--space-1) clamp(1rem, 3vw, 2.5rem); overflow-x: auto; scrollbar-width: none; background: var(--bg); border-block-end: 1px solid var(--line); }
+    .section-rail { display: block; min-width: 0; position: sticky; inset-block-start: var(--shell-height); z-index: 5; margin-block-end: calc(-1 * var(--space-2)); margin-inline: calc(-1 * clamp(1rem, 3vw, 2.5rem)); background: var(--bg); }
+    .section-links { position: relative; display: flex; flex-wrap: nowrap; gap: var(--space-2); margin: 0; padding: var(--space-1) clamp(1rem, 3vw, 2.5rem); overflow-x: auto; scrollbar-width: none; background: var(--bg); border-block-end: 1px solid var(--line); }
     .section-links::-webkit-scrollbar { display: none; }
     /* Full labels, as on desktop; a fade marks the side that still scrolls. */
-    :global(html[data-large-text]) .section-links { position: static; }
+    :global(html[data-large-text]) .section-rail { position: static; }
     .section-links.fade-end { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
     .section-links.fade-start { mask-image: linear-gradient(to right, transparent, #000 2.5rem); }
     .section-links.fade-start.fade-end { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
@@ -596,5 +632,8 @@
     .section-links a.here .num { color: var(--on-brand); }
     .course-page :is(#history, #forum-title, #about-title, #notes), .course-page :global(:is(#ratings, #external-reviews, #external-mine)) { scroll-margin-block-start: 10rem; }
     .forum .section-head .sub { display: none; }
+  }
+  @container page (max-width: 18rem) {
+    .crumbs { flex-wrap: wrap; }
   }
 </style>

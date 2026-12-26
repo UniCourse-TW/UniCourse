@@ -38,7 +38,7 @@
   --font-sans: 'PingFang TC', 'Noto Sans TC', 'Noto Sans CJK TC', 'Microsoft JhengHei', system-ui, sans-serif;
   --font-mono: ui-monospace, 'IBM Plex Mono', Menlo, monospace;
   --t-xs: 0.8125rem;
-  --t-sm: var(--t-xs);
+  --t-sm: 0.875rem;
   --t-base: 0.875rem;
   --t-md: 0.9375rem;
   --t-lg: 1.0625rem;

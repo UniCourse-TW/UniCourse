@@ -2,12 +2,11 @@
   import { onMount, tick, untrack } from 'svelte';
   import { afterNavigate, goto } from '$app/navigation';
   import { navigating, page } from '$app/state';
-  import { ISSUES_URL, directoryStatusLabels, systemLabels, systems } from '$lib/institutions';
+  import { ISSUES_URL, directoryStatusLabels, matchesSchoolName, systemLabels, systems } from '$lib/institutions';
   import {
     categories, categoryLabels, indexPolicy, indexPolicyLabels, INDEXED_PTT_BOARDS, institutions, institutionsByCode, isSchoolSite, kindLabels,
-    loginLabel, matchesSchoolName, operatorLabels, siteStatuses, sites as allSites, statusLabels, type SchoolSection, type Site
+    loginLabel, operatorLabels, siteStatuses, sites as allSites, statusLabels, type SchoolSection, type Site
   } from '$lib/landscape-data';
-  import SectionLinks from '$lib/section-jumps.svelte';
   import SitesList from '$lib/landscape-sites.svelte';
   import DataTable from '$lib/ui/DataTable.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
@@ -19,6 +18,7 @@
   import StatTile from '$lib/ui/StatTile.svelte';
   import StatusPill from '$lib/ui/StatusPill.svelte';
   import ChartValues from '$lib/ui/ChartValues.svelte';
+  import { detailsPopover } from '$lib/details-popover';
   import { changeQuery } from '$lib/ui/format';
   import type { TableColumn } from '$lib/ui/types';
   import type { PageProps } from './$types';
@@ -41,8 +41,8 @@
   const PHONE_PAGE_SIZE = 10;
   const DESKTOP_PAGE_SIZE = 20;
   let pageSize = $state(PHONE_PAGE_SIZE);
-  let schoolHash = $state('');
-  let schoolAnchorIndex = $derived(schoolHash ? data.schools.findIndex(({ id }) => id === schoolHash) : -1);
+  let fragment = $state('');
+  let schoolAnchorIndex = $derived(fragment ? data.schools.findIndex(({ id }) => id === fragment) : -1);
 
   function listPage(parameter: string, total: number, anchoredIndex = -1) {
     const pages = Math.ceil(total / pageSize);
@@ -88,7 +88,7 @@
   }
   /** A school fragment can address a row on any page of the directory. */
   async function revealHash() {
-    schoolHash = location.hash.slice(1);
+    fragment = location.hash.slice(1);
     await tick();
     if (location.hash === '#about') {
       aboutOpen = true;
@@ -121,9 +121,11 @@
   let sections = $derived([
     ...(data.schools.length ? [{ id: 'schools-title', label: '各校網站', count: number.format(data.schools.length) }] : []),
     ...(data.thirdParty.length ? [{ id: 'third-party', label: '第三方', count: number.format(data.thirdParty.length) }] : []),
-    ...(data.cross.length ? [{ id: 'cross', label: '平台', count: number.format(data.cross.length) }] : []),
-    { id: 'by-system', label: '體系', count: number.format(data.bySystem.length) }
+    ...(data.cross.length ? [{ id: 'cross', label: '跨校平台', count: number.format(data.cross.length) }] : []),
+    { id: 'by-system', label: '體系統計', count: number.format(data.bySystem.length) }
   ]);
+  let viewId = $derived(fragment === 'top-third' ? 'by-system' : fragment === 'cross-title' ? 'cross' : fragment);
+  let selected = $derived(sections.find(({ id }) => id === viewId) ?? sections[0]);
   /** UniCourse's own crawl status, said once above the school list instead of a column of identical pills. */
   let importedSchools = $derived(data.crawl ? data.schools.filter((school) => data.crawl?.[school.code]?.hasCourses).length : null);
   let topMax = $derived(Math.max(1, ...data.topThird.map((row) => row.count)));
@@ -133,7 +135,7 @@
     const desktop = matchMedia('(min-width: 64.001rem)');
     const updatePageSize = () => {
       pageSize = desktop.matches ? DESKTOP_PAGE_SIZE : PHONE_PAGE_SIZE;
-      if (schoolHash) void revealHash();
+      if (fragment) void revealHash();
     };
     updatePageSize();
     desktop.addEventListener('change', updatePageSize);
@@ -156,7 +158,8 @@
     if (status === '') params.delete('status');
     else if (status) params.set('status', status);
     const query = params.toString();
-    goto(query ? `/landscape?${query}` : '/landscape', { keepFocus: true, noScroll: true, replaceState: true });
+    const hash = selected?.id === viewId ? '#' + viewId : '';
+    goto((query ? `/landscape?${query}` : '/landscape') + hash, { keepFocus: true, noScroll: true, replaceState: true });
   }
 
   const systemOptions = systems.map((system) => ({ value: system, label: systemLabels[system] }));
@@ -268,7 +271,7 @@
       {#if crawl?.href || school.via.length}
         <p class="school-meta">
           {#if crawl?.href}<a class="strong" href={crawl.href}>看 UniCourse 收錄的 {school.name} <span class="nowrap">課程 →</span></a>{/if}
-          {#if school.via.length}<span>也可透過跨校平台：{#each school.via as via, index (via.url)}{index ? '、' : ''}<a href={via.url} rel="noopener external">{via.name}</a>{/each}</span>{/if}
+          {#if school.via.length}<span class="via">也可透過跨校平台{#each school.via as via (via.url)}<a href={via.url} rel="noopener external">{via.name}</a>{/each}</span>{/if}
         </p>
       {/if}
       {#if total}
@@ -281,35 +284,27 @@
 {/snippet}
 
 {#snippet schoolResults()}
-  <section aria-labelledby="schools-title" class="schools">
+  <section aria-labelledby="schools-title" class="schools view primary">
     <SectionHeader id="schools-title" level={2} title={`各校（${number.format(data.schools.length)} 所）`} />
     <div class="school-context">
       {#if importedSchools !== null}
         <p class="crawl-line"><span>有查課網站 <strong>{number.format(filtered ? data.stats.schools : data.surveyedSchools)}</strong> 所（含跨校）</span><a href="/schools">名錄中有 UniCourse 課程 <strong>{number.format(importedSchools)}</strong> 所</a></p>
       {/if}
-      {#if data.schools.length}
-        <p class="legend" aria-label="各校網站狀態圖例">
-          <span><i class="active" aria-hidden="true"></i>運作中</span><span><i class="inactive" aria-hidden="true"></i>停止</span><span><i class="unknown" aria-hidden="true"></i>不明</span><a href="#about">查核定義</a>
-        </p>
-      {/if}
+      <p class="legend" aria-label="各校網站狀態圖例">
+        <span><i class="active" aria-hidden="true"></i>運作中</span><span><i class="inactive" aria-hidden="true"></i>停止</span><span><i class="unknown" aria-hidden="true"></i>不明</span><a href="#about">查核定義</a>
+      </p>
     </div>
-    {#if data.schools.length === 0}
-      <EmptyState title="沒有符合的學校" description="換個校名，或取消「有第三方站的學校」。">
-        {#snippet action()}<a class="action" href="/landscape">清除篩選</a>{/snippet}
-      </EmptyState>
-    {:else}
-      {#key data.schools}
-        <div class="school-table">
-          <div class="school-cols" aria-hidden="true">
-            <span>學校</span><span>體系・地區</span><span class="n">官方</span><span class="n">第三方</span><span>網站狀態</span>
-          </div>
-          {#each data.schools.slice(schoolPage.offset, schoolPage.end) as school (school.code)}
-            {@render schoolRow(school)}
-          {/each}
+    {#key data.schools}
+      <div class="school-table">
+        <div class="school-cols" aria-hidden="true">
+          <span>學校</span><span>體系・地區</span><span class="n">官方</span><span class="n">第三方</span><span>網站狀態</span>
         </div>
-      {/key}
-      {@render listFooter(schoolPage, 'school_page', 'schools-title', '各校網站', '所')}
-    {/if}
+        {#each data.schools.slice(schoolPage.offset, schoolPage.end) as school (school.code)}
+          {@render schoolRow(school)}
+        {/each}
+      </div>
+    {/key}
+    {@render listFooter(schoolPage, 'school_page', 'schools-title', '各校網站', '所')}
   </section>
 {/snippet}
 
@@ -333,8 +328,6 @@
     </div>
   </details>
 {/snippet}
-
-<svelte:window onkeydown={(event) => { if (event.key === 'Escape' && filtersOpen) filtersOpen = false; }} />
 
 <div class="landscape" id="top">
   <header class="page-head">
@@ -405,7 +398,7 @@
       }}>
         {filters.status === 'active' ? '取消只看運作中' : '只看運作中'}
       </a>
-      <details class="more" bind:open={filtersOpen}>
+      <details class="more" bind:open={filtersOpen} {@attach detailsPopover}>
         <summary>篩選{#if selectCount}<span class="badge-count">{selectCount}</span>{/if}</summary>
         <!-- svelte-ignore a11y_no_static_element_interactions (change events bubble from the selects inside) -->
         <div class="fields" onchange={() => submitSoon()}>
@@ -445,8 +438,6 @@
     {/if}
   </div>
 
-  {#if data.shownSites}<SectionLinks id="filters" {sections} label="跳至" trackCurrent={false} />{/if}
-
   <div class="landscape-metrics"><StatRow label="網站統計">
     <StatTile label={filtered ? '有符合網站的學校' : '已盤點到網站的學校'} value={filtered ? data.stats.schools : `${number.format(data.surveyedSchools)}／${number.format(data.totalSchools)}`} unit="所"
       note={filtered ? `全國已盤點 ${number.format(data.surveyedSchools)}／${number.format(data.totalSchools)} 所` : '含跨校平台涵蓋的學校'} />
@@ -461,7 +452,15 @@
       {#snippet action()}<a class="action" href="/landscape">清除篩選</a>{/snippet}
     </EmptyState>
   {:else}
-    <div class="viz">
+    <nav id="filters" aria-label="網站名錄與統計">
+      {#each sections as section (section.id)}
+        <a href={'#' + section.id} aria-current={hydrated && selected === section ? 'location' : undefined}>
+          {section.label} <span class="ui-tabular">{section.count}</span>
+        </a>
+      {/each}
+    </nav>
+
+    <div class="viz view">
       <section class="panel" aria-labelledby="by-system">
         <div class="panel-head">
           <SectionHeader id="by-system" level={2} title="各體系網站狀態"
@@ -523,65 +522,62 @@
       </section>
     </div>
 
-    {@render schoolResults()}
-    <section aria-labelledby="third-party" class="third">
-      <SectionHeader id="third-party" level={2} title="第三方查課網站"
-        description={data.thirdParty.length ? `含下方的第三方平台。運作中 ${number.format(thirdStatus.active)}、停止 ${number.format(thirdStatus.inactive)}、不明 ${number.format(thirdStatus.unknown)}` : undefined} />
-      <div class="third-table">
-      <DataTable caption="第三方查課網站（表頭可排序）" columns={thirdColumns}
-        rows={thirdRows} rowKey={(site) => site.url} rowHeaderColumn="site" stickyColumn="site"
-        rowHref={(site) => site.url} order={thirdOrder} minWidth="50rem" maxHeight="none">
-        {#snippet header(column, direction)}
-          {#if column.sortable}
-            <a href={thirdSortHref(column.id)}>{column.label} <span aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span></a>
-          {:else}{column.label}{/if}
-        {/snippet}
-        {#snippet cell(site, column)}
-          {#if column.id === 'site'}
-            <span class="site-cell">{site.name}<span class="ext" aria-hidden="true">&nbsp;↗</span>{#if !isSchoolSite(site)} <span class="cat">{site.scope === 'national' ? '全國' : '跨校'}</span>{/if}{#if site.operatorName}<small>{site.operatorName}</small>{/if}</span>
-          {:else if column.id === 'login' || column.id === 'operator'}
-            <span class="nowrap">{column.value?.(site)}</span>
-          {:else if column.id === 'category'}
-            <span class="cats">{#each site.category as category (category)}<span class="cat">{categoryLabels[category]}</span>{/each}</span>
-          {:else if column.id === 'status'}
-            <span class="st {site.status}"><i aria-hidden="true"></i>{statusLabels[site.status]}</span>
-          {:else if column.id === 'detail'}
-            {@render siteDetails(site)}
-          {:else if column.id === 'policy'}
-            <span class="nowrap" class:policy-excerpt={indexPolicy(site) === 'excerpt'}>{indexPolicyLabels[indexPolicy(site)]}</span>
-          {:else}
-            {column.value?.(site) ?? '—'}
-          {/if}
-        {/snippet}
-        {#snippet empty()}
-          <span>這組篩選沒有第三方網站。</span>
-        {/snippet}
-      </DataTable>
-      </div>
-      <!-- Phones use compact rows for the same preview. -->
-      <ul class="third-rows" aria-label="第三方查課網站">
-        {#each thirdRows as site (site.url)}
-          <li>
-            <a class="third-name" href={site.url} rel="noopener external">{site.name}<span class="ext" aria-hidden="true">&nbsp;↗</span></a>
-            <span class="st {site.status}"><i aria-hidden="true"></i>{statusLabels[site.status]}</span>
-            <span class="third-meta">
-              <span>{!isSchoolSite(site) && site.schools.length ? `${site.scope === 'national' ? '全國' : '跨校'} ` : ''}{schoolsOf(site)}</span><span>{loginLabel(site.loginRequired)}</span>
-              {#each site.category as category (category)}<span class="cat">{categoryLabels[category]}</span>{/each}
-              {#if indexPolicy(site) === 'excerpt'}<span class="cat excerpt">索引摘要</span>{/if}
-            </span>
-            {@render siteDetails(site)}
-          </li>
-        {:else}
-          <li class="third-empty">這組篩選沒有第三方網站。</li>
-        {/each}
-      </ul>
-      {@render listFooter(thirdPage, 'third_page', 'third-party', '第三方查課網站', '個')}
-    </section>
+    {#if data.schools.length}{@render schoolResults()}{/if}
+    {#if data.thirdParty.length}
+      <section aria-labelledby="third-party" class="third view" class:primary={!data.schools.length}>
+        <SectionHeader id="third-party" level={2} title="第三方查課網站"
+          description={`含跨校與全國的第三方平台。運作中 ${number.format(thirdStatus.active)}、停止 ${number.format(thirdStatus.inactive)}、不明 ${number.format(thirdStatus.unknown)}`} />
+        <div class="third-table">
+          <DataTable caption="第三方查課網站（表頭可排序）" columns={thirdColumns}
+            rows={thirdRows} rowKey={(site) => site.url} rowHeaderColumn="site" stickyColumn="site"
+            rowHref={(site) => site.url} order={thirdOrder} minWidth="50rem" maxHeight="none">
+            {#snippet header(column, direction)}
+              {#if column.sortable}
+                <a href={thirdSortHref(column.id)}>{column.label} <span aria-hidden="true">{direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}</span></a>
+              {:else}{column.label}{/if}
+            {/snippet}
+            {#snippet cell(site, column)}
+              {#if column.id === 'site'}
+                <span class="site-cell">{site.name}<span class="ext" aria-hidden="true">&nbsp;↗</span>{#if !isSchoolSite(site)} <span class="cat">{site.scope === 'national' ? '全國' : '跨校'}</span>{/if}{#if site.operatorName}<small>{site.operatorName}</small>{/if}</span>
+              {:else if column.id === 'login' || column.id === 'operator'}
+                <span class="nowrap">{column.value?.(site)}</span>
+              {:else if column.id === 'category'}
+                <span class="cats">{#each site.category as category (category)}<span class="cat">{categoryLabels[category]}</span>{/each}</span>
+              {:else if column.id === 'status'}
+                <span class="st {site.status}"><i aria-hidden="true"></i>{statusLabels[site.status]}</span>
+              {:else if column.id === 'detail'}
+                {@render siteDetails(site)}
+              {:else if column.id === 'policy'}
+                <span class="nowrap" class:policy-excerpt={indexPolicy(site) === 'excerpt'}>{indexPolicyLabels[indexPolicy(site)]}</span>
+              {:else}
+                {column.value?.(site) ?? '—'}
+              {/if}
+            {/snippet}
+          </DataTable>
+        </div>
+        <!-- Phones use compact rows for the same preview. -->
+        <ul class="third-rows" aria-label="第三方查課網站">
+          {#each thirdRows as site (site.url)}
+            <li>
+              <a class="third-name" href={site.url} rel="noopener external">{site.name}<span class="ext" aria-hidden="true">&nbsp;↗</span></a>
+              <span class="st {site.status}"><i aria-hidden="true"></i>{statusLabels[site.status]}</span>
+              <span class="third-meta">
+                <span>{!isSchoolSite(site) && site.schools.length ? `${site.scope === 'national' ? '全國' : '跨校'} ` : ''}{schoolsOf(site)}</span><span>{loginLabel(site.loginRequired)}</span>
+                {#each site.category as category (category)}<span class="cat">{categoryLabels[category]}</span>{/each}
+                {#if indexPolicy(site) === 'excerpt'}<span class="cat excerpt">索引摘要</span>{/if}
+              </span>
+              {@render siteDetails(site)}
+            </li>
+          {/each}
+        </ul>
+        {@render listFooter(thirdPage, 'third_page', 'third-party', '第三方查課網站', '個')}
+      </section>
+    {/if}
 
     {#if data.cross.length}
-      <section class="cross" id="cross" aria-labelledby="cross-title">
+      <section class="cross view" class:primary={!data.schools.length && !data.thirdParty.length} id="cross" aria-labelledby="cross-title">
         <SectionHeader id="cross-title" level={2} title={`跨校與全國平台（${number.format(data.cross.length)} 個）`}
-          description="含官方與第三方；第三方平台也列於上方。" />
+          description="包含官方與第三方平台。第三方平台也列於「第三方」。" />
         <SitesList label="跨校與全國平台" sites={data.cross.slice(platformPage.offset, platformPage.end)} showOperator header />
         {@render listFooter(platformPage, 'platform_page', 'cross', '跨校與全國平台', '個')}
       </section>
@@ -611,28 +607,78 @@
     gap: var(--space-3);
     min-inline-size: 0;
     --section-jump-top: var(--shell-height, calc(3.75rem + 1px));
-    --t-sm: .8125rem;
-    --t-xs: .8125rem;
+    --t-sm: var(--t-base);
+    --t-xs: var(--t-base);
     color: var(--ink);
     font: var(--t-md) / var(--leading-body) var(--font-sans);
   }
   .muted { color: var(--muted); }
 
+  /* The fragment is the view selector, including before hydration and with scripts disabled.
+     A school id from the finder or ranking falls back to the school list. */
+  #filters {
+    position: sticky;
+    inset-block-start: var(--section-jump-top);
+    z-index: 5;
+    display: flex;
+    gap: var(--space-1);
+    background: var(--bg);
+    border-block-end: 1px solid var(--line);
+  }
+  #filters a {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    align-items: center;
+    gap: 0 var(--space-2);
+    min-block-size: var(--target-min);
+    padding: var(--space-1) var(--space-3);
+    color: var(--ink-2);
+    font-size: var(--t-md);
+    font-weight: 500;
+    text-decoration: none;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+  }
+  #filters a:hover { background: var(--hover-row); text-decoration: underline; }
+  #filters span { color: var(--muted); font-size: var(--t-base); font-weight: 500; }
+  @supports selector(:has(:target)) {
+    .landscape .view:global(:not(.primary, :target, :has(:target))),
+    .landscape:global(:has(.view:not(.primary):target, .view:not(.primary) :target)) .view.primary { display: none; }
+    .landscape:global(:not(:has(.view:target, .view :target))) #filters a:first-child,
+    .landscape:global(:has(.schools :target)) #filters a[href="#schools-title"],
+    .landscape:global(:has(.third :target)) #filters a[href="#third-party"],
+    .landscape:global(:has(.cross:target, .cross :target)) #filters a[href="#cross"],
+    .landscape:global(:has(.viz :target)) #filters a[href="#by-system"] {
+      background: var(--brand-wash);
+      color: var(--brand-ink);
+      box-shadow: inset 0 -3px var(--brand);
+    }
+  }
+  :global(html[data-large-text]) #filters { position: static; }
+  @container page (max-width: 32rem) {
+    #filters a { flex: 1 1 0; padding-inline: 0; font-size: var(--t-base); }
+    #filters span { flex-basis: 100%; text-align: center; }
+  }
+  @container page (max-width: 17rem) {
+    #filters { position: static; display: grid; grid-template-columns: 1fr 1fr; }
+  }
+
   /* Page head: one h1, a one-line dek with the survey date, actions on the right. */
   .page-head { display: grid; gap: var(--space-1); }
   .title-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: baseline; justify-content: space-between; }
   h1 { margin: 0; font-size: var(--t-2xl); font-weight: 650; line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); text-wrap: balance; }
-  .head-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--t-sm); font-weight: 600; }
+  .head-actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--t-sm); font-weight: 500; }
   .head-actions a, .action, .clear, .none a, .about a, .school-meta a { color: var(--brand-ink); text-underline-offset: 0.15em; }
-  .head-actions a { display: inline-flex; align-items: center; min-block-size: 2rem; }
+  .head-actions a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--muted); font-size: var(--t-base); }
   .warn { color: var(--ink-2); }
   .landscape :global(:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
-  .school-disclosure { color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; white-space: nowrap; }
+  .school-disclosure { color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .school-disclosure::after { content: ' ▾'; }
   .school[open] .school-disclosure::after { content: ' ▴'; }
   .school[open] .see, .school:not([open]) .hide { display: none; }
-  .school-context { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
+  .school-context { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: center; justify-content: space-between; }
   .third-rows li, .rank li { position: relative; }
   .rank a::after { content: ''; position: absolute; inset: 0; }
   .third-rows li:hover, .rank li:hover { background: var(--hover-row); }
@@ -645,7 +691,7 @@
   .st.unknown i { border: 1.5px solid var(--muted); }
 
   .toolbar { position: relative; z-index: 6; }
-  .active-only { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 650; text-decoration: none; }
+  .active-only { display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target-min); padding-inline: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
   .active-only[aria-current] { border-color: var(--brand); background: var(--brand-wash); }
   .active-only:hover { text-decoration: underline; }
   form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
@@ -696,7 +742,7 @@
     background: var(--panel-raised);
     color: var(--ink-2);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     list-style: none;
   }
@@ -759,7 +805,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
   /* Charts: stacked status bars per system and a ranked bar list, side by side and about as tall. */
-  .viz { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-3); align-items: stretch; }
+  .viz { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); gap: var(--space-3); align-items: stretch; }
   .finder { position: relative; display: grid; gap: var(--space-1); flex: 1 1 16rem; min-inline-size: 0; }
   .finder-label { color: var(--ink-2); font-size: var(--t-sm); }
   .finder-list[hidden] { display: none; }
@@ -772,7 +818,7 @@
   .panel { display: grid; gap: var(--space-3); align-content: start; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); min-inline-size: 0; }
   .stack { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--t-base); }
   /* Fixed label and value columns, so every row's 100% bar has the same length. */
-  .stack li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 12rem; grid-template-areas: 'label track values'; gap: var(--space-1) var(--space-3); align-items: center; }
+  .stack li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 14rem; grid-template-areas: 'label track values'; gap: var(--space-1) var(--space-3); align-items: center; }
   .stack-label { grid-area: label; color: var(--ink-2); font-size: var(--t-sm); }
   .stack-label small { color: var(--muted); font-size: var(--t-xs); }
   .stack .track { grid-area: track; }
@@ -786,30 +832,30 @@
   .seg.inactive, .legend i.inactive, .v.inactive i, .mini .inactive { background: color-mix(in srgb, var(--muted) 65%, var(--panel)); }
   /* Status segments differ by texture as well as color. */
   .seg.unknown, .legend i.unknown, .v.unknown i, .mini .unknown { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, var(--chip) 2px 5px); }
-  .stack-values { grid-area: values; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; }
+  .stack-values { grid-area: values; display: grid; grid-template-columns: repeat(3, auto); gap: var(--space-2); color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; }
   .v { display: inline-flex; align-items: center; gap: 4px; }
   .v i { display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 2px; }
   .v.active { color: var(--ink); font-weight: 650; }
   .legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
-  .legend a { position: relative; color: var(--brand-ink); }
-  .legend a::after { content: ''; position: absolute; inset: calc((1lh - var(--target-min)) / 2) 0; }
+  .legend a { color: var(--brand-ink); }
   .legend i { display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: 6px; border-radius: 2px; vertical-align: -1px; }
   .table-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
   .table-foot :global(nav) { margin-inline-start: auto; }
   .quiet { margin: 0; color: var(--muted); font-size: var(--t-base); }
 
-  /* Ranking: one 32 px row per school, the count right-aligned beside a thin bar. */
+  /* Ranking: one row per school, the count right-aligned beside a thin bar. */
   .rank { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: var(--t-base); }
-  .rank li { display: grid; grid-template-columns: 1.25rem minmax(7rem, 11rem) minmax(0, 1fr) 3.5rem; gap: var(--space-3); align-items: center; min-block-size: 2rem; }
+  .rank li { display: grid; grid-template-columns: 1.25rem minmax(7rem, 11rem) minmax(0, 1fr) 3.5rem; gap: var(--space-3); align-items: center; min-block-size: var(--target-min); }
   .rank-index { white-space: nowrap; color: var(--muted); font: var(--t-sm) var(--font-mono); text-align: end; }
-  .rank a { color: var(--brand-ink); font-weight: 600; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
+  .rank a { color: var(--brand-ink); font-weight: 500; text-underline-offset: 0.15em; overflow-wrap: anywhere; }
   .rank-track { block-size: 8px; border-radius: var(--radius-pill); background: var(--chip); overflow: hidden; }
   .rank-track span { display: block; min-inline-size: 3px; block-size: 100%; border-radius: inherit; background: var(--brand); }
   .rank-n { color: var(--ink); text-align: end; white-space: nowrap; }
 
   section { display: grid; gap: var(--space-3); min-inline-size: 0; }
-  .action { display: inline-flex; align-items: center; min-block-size: 2rem; padding: 0 var(--space-1); border-radius: var(--radius-control); font-size: var(--t-base); font-weight: 600; }
+  .action { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-1); border-radius: var(--radius-control); font-size: var(--t-base); font-weight: 500; }
   .site-cell { display: block; overflow-wrap: anywhere; }
+  .third { grid-template-columns: minmax(0, 1fr); }
   .third-table :global(table) { table-layout: fixed; }
   .third-table :global(thead a) {
     display: inline-flex; gap: var(--space-1); align-items: center; min-block-size: var(--target-min);
@@ -827,7 +873,7 @@
   .panel-head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: start; justify-content: space-between; }
   .panel-head > :global(:first-child) { flex: 1 1 16rem; min-inline-size: 0; }
   .mode { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: calc(var(--radius-control) + 2px); background: var(--panel-raised); }
-  .mode button { min-block-size: var(--target-min); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font: 600 var(--t-sm) / 1 var(--font-sans); cursor: pointer; }
+  .mode button { min-block-size: var(--target-min); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font: 500 var(--t-sm) / 1 var(--font-sans); cursor: pointer; }
   .mode button[aria-pressed='true'] { background: var(--brand-wash); color: var(--brand-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent); }
   .mode button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
   .nowrap { white-space: nowrap; }
@@ -836,8 +882,8 @@
   .cat.excerpt { background: var(--brand-wash); color: var(--brand-ink); font-weight: 600; }
   .policy-excerpt { color: var(--up); font-weight: 600; }
   #top { scroll-margin-block-start: var(--section-jump-top); }
-  :is(#about, .cross, .school), .landscape :global(:is(#third-party, #schools-title, #by-system, #top-third)) { scroll-margin-block-start: calc(var(--target-min) + var(--space-2) - 0.75rem); }
-  .landscape-metrics { margin-block-end: var(--space-3); }
+  :is(#about, .cross, .school), .landscape :global(:is(#third-party, #schools-title, #by-system, #top-third)) { scroll-margin-block-start: calc(var(--target-min) + var(--space-2)); }
+
   .shown-count { margin: 0; color: var(--muted); font-size: var(--t-sm); }
   .back-to-top { justify-self: start; min-block-size: var(--target-min); }
   :is(.dek, .quiet, .legend, .about li) { text-wrap: pretty; }
@@ -847,16 +893,21 @@
   .school-table { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
   .school-cols, .school > summary {
     display: grid;
-    grid-template-columns: minmax(14rem, 1.5fr) minmax(10rem, 1fr) 3.5rem 3.5rem minmax(17.5rem, 1.4fr) 4.25rem;
+    grid-template-columns: minmax(14rem, 1.5fr) minmax(10rem, 1fr) 3.5rem 3.5rem minmax(18rem, 1.4fr) 5rem;
     gap: var(--space-3);
     align-items: center;
     padding: 0 var(--space-3);
   }
-  .school-cols { min-block-size: 2.25rem; border-block-end: 1px solid var(--line); background: var(--table-head); color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+  .school-cols { min-block-size: 2.25rem; border-block-end: 1px solid var(--line); background: var(--table-head); color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .school-cols::after { content: ''; }
   .crawl-line { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0; color: var(--ink-2); font-size: var(--t-sm); }
   .crawl-line a { color: var(--brand-ink); }
-  .s-name :global(.pill), .s-name :global(span) { vertical-align: 1px; }
+  .crawl-line, .legend, .school-meta { align-items: center; }
+  :is(.crawl-line, .legend, .school-meta, .none) a, .rank a {
+    display: inline-block;
+    min-block-size: var(--target-min);
+    align-content: center;
+  }
   .school-cols .n, .s-n { text-align: end; }
   .school { border-block-start: 1px solid var(--line); }
   .school-cols + .school { border-block-start: 0; }
@@ -865,23 +916,25 @@
   .school > summary:hover { background: var(--hover-row); }
   .school > summary:focus-visible { outline: var(--focus-ring); outline-offset: calc(-1 * var(--focus-offset)); }
   .school[open] > summary { background: var(--brand-wash); }
-  .s-name { margin: 0; color: var(--ink); font-size: var(--t-base); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+  .s-name { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; color: var(--ink); font-size: var(--t-base); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
   .code { color: var(--muted); font: 400 var(--t-xs) var(--font-mono); }
   .s-where { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); color: var(--ink-2); font-size: var(--t-sm); }
-  .s-n { color: var(--ink); font-size: var(--t-base); font-weight: 600; }
+  .s-n { color: var(--ink); font-size: var(--t-base); font-weight: 500; }
   .s-n.zero { color: var(--muted); font-weight: 400; }
   .s-lbl { display: none; margin-inline-end: 0.25em; }
   /* Desktop: the counts and the mix are grid cells; narrow screens put them on their own line. */
   .s-stats { display: contents; }
   .s-mix { display: flex; gap: var(--space-2); align-items: center; min-inline-size: 0; color: var(--ink-2); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .school-status { display: flex; gap: var(--space-2); }
+  .school-status b { color: var(--ink); font-weight: 500; }
   .mini { display: flex; flex: none; inline-size: 6rem; block-size: 8px; overflow: hidden; border-radius: 2px; background: var(--chip); }
   .mini i { display: block; block-size: 100%; }
   .school-body { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); border-block-start: 1px solid var(--line); background: var(--panel); }
   .school-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0; color: var(--muted); font-size: var(--t-sm); overflow-wrap: anywhere; }
-  .school-meta .strong { font-weight: 600; }
+  .school-meta .strong { font-weight: 500; }
+  .via { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
   .none { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); color: var(--muted); font-size: var(--t-base); }
-  .none a { margin-inline-start: var(--space-2); font-weight: 600; }
+  .none a { margin-inline-start: var(--space-2); font-weight: 500; }
 
   .about { gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel); color: var(--ink-2); font-size: var(--t-base); }
   .about summary { display: flex; align-items: center; justify-content: space-between; min-block-size: var(--target-min); cursor: pointer; list-style: none; }
@@ -895,10 +948,8 @@
   @media (min-width: 64.001rem) {
     .panel { gap: var(--space-2); padding-block: var(--space-3); }
     .schools { gap: var(--space-2); }
-    .head-actions a { position: relative; }
-    .head-actions a::after { content: ''; position: absolute; inset: -.375rem 0; }
   }
-  @media (max-width: 64rem) {
+  @container page (max-width: 61rem) {
     .school-cols { display: none; }
     /* Narrow: name + UniCourse status on the first line, then where, counts and the status mix. */
     .school > summary { position: relative; display: flex; flex-wrap: wrap; gap: 2px var(--space-3); align-items: baseline; padding-block: var(--space-2); padding-inline-end: var(--space-2); }
@@ -912,10 +963,10 @@
   }
   @media (max-width: 40rem) {
     .landscape > section:not(.about) { gap: var(--space-2); }
+    .landscape { gap: var(--space-2); }
     .table-foot { display: grid; justify-content: start; }
     .table-foot :global(nav) { margin-inline-start: 0; }
     .dek { font-size: var(--t-sm); }
-    .head-actions a { min-block-size: var(--target-min); }
     .panel { gap: var(--space-1); padding: var(--space-2); }
     .about { padding: var(--space-3); }
     /* Keep the two filters beside search; the section shortcuts stay visible while scrolling. */
@@ -931,18 +982,18 @@
     .third-rows li:last-child { border-block-end: 0; }
     /* Inline, so a wrapped name keeps ↗ after its last character (the nbsp glues them). */
     .third-name { display: inline; padding-block: 0.375rem; color: var(--brand-ink); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
-    .third-rows .third-empty { display: block; color: var(--muted); }
     .third-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px var(--space-1); align-items: center; color: var(--ink-2); font-size: var(--t-sm); }
     .third-rows .site-details { grid-column: 3; grid-row: 1; }
     .third-rows .site-details[open] { display: contents; }
     .third-rows .site-details summary { grid-column: 3; grid-row: 1; }
+    .third-rows .site-details[open]::details-content { grid-column: 1 / -1; }
     .third-rows .site-details div { grid-column: 1 / -1; grid-row: 3; margin-block-start: var(--space-1); }
     .third-meta > span:first-child { margin-inline-end: var(--space-1); }
     .fields > :global(.field) { flex: 1 1 45%; }
     .check { flex: 1 1 100%; justify-content: center; }
     .stack li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'label values' 'track track'; gap: 3px var(--space-1); }
     .stack-label { min-inline-size: 0; }
-    .stack-values { grid-template-columns: repeat(3, 3.5rem); gap: var(--space-1); }
+    .stack-values { grid-template-columns: repeat(3, auto); gap: var(--space-2); }
     .rank { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-2); }
     .rank li { grid-template-columns: 1.4rem minmax(0, 1fr) max-content; gap: 0 var(--space-1); font-size: var(--t-sm); }
     .rank a { display: grid; align-items: center; min-block-size: var(--target-min); padding-block-end: var(--space-2); line-height: 1.3; }
@@ -952,14 +1003,16 @@
     .rank li > a, .rank-index { grid-row: 1; }
     .rank li > a { grid-column: 2; }
     .rank-index { grid-column: 1; }
-    .school > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); padding: var(--space-1) var(--space-2); }
+    .school > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); padding: var(--space-1) var(--space-2) 14px; }
     .s-where { display: none; }
     .s-stats { display: flex; flex-wrap: wrap; grid-row: 2; grid-column: 1 / -1; gap: 0 var(--space-1); }
     .s-name { grid-column: 1 / -1; }
     .s-mix { margin-inline-start: auto; gap: var(--space-1); }
     .school-disclosure { grid-row: 3; grid-column: 1 / -1; font-weight: 500; }
-    .school-status { gap: var(--space-1); }
-    .mini { display: none; }
+    .school-status { flex-wrap: wrap; gap: var(--space-1); }
+    /* The same mix as on wide screens, as a thin line across the row: the legend above belongs to it. */
+    .s-mix { overflow: visible; }
+    .mini { position: absolute; inset-inline: var(--space-2); inset-block-end: 6px; inline-size: auto; block-size: 4px; }
     .head-actions { column-gap: var(--space-2); }
     .landscape-metrics :global(.tile) { padding: var(--space-2); }
     .landscape-metrics :global(.tile dd) { font-size: var(--t-xl); }
@@ -969,5 +1022,15 @@
   }
   @media (max-width: 39rem) {
     .landscape { --section-jump-top: var(--shell-height, 0px); }
+  }
+  @container page (max-width: 20rem) {
+    .check { white-space: normal; }
+    .rank { grid-template-columns: minmax(0, 1fr); }
+    .third-rows li { grid-template-columns: minmax(0, 1fr) var(--target-min); }
+    .third-rows .site-details, .third-rows .site-details summary { grid-column: 2; }
+    .third-rows .st { grid-column: 1 / -1; }
+    .panel { min-inline-size: 0; }
+    .stack li { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'label' 'track' 'values'; }
+    .stack-values { display: flex; flex-wrap: wrap; }
   }
 </style>

@@ -6,6 +6,7 @@
   import { schoolHref } from '$lib/overview-paths';
   import { changeQuery, displayValue } from '$lib/ui/format';
   import EmptyState from '$lib/ui/EmptyState.svelte';
+  import FilterChip from '$lib/ui/FilterChip.svelte';
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
   import Heatstrip from '$lib/ui/Heatstrip.svelte';
   import Pagination from '$lib/ui/Pagination.svelte';
@@ -17,6 +18,29 @@
   let { data }: PageProps = $props();
   let filters = $derived(data.filters);
   let filtered = $derived(Object.values(filters).some(Boolean));
+  let depth = $derived([
+    { id: 'longer', label: '4 期以上', count: data.breadth.longer, color: 'var(--seq-4)' },
+    { id: 'recent', label: '1–3 期', count: data.breadth.recent, color: 'var(--seq-2)' },
+    { id: 'empty', label: '尚無班次', count: data.total - data.coverage.schools, color: 'var(--control-line)' }
+  ]);
+  let depthFilter = $derived(depth.find(({ id }) => id === filters.depth));
+  let directoryUrl = $derived(new URL(changeQuery(new URL('#directory', page.url), (params) => params.delete('page')), page.url));
+  /** Later pages stay in the list they were opened from. */
+  let pagesUrl = $derived(new URL(changeQuery(new URL('#directory', page.url), (params) => { if (!filtered) params.set('view', data.view); }), page.url));
+  const viewHref = (view: 'imported' | 'all') => changeQuery(directoryUrl, (params) => {
+    // Always named: with an order or size in the address, no view means the whole directory.
+    params.set('view', view);
+  });
+  /** Clearing the filters keeps the chosen order and page size, and stays at the list. */
+  let clearHref = $derived(changeQuery(directoryUrl, (params) => { for (const name of Object.keys(filters)) params.delete(name); }));
+  let applied = $derived([
+    { name: 'q', label: filters.q && `「${filters.q}」` },
+    { name: 'depth', label: depthFilter?.label },
+    { name: 'system', label: filters.system && systemLabels[filters.system] },
+    { name: 'ownership', label: filters.ownership && ownershipLabels[filters.ownership] },
+    { name: 'status', label: filters.status && directoryStatusLabels[filters.status] },
+    { name: 'source', label: filters.source && '校方來源' }
+  ].flatMap(({ name, label }) => label ? [{ name, label }] : []));
   const sortLabels: Record<SchoolSort, string> = { status: '收錄狀態', name: '校名', terms: '學期數', offerings: '班次', updated: '更新日期' };
   let period = $derived(coveragePeriod(data.coverage.terms));
   let yearsLabel = $derived(data.years.length > 1 ? `${data.years[0]}–${data.years.at(-1)}` : data.years[0]);
@@ -50,14 +74,8 @@
   const resourceNetwork = /^資料來源：(大學校院|技職校院)課程資源網（每週更新）(?:；\s*)?/;
   const ownershipOptions = ownerships.map((value) => ({ value, label: ownershipLabels[value] }));
   const statusOptions = statuses.map((value) => ({ value, label: directoryStatusLabels[value] }));
-  let depth = $derived([
-    { id: 'longer', label: '4 期以上', count: data.breadth.longer, color: 'var(--seq-4)' },
-    { id: 'recent', label: '1–3 期', count: data.breadth.recent, color: 'var(--seq-2)' },
-    { id: 'empty', label: '尚無班次', count: data.total - data.coverage.schools, color: 'var(--control-line)' }
-  ]);
-  let depthFilter = $derived(depth.find(({ id }) => id === filters.depth));
   let csv = $derived('data:text/csv;charset=utf-8,' + encodeURIComponent('\ufeff' + [
-    ['學校', '代碼', '收錄狀態', '學期', '已匯入班次', '更新時間（臺北時間）', '資料來源'],
+    ['學校', '代碼', '收錄狀態', '學期', '已收錄班次', '更新時間（臺北時間）', '資料來源'],
     ...data.rows.map((school) => [school.name, school.code, directoryStatusLabels[directoryStatus(school)],
       hasImportedOfferings(school) ? school.terms.length : '', hasImportedOfferings(school) ? school.offerings : '',
       school.latestImportedAt ? importedAt(school.latestImportedAt) : '', sourceInfo(school)?.name ?? ''])
@@ -70,9 +88,25 @@
     return null;
   }
 
+  function sourceNote(school: Institution) {
+    const source = sourceInfo(school);
+    if (!school.note || !source || hasImportedOfferings(school)) return school.note;
+    const extra = school.note.replace(resourceNetwork, '').replace(/^每日更新[，。、； ]*/, '');
+    return `預定來源為${source.name}。${extra}`;
+  }
+
   function missingTerms(school: Institution) {
     const covered = new Set(school.terms);
     return data.coverage.terms.filter((term) => !covered.has(term));
+  }
+
+  function availability(school: Institution) {
+    switch (directoryStatus(school)) {
+      case 'pending_import': return '課程整理中';
+      case 'blocked': return '暫時無法取得校方課表';
+      case 'planned': return '已規劃收錄';
+      default: return '尚未收錄課程';
+    }
   }
 
   function importState(school: Institution) {
@@ -122,6 +156,7 @@
       params.delete('directory_order');
       params.set('sort', sort);
       params.set('order', direction);
+      if (!filtered) params.set('view', data.view);
     });
   }
 
@@ -137,8 +172,11 @@
 {/snippet}
 
 {#snippet sourceDetails(school: Institution)}
+  {#if !hasImportedOfferings(school)}<p class="browse-note">{importState(school)}</p>{/if}
   {#if school.latestImportedAt}<p class="browse-note">最近更新 <time datetime={school.latestImportedAt}>{importedAt(school.latestImportedAt)}</time>（臺北時間）</p>{/if}
-  {#if school.note}<p class="browse-note">{school.note}</p>{/if}
+  {#if school.note}
+    <p class="browse-note">{sourceNote(school)}</p>
+  {/if}
   {#if sourceInfo(school)?.href === '#resource-network'}<a href="#resource-network">課程資源網說明</a>{/if}
   {#if school.issue}<a href={`${ISSUES_URL}/${school.issue}`} rel="external">{school.name}收錄紀錄 ↗</a>{/if}
   {#if school.website && isHttpUrl(school.website)}<a href={school.website} rel="external">{school.name}官網 ↗</a>{/if}
@@ -150,15 +188,15 @@
       <h1>各校收錄狀態</h1>
       <p class="browse-dek">
         <span>教育部大專校院名錄 · {displayValue(data.total)} 所</span>
-        <a class="source-link" href="#sources" aria-label="資料來源與統計口徑">ⓘ 資料來源</a>
-        {#if data.updatedAt}<span>更新於 <time datetime={data.updatedAt}>{importedAt(data.updatedAt)}</time>（臺北時間）</span>{:else}<span>尚無課程匯入紀錄</span>{/if}
+        <a class="source-link" href="#sources" aria-label="ⓘ 資料來源與統計口徑">ⓘ 資料來源</a>
+        {#if data.updatedAt}<span>更新於 <time datetime={data.updatedAt}>{importedAt(data.updatedAt)}</time>（臺北時間）</span>{:else}<span>尚無課程收錄紀錄</span>{/if}
       </p>
     </div>
   </header>
 
   <section class="national-status" aria-label="全國收錄進度">
     <StatTile label="已收錄學校（所）" value={`${displayValue(data.coverage.schools)}／${displayValue(data.total)}`} />
-    <StatTile label="已匯入班次" value={data.coverage.offerings} note={period ?? undefined} />
+    <StatTile label="已收錄班次" value={data.coverage.offerings} note={period ?? undefined} />
     {#if data.total}
       <div class="coverage-progress">
         <p class="browse-note">依收錄學期數篩選</p>
@@ -182,6 +220,7 @@
       {#if filters.system}<input type="hidden" name="system" value={filters.system} />{/if}
       {#if filters.depth}<input type="hidden" name="depth" value={filters.depth} />{/if}
       {#if filters.source}<input type="hidden" name="source" value={filters.source} />{/if}
+      {#if !filtered}<input type="hidden" name="view" value={data.view} />{/if}
       <label class="browse-field">搜尋學校{#key filters.q}<input name="q" type="search" maxlength="100" defaultValue={filters.q} placeholder="輸入校名或代碼" />{/key}</label>
       <button class="browse-button browse-primary" type="submit">搜尋</button>
       <details class="advanced-filters" open={Boolean(filters.ownership || filters.status)}>
@@ -195,24 +234,25 @@
             <button class="browse-button" type="submit">套用篩選</button>
           </div>
           <p class="browse-note">排序相同時，依學校代碼由小到大排列。</p>
+          <p class="facet-name">教育體系</p>
           <nav class="system-filters" aria-label="依教育體系篩選">
             <a href={systemHref('')} aria-current={!filters.system ? 'true' : undefined}>所有體系 {displayValue(data.total)}</a>
             {#each data.systems as { system, count } (system)}<a href={systemHref(system)} aria-current={filters.system === system ? 'true' : undefined}>{systemLabels[system]} {displayValue(count)}</a>{/each}
           </nav>
+          <p class="facet-name">收錄狀態</p>
           <ul class="system-filters" aria-label="收錄狀態統計" role="list">
             {#each data.counts.filter(({ count }) => count > 0) as { status, count } (status)}
               <li><a href={statusHref(status)} aria-current={filters.status === status ? 'true' : undefined}>{directoryStatusLabels[status]} {displayValue(count)} 所</a></li>
             {/each}
           </ul>
-          {#if data.campusSources}<div class="system-filters"><a href={sourceHref} aria-current={filters.source ? 'true' : undefined}>校方來源 {displayValue(data.campusSources)} 所</a><p class="browse-note">依原始資料來源分類；收錄深度依已匯入的學期數計算。</p></div>{/if}
+          {#if data.campusSources}<p class="facet-name">資料來源</p><div class="system-filters"><a href={sourceHref} aria-current={filters.source ? 'true' : undefined}>校方來源 {displayValue(data.campusSources)} 所</a><p class="browse-note">依原始資料來源分類；收錄深度依已收錄的學期數計算。</p></div>{/if}
         </div>
       </details>
     </form>
     {#if filtered}
-      <div class="filter-state">
-        <p class="browse-note">已篩選{#if filters.q || filters.system || filters.ownership || filters.status || filters.source} · {[filters.q, filters.system && systemLabels[filters.system], filters.ownership && ownershipLabels[filters.ownership], filters.status && directoryStatusLabels[filters.status], filters.source && '校方來源'].filter(Boolean).join(' · ')}{/if}</p>
-        {#if depthFilter}<a class="depth-chip" href={depthHref(depthFilter.id)} aria-label={`移除篩選：${depthFilter.label}`}>{depthFilter.label} ×</a>{/if}
-        <a href="/schools">清除篩選</a>
+      <div class="filter-state" role="group" aria-label="已套用的篩選">
+        {#each applied as { name, label } (name)}<FilterChip url={directoryUrl} {name} {label} />{/each}
+        <a class="clear-filters" href={clearHref}>清除篩選</a>
       </div>
     {/if}
 
@@ -221,11 +261,18 @@
     {/if}
 
     {#if data.rows.length}
+      {#if !filtered && data.coverage.schools && data.coverage.schools < data.total}
+        <nav class="system-filters" aria-label="名錄範圍">
+          <a href={viewHref('imported')} aria-current={data.view === 'imported' ? 'true' : undefined}>可查課程 {displayValue(data.coverage.schools)} 所</a>
+          <a href={viewHref('all')} aria-current={data.view === 'all' ? 'true' : undefined}>全部學校 {displayValue(data.total)} 所</a>
+        </nav>
+      {/if}
       <div class="table-meta">
-        <p class="browse-note">{filtered ? '符合條件' : '共'} {displayValue(data.shown)} 所 · 顯示 {data.start + 1}–{data.end} 所{#if uniformStatus} · 本頁皆{directoryStatusLabels[uniformStatus]}{/if}</p>
+        <p class="browse-note">{filtered ? '符合條件' : '共'} {displayValue(data.shown)} 所{#if data.totalPages > 1} · 顯示 {data.start + 1}–{data.end} 所{/if}{#if uniformStatus} · 本頁皆{directoryStatusLabels[uniformStatus]}{/if}</p>
         {#if data.totalPages > 1}<a class="page-jump" href="#directory-pages">前往分頁 ↓</a>{/if}
       </div>
-      {#if data.years.length}
+      <div class="table-key">
+      {#if data.years.length && importedRows.length}
         <div class="legend browse-note" aria-label="學年覆蓋圖例">
           <strong>學年覆蓋</strong>
           {#each legend as item (item.value)}
@@ -234,14 +281,15 @@
         </div>
       {/if}
       <div class="table-notes">
-        {#if data.maxOfferings}<p class="browse-note" id="directory-scale">班次條採線性比例，滿格 {displayValue(data.maxOfferings)} 班。</p>{/if}
+        {#if data.maxOfferings && importedRows.length}<p class="browse-note" id="directory-scale">班次條滿格 {displayValue(data.maxOfferings)} 班</p>{/if}
         {#if commonTerm || commonDay}
           <p class="browse-note common-meta">本頁已收錄學校{#if commonTerm}多收錄至 {commonTerm}{/if}{#if commonTerm && commonDay}，{/if}{#if commonDay}多於 {commonDay} 更新（臺北時間）{/if}。</p>
         {/if}
       </div>
+      </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (The named table region is horizontally scrollable.) -->
       <div class="directory-frame" role="region" aria-label="大專校院收錄狀態（表格）" tabindex="0">
-        <table aria-describedby={data.maxOfferings ? 'directory-scale' : undefined} style:--coverage-years={Math.max(1, data.years.length)}>
+        <table aria-describedby={data.maxOfferings && importedRows.length ? 'directory-scale' : undefined} style:--coverage-years={Math.max(1, data.years.length)}>
           <caption>大專校院收錄狀態</caption>
           <thead>
             <!-- svelte-ignore a11y_no_redundant_roles (Keep Safari table semantics when mobile rows use grid.) -->
@@ -249,11 +297,13 @@
             <th role="columnheader" scope="col" class="school-name" aria-sort={sortState('name')}>{@render sortLabel('name', '學校')}</th>
             {#if !uniformStatus}<th role="columnheader" scope="col" class="wide-column" aria-sort={sortState('status')}>{@render sortLabel('status', '收錄狀態')}</th>{/if}
             <th role="columnheader" scope="col" class="coverage" aria-label={yearsLabel ? `學年覆蓋 ${yearsLabel}` : '學年覆蓋'}>
-              <span class="coverage-ticks" aria-hidden="true">
+              <!-- Three-digit years need more room than one or two cells: a short span is written as a range. -->
+              {#if data.years.length < 5}<span class="coverage-range" aria-hidden="true">{yearsLabel}</span>
+              {:else}<span class="coverage-ticks" aria-hidden="true">
                 {#each data.years as year, index (year)}
                   <span>{#if index === 0 || index === data.years.length - 1}{year}{:else if index % 4 === 0 && index < data.years.length - 2}<span class="middle-tick">{year}</span>{/if}</span>
                 {/each}
-              </span>
+              </span>{/if}
             </th>
             <th role="columnheader" scope="col" class="numeric term-column" aria-sort={sortState('terms')}>{@render sortLabel('terms', '學期')}</th>
             <th role="columnheader" scope="col" class="numeric offering-column" aria-sort={sortState('offerings')}>{@render sortLabel('offerings', '班次')}</th>
@@ -277,12 +327,12 @@
                   </th>
                   {#if !uniformStatus}<td role="cell" class="status-cell wide-column">
                     <StatusPill status={status === 'pending_import' ? 'planned' : status} label={directoryStatusLabels[status]} />
-                    {#if !imported}<small>{importState(school)}</small>{/if}
+                    {#if !imported}<small>{availability(school)}</small>{/if}
                   </td>{/if}
                   <td role="cell" class="coverage">
                     {#if imported}
                       <Heatstrip {cells} label={school.name} hatchPartial />
-                    {:else}<span title="本站尚無可查詢的班次">—</span>{#if uniformStatus}<small class="desktop-reason">{importState(school)}</small>{/if}{/if}
+                    {:else}<span title="本站尚無可查詢的班次">—</span>{#if uniformStatus}<small class="desktop-reason">{availability(school)}</small>{/if}{/if}
                   </td>
                   <td role="cell" class="numeric term-column" title={imported ? undefined : '本站尚無可查詢的班次'}>
                     {displayValue(imported ? school.terms.length : null)}
@@ -290,13 +340,14 @@
                   <td role="cell" class="numeric offering-column" title={imported ? undefined : '本站尚無可查詢的班次'}>{#if imported}
                       <span class="offering-value"><span class="offering-track" aria-hidden="true"><span style:inline-size={`${data.maxOfferings ? 100 * school.offerings / data.maxOfferings : 0}%`}></span></span>{displayValue(school.offerings)}</span>
                     {:else}—{/if}</td>
-                  <td role="cell" class="wide-column">{#if school.latestImportedAt}<time datetime={school.latestImportedAt} title={`${importedAt(school.latestImportedAt)}（臺北時間）`}><span aria-hidden="true">{shortImportedAt(school.latestImportedAt)}</span><span class="full-date">{importedAt(school.latestImportedAt)}（臺北時間）</span></time>{:else}<span title="未有匯入紀錄">—</span>{/if}</td>
+                  <td role="cell" class="wide-column">{#if school.latestImportedAt}<time datetime={school.latestImportedAt} title={`${importedAt(school.latestImportedAt)}（臺北時間）`}><span aria-hidden="true">{shortImportedAt(school.latestImportedAt)}</span><span class="visually-hidden">{importedAt(school.latestImportedAt)}（臺北時間）</span></time>{:else}<span title="尚無更新紀錄">—</span>{/if}</td>
                   <td role="cell" class="note-cell">
                     <details class="full-coverage">
-                      <summary aria-label={`${school.name}的收錄明細`} title="收錄明細">
-                        <span class="source-summary">
-                          {#if !imported}<span class="mobile-date">{importState(school)}</span>{/if}
-                          {#if source}<span class="desktop-source">{source.shortName}・{source.frequency}更新</span>{/if}
+                      <summary aria-labelledby={`coverage-${school.code}`} title="收錄明細">
+                        <span class="source-summary" id={`coverage-${school.code}`}>
+                          <span class="visually-hidden">{school.name}的收錄明細</span>
+                          {#if !imported}<span class="mobile-date">{availability(school)}</span>{/if}
+                          {#if source}<span class="desktop-source">{#if imported}{source.shortName}・{source.frequency}更新{:else}預定來源・{source.shortName}{/if}</span>{/if}
                           {#if imported && commonTerm !== school.terms[0]}<span class="mobile-date nowrap">最新 {school.terms[0]}</span>{/if}
                           {#if imported && (!day || day !== commonDay)}
                             {#if school.latestImportedAt}<time class="mobile-date nowrap" datetime={school.latestImportedAt}>更新 {day}</time>
@@ -318,13 +369,13 @@
             </tbody>
         </table>
       </div>
-      <p id="resource-network" class="browse-note">— 表示尚無可查班次。<span>校方每日更新，教育部課程資源網每週更新。資源網未提供上課時間、教室及名額。</span></p>
+      <p id="resource-network" class="browse-note">— 表示尚無可查班次。<span>已收錄學校依來源更新，校方每日、教育部課程資源網每週。資源網未提供上課時間、教室及名額。</span></p>
       {#if data.totalPages > 1}
-        <div id="directory-pages"><Pagination url={new URL('#directory', page.url)} page={data.page} totalPages={data.totalPages} label="學校名錄分頁" numbered /></div>
+        <div id="directory-pages"><Pagination url={pagesUrl} page={data.page} totalPages={data.totalPages} label="學校名錄分頁" numbered /></div>
       {/if}
     {:else if filtered}
       <EmptyState title="沒有符合條件的學校" description="試試簡稱、學校代碼，或放寬篩選條件。">
-        {#snippet action()}<a href="/schools">清除篩選</a>{/snippet}
+        {#snippet action()}<a class="clear-filters" href={clearHref}>清除篩選</a>{/snippet}
       </EmptyState>
     {:else}
       <EmptyState title="目前沒有學校名錄" description="名錄正在整理，稍後再來看看。" />
@@ -338,11 +389,10 @@
 </div>
 
 <style>
-  .directory-page h1 { font-size: var(--t-2xl); font-weight: 650; }
   .directory-page { gap: var(--space-4); --t-sm: .8125rem; --t-xs: .8125rem; }
-  .filter-state { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; }
-  .filter-state a { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
-  .depth-chip { padding-inline: var(--space-2); background: var(--chip); border-radius: var(--radius-pill); }
+  .filter-state { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; }
+  .clear-filters { display: inline-flex; align-items: center; min-block-size: var(--target-min); }
+  .coverage-range { font: var(--t-sm) / 1.2 var(--font-mono); }
   .depth-key a[aria-current] { background: var(--brand-wash); box-shadow: inset 0 -2px var(--brand); color: var(--brand-ink); }
   .directory-page .browse-stack { gap: var(--space-2); }
   .directory { padding-block-start: var(--space-4); border-block-start: 1px solid var(--line); }
@@ -356,7 +406,7 @@
   .advanced-panel { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); }
   .advanced-controls { display: flex; align-items: end; gap: var(--space-2); }
   .advanced-controls { flex-wrap: wrap; }
-  .advanced-filters > summary { min-block-size: var(--target-min); align-content: center; cursor: pointer; width: fit-content; color: var(--brand); font-size: var(--t-base); font-weight: 650; }
+  .advanced-filters > summary { min-block-size: var(--target-min); align-content: center; cursor: pointer; width: fit-content; color: var(--brand); font-size: var(--t-base); font-weight: 500; }
   .directory-filter button { cursor: pointer; font-family: inherit; }
   .depth-key i.recent { background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--ink) 40%, transparent) 4px 5px); }
   .depth-key strong { font-variant-numeric: tabular-nums; }
@@ -367,18 +417,20 @@
   small { color: var(--muted); font-size: var(--t-sm); font-weight: normal; }
   .table-notes:empty, .page-jump, .common-meta { display: none; }
   .nowrap { white-space: nowrap; }
+  .table-key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); }
   .table-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
   .legend, .legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; font-size: var(--t-sm); }
   .legend { --heatstrip-empty-line: var(--muted); margin-block: .18rem .35rem; --heatstrip-cell-size: 10px; }
+  .facet-name { margin: var(--space-2) 0 var(--space-1); font-weight: 500; font-size: var(--t-sm); }
   .system-filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
   .system-filters a { display: inline-flex; align-items: center; padding-inline: var(--space-2); min-block-size: var(--target-min); border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); font-size: var(--t-sm); text-decoration: none; }
   .system-filters a:hover { text-decoration: underline; }
   .system-filters a[aria-current] { background: var(--brand-wash); color: var(--brand-ink); font-weight: 700; }
-  .directory-frame { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); }
+  .directory-frame { container-type: inline-size; position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); }
   table { width: 100%; min-width: 55rem; text-align: start; border-spacing: 0; font-size: var(--t-base); line-height: var(--leading-table); }
   caption { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
   th, td { text-align: start; padding: .18rem .55rem; border-bottom: 1px solid var(--line); background: var(--panel-raised); }
-  th { font-weight: 650; }
+  th { font-weight: 500; }
   thead th { vertical-align: middle; padding-block: 0; height: var(--target-min); background: var(--table-head); white-space: nowrap; }
   thead a { display: inline-flex; align-items: center; min-block-size: var(--target-min); gap: .25rem; }
   .school-name { position: sticky; left: 0; z-index: 1; inline-size: 19%; min-inline-size: 10rem; box-shadow: 1px 0 var(--line); overflow-wrap: anywhere; }
@@ -420,7 +472,7 @@
   .csv-link { min-height: var(--target-min); align-content: center; font-size: var(--t-sm); }
   .numeric { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
   td time { font-variant-numeric: tabular-nums; }
-  .full-date { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+  .visually-hidden { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
   .note-cell { inline-size: 11.75rem; }
   .note-cell a { text-decoration: none; }
   .note-cell a:hover { text-decoration: underline; }
@@ -467,11 +519,7 @@
     .common-meta { display: block; }
     .desktop-reason { display: none; }
     .note-cell { grid-column: 2 / -1; grid-row: 2; padding-block: 0; }
-    .full-coverage > summary { position: relative; z-index: 1; min-block-size: 1.5rem; }
-    .full-coverage:not([open]) > summary::before {
-      content: ''; position: absolute; inset: calc(1.5rem - var(--target-min)) 0 0 auto; inline-size: var(--target-min);
-    }
-    .full-coverage[open] > summary { min-block-size: var(--target-min); }
+    .full-coverage > summary { position: relative; z-index: 1; }
     .detail-icon { min-block-size: 1.5rem; }
     .full-coverage .source-summary { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); }
     .mobile-date { display: inline; font-size: var(--t-sm); }
@@ -483,11 +531,18 @@
     tbody .school-name a::after { content: ''; position: absolute; inset: 0; }
     tbody tr:focus-within > * { background: var(--hover-row); }
   }
+  @container (width < 20rem) {
+    tr { grid-template-columns: minmax(0, 1fr) 3.5rem 4rem; padding-inline: var(--space-1); }
+    .offering-value { grid-template-columns: minmax(0, 1fr); justify-items: end; gap: var(--space-1); }
+    .offering-track { inline-size: 100%; order: 1; }
+    .coverage { --coverage-cell-size: min(.75rem, calc((100% - (var(--coverage-years) - 1) * 2px) / var(--coverage-years))); }
+    .school-meta .browse-code { white-space: nowrap; }
+  }
   @media (max-width: 680px) {
-    .source-link { position: relative; }
+    .source-link { min-block-size: var(--target-min); }
     .depth-key { gap: var(--space-1); }
     .depth-key i { margin-inline-end: 0; }
-    .source-link::after { content: ''; position: absolute; inset: -0.625rem 0; }
+    #sources a { display: inline-block; min-block-size: var(--target-min); align-content: center; }
     .national-status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .directory { padding-block-start: var(--space-1); }
     .coverage-progress { grid-column: 1 / -1; padding-block: var(--space-2); }

@@ -16,12 +16,35 @@
 
   let { name, form, label, options, value, allLabel = '全部', disabled = false, onchange, describedby }: Props = $props();
   const id = $props.id();
+  // Closed native selects fire a change for every arrow press. Commit the final
+  // choice on Enter or focus departure, leaving pointer and native popup changes immediate.
+  let navigating = false;
+  let original = '';
+  function finish(event: Event & { currentTarget: HTMLSelectElement }) {
+    if (!navigating) return;
+    navigating = false;
+    if (event.currentTarget.value !== original) onchange?.(event);
+  }
+  function key(event: KeyboardEvent & { currentTarget: HTMLSelectElement }) {
+    if (!onchange || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+      if (!navigating) original = event.currentTarget.value;
+      navigating = true;
+    } else if (navigating && event.key === 'Enter') {
+      event.preventDefault();
+      finish(event);
+    } else if (navigating && event.key === 'Escape') {
+      event.currentTarget.value = original;
+      navigating = false;
+    }
+  }
   let match = $derived(options.some((option) => option.value === value));
 </script>
 
 <div class="field">
   <label for={id}>{label}</label>
-  <select {id} {name} {form} {disabled} {onchange} aria-describedby={describedby}>
+  <select {id} {name} {form} {disabled} onkeydown={key} onblur={finish}
+    onpointerdown={finish} onchange={(event) => { if (!navigating) onchange?.(event); }} aria-describedby={describedby}>
     {#if allLabel !== null}<option value="" selected={!match}>{allLabel}</option>{/if}
     {#each options as option, index (option.value)}
       <option value={option.value} disabled={option.disabled}
@@ -40,7 +63,7 @@
     border: 1px solid var(--control-line);
     border-radius: var(--radius-control);
     color: var(--muted);
-    font: 600 var(--t-sm) / var(--leading-tight) var(--font-sans);
+    font: 500 var(--t-sm) / var(--leading-tight) var(--font-sans);
   }
   label { padding-inline-start: var(--space-2); white-space: nowrap; }
   select {
