@@ -7,6 +7,7 @@ export type Draft = {
   term: string;
   ids: string[];
   request: PlanRequest;
+  order?: 'rank' | 'credits';
   selected: string[] | null; // [] restores a search that returned no plans.
 };
 
@@ -41,20 +42,41 @@ function credits(n: number) {
   return Number.isFinite(n) && n >= 0 && n <= 60 && Math.abs(Math.round(n * 100) - n * 100) < 1e-8;
 }
 
-export function loadDraft(owner: string | null, terms: string[]): Draft | null {
+function validDraft(draft: Draft) {
+  if (!ids(draft.ids) || (draft.selected !== null && !ids(draft.selected))) return false;
+  const r = draft.request;
+  return r && ids(r.offeringIds) && r.offeringIds.every((id) => draft.ids.includes(id))
+    && ids(r.requiredIds) && r.requiredIds.every((id) => r.offeringIds.includes(id))
+    && credits(r.minCredits) && credits(r.maxCredits) && r.minCredits <= r.maxCredits
+    && Number.isInteger(r.travelMinutes) && r.travelMinutes >= 0 && r.travelMinutes <= 240
+    && typeof r.avoidEarly === 'boolean' && Array.isArray(r.unavailable)
+    && r.unavailable.length <= 32 && r.unavailable.every(validBlock);
+}
+
+// Keep the previous single-term format at the top level and clear all terms on account changes.
+export function loadTerms(owner: string | null, terms: string[]) {
+  const drafts = new Map<string, Draft>();
+  let lastTerm: string | undefined;
   try {
-    const draft: Draft | null = JSON.parse(sessionStorage.getItem(key) ?? 'null');
-    if (!draft || draft.owner !== owner || !terms.includes(draft.term) || !ids(draft.ids)
-      || (draft.selected !== null && !ids(draft.selected))) return null;
-    const r = draft.request;
-    if (!ids(r.offeringIds) || !r.offeringIds.every((id) => draft.ids.includes(id))
-      || !ids(r.requiredIds) || !r.requiredIds.every((id) => r.offeringIds.includes(id))
-      || !credits(r.minCredits) || !credits(r.maxCredits) || r.minCredits > r.maxCredits
-      || !Number.isInteger(r.travelMinutes) || r.travelMinutes < 0 || r.travelMinutes > 240
-      || typeof r.avoidEarly !== 'boolean' || !Array.isArray(r.unavailable)
-      || r.unavailable.length > 32 || !r.unavailable.every(validBlock)) return null;
-    return draft;
-  } catch {
-    return null;
-  }
+    const saved: (Draft & { otherTerms?: Draft[] }) | null = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+    if (saved && saved.owner === owner) {
+      const { otherTerms, ...active } = saved;
+      for (const draft of Array.isArray(otherTerms) ? otherTerms : []) {
+        if (draft?.owner === owner && terms.includes(draft.term) && validDraft(draft)) drafts.set(draft.term, draft);
+      }
+      if (terms.includes(active.term) && validDraft(active)) {
+        drafts.set(active.term, active);
+        lastTerm = active.term;
+      }
+    }
+  } catch { /* Storage disabled or unreadable. */ }
+  return { drafts, lastTerm };
+}
+
+export function saveTerm(drafts: Map<string, Draft>, draft: Draft) {
+  // Keep the last usable settings while a number field is incomplete.
+  if (!validDraft(draft)) return;
+  drafts.set(draft.term, draft);
+  const saved = { ...draft, otherTerms: [...drafts.values()].filter((d) => d.term !== draft.term) };
+  return saveDraft(saved);
 }

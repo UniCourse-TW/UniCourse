@@ -116,6 +116,7 @@ export const load: PageServerLoad = async ({ fetch, url, locals }) => {
       schoolName: entry.schoolName,
       courseCode: entry.courseCode,
       title: entry.title,
+      isDemo: entry.isDemo,
       /** The course page (newest term) for the course name; 寫心得 opens the compose form instead. */
       offeringId: entry.latestOfferingId,
       enrolledTotal: entry.enrolledTotal ?? null,
@@ -189,7 +190,11 @@ export const actions: Actions = {
       })
       .catch(() => undefined);
     if (!result) return fail(503, { ...values, message: UNAVAILABLE });
-    if (!result.data) return fail(result.response.status, { ...values, message: apiMessage(result.error) });
+    if (!result.data) {
+      const issue = result.error?.message;
+      const courseError = issue === 'Unknown course' || issue === 'courseCode requires school';
+      return fail(result.response.status, { ...values, courseError, message: apiMessage(result.error) });
+    }
     redirect(303, postHref(result.data.id));
   }
 };

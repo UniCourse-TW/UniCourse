@@ -1,11 +1,12 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import '$lib/community-ui.css';
   import { authorName, dateTime, postTypeLabels, scoreSign, shortDateTime, signed } from '$lib/community-format';
   import { courseSearchHref, forumHref, loginHref, postHref, profileHref } from '$lib/community-paths';
   import type { Author } from '$lib/community-types';
+  import { confirmLeaving } from '$lib/unsent-draft';
   import Badge from '$lib/ui/Badge.svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { PageProps } from './$types';
@@ -28,7 +29,13 @@
   let here = $derived(page.url.pathname);
   let schoolName = $derived(post.school ? (data.schoolNames[post.school] ?? post.school) : '');
   let replyDraft = $derived(form?.action === 'reply' && 'content' in form ? (form.content ?? '') : '');
-  let replyText = $derived(replyDraft);
+  // A different thread starts with an empty box; reloading the same one (a vote) keeps the text.
+  let threadId = $derived(post.id);
+  let replyText = $derived.by(() => {
+    void threadId;
+    // Only initialise from a server-rendered failure. Other actions replace form, not the draft.
+    return untrack(() => replyDraft);
+  });
   let replyLength = $derived([...replyText].length);
   let replyEmpty = $derived(!replyText.trim());
   let pendingVotes = $state<number[]>([]);
@@ -36,6 +43,19 @@
   let announcement = $state('');
   let hydrated = $state(false);
   onMount(() => (hydrated = true));
+
+  let replyBox: HTMLTextAreaElement | undefined = $state();
+  let threadDeleted = false;
+  function hasEdits(item: Item) {
+    if (item.author.username !== user?.username) return false;
+    const title = document.getElementById(`edit-title-${item.id}`);
+    const content = document.getElementById(`edit-content-${item.id}`);
+    return (title instanceof HTMLInputElement && title.value !== item.title)
+      || (content instanceof HTMLTextAreaElement && content.value !== item.content.replace(/\r\n?/g, '\n'));
+  }
+  confirmLeaving('還有未儲存的修改或回覆。確定要離開並捨棄內容嗎？', () =>
+    !threadDeleted && (Boolean(replyBox?.value.trim()) || hasEdits(post) || post.replies.some(hasEdits))
+  );
 
   // Replies read oldest first; long threads can flip to newest first (a plain link, so it works without JS).
   const SORT_TOGGLE_AT = 5;
@@ -77,16 +97,30 @@
   const submitReply: SubmitFunction = () => {
     replying = true;
     announcement = '';
-    return async ({ result, update }) => {
+    return async ({ result, update, formElement }) => {
+      if (result.type === 'error') {
+        replying = false;
+        announcement = '連線中斷，已保留輸入內容。請先核對回覆，避免重複送出。';
+        return;
+      }
       await update();
       replying = false;
       if (result.type === 'success' && result.data?.replied) {
         replyText = '';
         announcement = '已送出回覆。';
         await tick();
-        document.getElementById(`reply-${result.data.replied}`)?.scrollIntoView({ block: 'center' });
+        formElement.querySelector('textarea')?.style.removeProperty('block-size');
+        const posted = document.getElementById(`reply-${result.data.replied}`);
+        posted?.focus({ preventScroll: true });
+        posted?.scrollIntoView({ block: 'center' });
       }
     };
+  };
+
+  // Deleting the thread already asked, and its unsent reply has nowhere left to go.
+  const remove: SubmitFunction = () => async ({ result, update }) => {
+    threadDeleted = result.type === 'redirect' && result.location === '/forum';
+    await update();
   };
 
   const messageFor = (id: number) =>
@@ -155,10 +189,10 @@
       <div class="manage" role="group" aria-label={label}>
       <p class="manage-note">{label}</p>
       <!-- Re-created after each save so the panels close again. -->
-      {#key `${item.updatedAt}|${item.title}|${item.content}`}
+      {#key `${item.id}|${item.updatedAt}|${item.title}|${item.content}`}
         {#if isAuthor}
           {@const draft = editDraft(item)}
-          <details class="panel" open={form?.action === 'edit' && form.target === item.id && 'message' in form}>
+          <details class="panel editing" open={form?.action === 'edit' && form.target === item.id && 'message' in form}>
             <summary class="action">編輯<span class="cm-sr">這則{kind}</span></summary>
             <form method="POST" action="?/edit" class="cm-form" use:enhance={keepValues}>
               <input type="hidden" name="target" value={item.id} />
@@ -172,15 +206,32 @@
                 <div class="cm-label"><label for="edit-content-{item.id}">內容</label><span class="cm-hint">純文字，保留換行</span></div>
                 <textarea id="edit-content-{item.id}" class="cm-input" name="content" required rows="6" maxlength="20000" defaultValue={draft.content}></textarea>
               </div>
-              <div class="row"><button class="cm-btn">儲存修改</button></div>
+              <div class="row">
+                <button class="cm-btn">儲存修改</button>
+                {#if hydrated}
+                  <button type="button" class="cm-btn quiet" onclick={(event) => {
+                    const panel = event.currentTarget.closest('details');
+                    const form = event.currentTarget.form!;
+                    if (item.title !== undefined) form.querySelector<HTMLInputElement>('[name=title]')!.value = item.title;
+                    form.querySelector('textarea')!.value = item.content;
+                    if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
+                  }}>取消編輯</button>
+                {/if}
+              </div>
             </form>
           </details>
         {/if}
         <details class="panel danger">
           <summary class="action delete">刪除<span class="cm-sr">這則{kind}</span></summary>
-          <form method="POST" action="?/delete" class="confirm" use:enhance>
+          <form method="POST" action="?/delete" class="confirm" use:enhance={remove}>
             <input type="hidden" name="target" value={item.id} />
             <p>{kind === '文章' ? '刪除後整串討論（含所有回覆）都會隱藏，無法復原。' : '刪除這則回覆後無法復原。'}</p>
+            {#if hydrated}
+              <button type="button" class="cm-btn quiet" onclick={(event) => {
+                const panel = event.currentTarget.closest('details');
+                if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
+              }}>取消</button>
+            {/if}
             <button class="cm-btn danger">確定刪除</button>
           </form>
         </details>
@@ -331,7 +382,7 @@
       {#if post.replies.length > 0}
         <ol>
           {#each replies as reply (reply.id)}
-            <li id="reply-{reply.id}">
+            <li id="reply-{reply.id}" tabindex="-1">
               <article class="reply" aria-label="{authorName(reply.author)} 的回覆">
                 {@render byline(reply, '回覆')}
                 <div class="content">{#each paragraphs(reply.content) as paragraph, index (index)}<p>{paragraph}</p>{/each}</div>
@@ -345,6 +396,7 @@
         {/if}
       {/if}
       {#if user}
+        {@const uncertain = Boolean(announcement && announcement !== '已送出回覆。') || (form?.action === 'reply' && page.status >= 500)}
         {@const replyAuthor = user.displayName || `@${user.username}`}
         <form method="POST" action="?/reply" class="reply-form cm-form" id="reply-form" use:enhance={submitReply}>
           {#snippet identity(name: string)}
@@ -357,19 +409,27 @@
               <label for="reply-content" class="cm-sr">{replyLabel}</label>
             {/if}
             {#if firstReplyGuide}<p class="reply-guide" id="reply-guide">{firstReplyGuide}</p>{/if}
-            <textarea id="reply-content" class="cm-input" name="content" required rows="2" maxlength="20000" defaultValue={replyDraft}
-              placeholder={post.replies.length ? replyPrompt : undefined}
-              aria-describedby={firstReplyGuide ? 'reply-guide reply-identity reply-status' : 'reply-identity reply-status'}
-              oninput={(event) => { replyText = event.currentTarget.value; autogrow(event.currentTarget); }}></textarea>
+            {#key threadId}
+              <textarea id="reply-content" class="cm-input" name="content" bind:this={replyBox} required readonly={replying} rows="2" maxlength="20000" defaultValue={replyDraft}
+                placeholder={post.replies.length ? replyPrompt : undefined}
+                aria-describedby={firstReplyGuide ? 'reply-guide reply-identity reply-status' : 'reply-identity reply-status'}
+                oninput={(event) => { announcement = ''; replyText = event.currentTarget.value; autogrow(event.currentTarget); }}></textarea>
+            {/key}
             {#if !post.replies.length}{@render identity(replyAuthor)}{/if}
           </div>
-          {#if form?.action === 'reply' && 'message' in form}<p class="cm-alert" role="alert">{form.message}</p>{/if}
           <div class="row submit-row">
-            <p class="status" id="reply-status" role="status">
-              {#if announcement}<span class="ok"><span aria-hidden="true">✓</span> {announcement}</span>
-              {:else if replying}<span class="hint">送出中，請稍候…</span>
-              {:else}<span class="hint">{hydrated && replyEmpty ? '輸入內容後才能送出' : '純文字，保留換行'}</span>{/if}
-            </p>
+            <div class="status" class:cm-alert={uncertain}>
+              {#if form?.action === 'reply' && 'message' in form}<p role="alert">{form.message}</p>{/if}
+              <p id="reply-status" role="status">
+                {#if announcement && announcement !== '已送出回覆。'}{announcement}
+                {:else if announcement}<span class="ok"><span aria-hidden="true">✓</span> {announcement}</span>
+                {:else if replying}<span class="hint">送出中，請稍候…</span>
+                {:else if !uncertain}<span class="hint">{hydrated && replyEmpty ? '輸入內容後才能送出' : '純文字，保留換行'}</span>{/if}
+              </p>
+              {#if uncertain}
+                <a class="action" href={sortHref('newest')} target="_blank" rel="noopener">查看最新回覆（另開分頁）</a>
+              {/if}
+            </div>
             <!-- Without JavaScript the button is always live; with it, an empty box cannot be sent. -->
             <button class="cm-btn send" aria-busy={replying} aria-describedby="reply-status" disabled={replying || (hydrated && replyEmpty)}>{replying ? '送出中…' : '送出回覆'}</button>
             <span class="cm-count" aria-live="polite">{fmt.format(replyLength)} / 20,000 字</span>
@@ -382,8 +442,13 @@
 </div>
 
 <style>
+  .meta:has(.more[open] .editing[open]) + .content { display: none; }
+  .submit-row .status p { margin: 0; }
+  .submit-row .status.cm-alert { flex-basis: 100%; }
+  .submit-row .status .action { color: var(--brand-ink) !important; text-decoration: underline; text-underline-offset: .2em; }
+  li:focus { background: var(--brand-wash); border-radius: var(--radius-control); }
   .crumbs { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); align-items: center; margin-block-end: var(--space-3); color: var(--muted); font-size: var(--t-base); }
-  .crumbs a { display: inline-flex; align-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
+  .crumbs a { display: inline-flex; align-items: center; min-inline-size: var(--target-min); min-block-size: var(--target-min); color: var(--brand-ink); font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-ink) 45%, transparent); }
   .crumbs a:not(:last-child)::after { content: '/' / ''; margin-inline-start: var(--space-2); color: var(--muted); }
   .crumbs a:hover { text-decoration-color: currentColor; }
 
@@ -395,7 +460,7 @@
 
   .post { min-inline-size: 0; padding-block-end: var(--space-3); border-block-end: 1px solid var(--line); }
   .kicker { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; font-size: var(--t-sm); }
-  .kicker a { display: inline-flex; align-items: center; justify-content: center; padding-inline: var(--space-2); border-radius: var(--radius-control); color: var(--ink-2); background: var(--chip); text-decoration: none; font-weight: 600; }
+  .kicker a { display: inline-flex; align-items: center; justify-content: center; padding-inline: var(--space-2); border-radius: var(--radius-control); color: var(--ink-2); background: var(--chip); text-decoration: none; font-weight: 500; }
   .kicker a:hover { color: var(--brand-ink); text-decoration: underline; }
   h1 { margin-block-start: var(--space-2) !important; font-size: clamp(1.375rem, 3.5vw, 1.625rem) !important; }
   .meta { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: start; margin-block-start: var(--space-2); color: var(--muted); font-size: var(--t-sm); line-height: 1.5; }
@@ -443,7 +508,7 @@
   /* No content-visibility here: its paint containment would clip the dropdown to a zero-size box. */
   .more:not([open])::details-content { display: none; }
   .manage { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; z-index: 5; display: grid; gap: 0; min-inline-size: 14rem; max-inline-size: min(20rem, 88vw); padding: var(--space-1); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); box-shadow: 0 8px 20px color-mix(in srgb, var(--ink) 18%, transparent); }
-  .manage-note { padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+  .manage-note { padding: var(--space-2) var(--space-3); color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .manage .action { min-block-size: var(--target-min); padding-inline: var(--space-3); color: var(--ink) !important; }
   .more:has(.panel[open]) .manage { max-inline-size: none; position: static; inline-size: 100%; border: 0; padding: 0; background: transparent; box-shadow: none; }
   .more:has(.panel[open]) > .more-btn { display: none; }
@@ -466,7 +531,7 @@
     border-radius: var(--radius-pill);
     color: var(--ink-2);
     background: var(--panel-raised);
-    font: 600 var(--t-base) / 1 var(--font-sans);
+    font: 500 var(--t-base) / 1 var(--font-sans);
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -485,7 +550,7 @@
     border-radius: var(--radius-control);
     color: var(--muted) !important;
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     text-decoration: none;
     cursor: pointer;
     list-style: none;
@@ -505,7 +570,7 @@
   .panel.danger[open] { border-color: color-mix(in srgb, var(--down) 45%, var(--line)); }
   .manage:has(.panel[open]) > .panel:not([open]) > .action { justify-self: start; }
   .confirm { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; }
-  .confirm p { flex: 1 1 16rem; color: var(--ink-2); font-size: var(--t-base); }
+  .confirm p { flex: 1 0 100%; color: var(--ink-2); font-size: var(--t-base); }
   .row { display: flex; gap: var(--space-2); }
   .submit-row { flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
   .submit-row .status { margin: 0 !important; font-size: var(--t-base); }
@@ -534,7 +599,7 @@
     background: var(--panel);
     font-size: var(--t-base);
   }
-  .eyebrow { color: var(--ink-2) !important; font-size: max(0.8125rem, var(--t-sm)) !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+  .eyebrow { color: var(--ink-2) !important; font-size: max(0.8125rem, var(--t-sm)) !important; font-weight: 500 !important; letter-spacing: 0 !important; }
   .course-details > summary {
     display: flex;
     align-items: center;
@@ -542,7 +607,7 @@
     min-block-size: var(--target-min);
     color: var(--ink-2);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     list-style: none;
     cursor: pointer;
   }
@@ -563,7 +628,7 @@
   .sub { margin-block-start: var(--space-1) !important; color: var(--muted); font-size: 0.8125rem; }
   .others-box { margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
   .others-title { margin: 0; }
-  .new-post { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 600; text-decoration: none; }
+  .new-post { display: inline-flex; gap: 0.3em; align-items: center; min-block-size: var(--target-min); font-weight: 500; text-decoration: none; }
   .new-post:hover { text-decoration: underline; }
   /* The compact fact rows pair left-aligned labels with right-aligned values. */
   .facts { display: grid; margin: var(--space-2) 0; border-block-start: 1px solid var(--line); }
@@ -575,17 +640,17 @@
   .others-empty { display: grid; margin-block-start: var(--space-3); padding-block-start: var(--space-2); border-block-start: 1px solid var(--line); }
   .star { color: var(--warn); }
   .others { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-  .others a { display: block; font-weight: 600; line-height: 1.45; text-decoration: none; }
+  .others a { display: block; font-weight: 500; line-height: 1.45; text-decoration: none; }
   .others a:hover { text-decoration: underline; }
   .others .n { color: var(--muted); font-size: var(--t-sm); }
-  .all { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); font-weight: 600; }
+  .all { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); font-weight: 500; }
 
   .replies { min-inline-size: 0; }
   .replies-head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: baseline; justify-content: space-between; }
   .replies h2 { font-size: var(--t-xl) !important; }
   .sort-tools { display: flex; gap: var(--space-2); align-items: center; color: var(--muted); font-size: var(--t-sm); }
   .sort { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--chip); font-size: var(--t-sm); }
-  .sort a { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--ink-2); font-weight: 600; text-decoration: none; }
+  .sort a { display: inline-flex; align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border-radius: var(--radius-pill); color: var(--ink-2); font-weight: 500; text-decoration: none; }
   .sort a[aria-current='true'] { color: var(--ink); background: var(--panel-raised); box-shadow: inset 0 0 0 1px var(--line); }
   .replies ol { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
   /* Each reply hangs off a left rule, so its votes and tools visibly belong to it, not to the post above. */
@@ -634,5 +699,9 @@
     .guest-entry { row-gap: 0; }
     .guest-entry .login-actions { flex-basis: 100%; }
     .login-actions .cm-btn { padding-inline: var(--space-2); }
+  }
+  @container page (max-width: 18rem) {
+    .course-title { padding-inline-end: 0; }
+    .course-title + .course-details > summary { position: static; }
   }
 </style>

@@ -120,7 +120,7 @@
     background: var(--chip);
     color: var(--brand-ink);
     font-size: var(--t-base);
-    font-weight: 650;
+    font-weight: 500;
     text-decoration: none;
     white-space: nowrap;
   }

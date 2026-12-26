@@ -66,6 +66,7 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   const nav = page.getByRole('navigation', { name: '主要導覽' });
   const account = nav.getByLabel('帳號選單');
   await expect(account).toContainText(`@${username}`);
+  await expect(account).toHaveAccessibleName(`帳號選單 @${username}`);
 
   // Rate it; the stats count goes up by one and the review is listed.
   const before = await ratingCount(page);
@@ -92,9 +93,18 @@ test('registers, rates a course, posts a linked question, replies, votes and log
     await expect(compose.getByLabel('相關課號')).toHaveValue('DEMO201', { timeout: 1000 });
     await expect(compose.getByText('✓ 線性代數')).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 30_000 });
+  await expect(page.locator('dialog:modal')).toBeVisible();
+  await compose.getByLabel('標題').fill('尚未發出的問題');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('summary', { hasText: '發表文章' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(compose.getByLabel('標題')).toHaveValue('尚未發出的問題');
   await compose.getByRole('radio', { name: '提問' }).check();
   await compose.getByLabel('標題').fill(title);
   await compose.getByLabel('內容', { exact: true }).fill('第一行\n<b>不是粗體</b>');
+  // The tag field takes text like its neighbours, so it must not look read-only.
+  const fill = (selector: string) => compose.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await fill('.tag-input')).toBe(await fill('input[name=title]'));
   await compose.getByLabel('標籤').fill('期中考, 線代');
   await compose.getByRole('button', { name: '發表', exact: true }).click();
 
@@ -122,6 +132,16 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   // A thread with no replies asks for the first one; afterwards the box is the plain 寫回覆.
   await page.getByLabel('寫第一則回覆').fill(`同問 ${username}`);
   await expect(send).toBeEnabled();
+  await page.route('**/forum/*?/reply', (route) => route.abort(), { times: 1 });
+  await send.click();
+  await expect(page.locator('#reply-status')).toContainText('已保留輸入內容');
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('link', { name: /查看最新回覆/ }).click();
+  const copy = await opened;
+  await expect(copy).toHaveURL(/sort=newest#replies-title$/);
+  await expect(copy.locator('#replies-title')).toHaveText('回覆（0）');
+  await copy.close();
+  await expect(page.getByLabel('寫第一則回覆')).toHaveValue(`同問 ${username}`);
   await send.click();
   await expect(page.getByRole('heading', { name: '回覆（1）' })).toBeVisible();
   await expect(page.getByRole('article', { name: '測試同學 的回覆' }).locator('.content')).toHaveText(`同問 ${username}`);
@@ -131,6 +151,14 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   const reply = page.getByRole('article', { name: '測試同學 的回覆' });
   await openAuthorTools(reply);
   await reply.locator('details.panel > summary', { hasText: '編輯' }).click();
+  await reply.getByLabel('內容').fill('不送出');
+  await expect(reply.locator('.content')).toBeHidden();
+  await reply.getByRole('button', { name: '取消編輯' }).click();
+  await expect(reply.locator('.content')).toBeVisible();
+  const edit = reply.locator('details.panel > summary', { hasText: '編輯' });
+  await expect(edit).toBeFocused();
+  await edit.click();
+  await expect(reply.getByLabel('內容')).toHaveValue(`同問 ${username}`);
   await reply.getByLabel('內容').fill(`同問，補充 ${username}`);
   await reply.getByRole('button', { name: '儲存修改' }).click();
   await expect(reply.locator('.content')).toHaveText(`同問，補充 ${username}`);
@@ -173,7 +201,7 @@ test('registers, rates a course, posts a linked question, replies, votes and log
   await expect(page.getByRole('heading', { name: '測試同學' })).toBeVisible();
   const activity = page.getByRole('group', { name: '活動統計' });
   // The rating tile links to the list and explains the sample threshold.
-  const ratingTile = activity.getByRole('link', { name: /查看評價，共 1 則/ });
+  const ratingTile = activity.getByRole('link', { name: /課程評價.*1\s*則/ });
   const sampleNote = '未滿 3 則，暫無平均與分布';
   await expect(ratingTile).toHaveAttribute('href', '#ratings');
   await expect(ratingTile).toContainText(sampleNote);
@@ -225,6 +253,7 @@ test('rejects a wrong password inline and keeps next on the same origin', async 
   // Focus lands on the error summary, which offers both fields to fix (which half was wrong is unknown).
   const summary = page.locator('#auth-error');
   await expect(summary).toBeFocused();
+  await expect(summary).toContainText('GitHub 私密回報，通常七天內回覆');
   await summary.getByRole('link', { name: '修改帳號' }).click();
   await expect(page.getByLabel('帳號')).toBeFocused();
   await expect(page.locator('input[name="next"]')).toHaveValue('/');
@@ -276,6 +305,20 @@ test('saves a profile while the phone preview is open', async ({ page }) => {
   await expect(preview).toContainText('公開版本');
   await bio.fill('這次還沒儲存。');
   await expect(page.getByRole('status')).toContainText('有 1 項變更尚未儲存');
+  await page.getByRole('button', { name: '切換為深色主題' }).click();
+  await expect(page.getByRole('button', { name: '切換為淺色主題' })).toBeVisible();
+  await expect(bio).toHaveValue('這次還沒儲存。');
+  await page.route('**/settings', (route) => route.abort());
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('變更仍在表單中');
+  await expect(bio).toHaveValue('這次還沒儲存。');
+  await page.getByRole('button', { name: '還原變更' }).click();
+  await expect(bio).toHaveValue('這是草稿。');
+  await expect(save).toBeDisabled();
+  await openMenu(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('帳號選單')).toBeFocused();
+  await expect(page.locator('details.account')).not.toHaveAttribute('open', '');
 });
 
 test('a missing thread is a 404 page', async ({ page }) => {
@@ -297,7 +340,11 @@ test('the forum lists posts with category counts and an empty state', async ({ p
   await expect(page.getByText('沒有符合的文章')).toBeVisible();
   await expect(page.getByRole('link', { name: '清除篩選' })).toHaveAttribute('href', '/forum');
   // Signed out, 發表文章 leads to sign-in and back to the compose drawer.
-  await expect(page.getByRole('link', { name: '發表文章' }).first()).toHaveAttribute('href', /\/auth\?next=%2Fforum%3Fcompose%3D1/);
+  const compose = page.getByRole('link', { name: '發表文章' }).first();
+  await expect(compose).toHaveAttribute('href', '/auth?next=%2Fforum%3Fq%3Dzzzz-no-such-post%26compose%3D1');
+  await page.goto('/forum?school=nthu&courseCode=DEMO201&sort=oldest');
+  await compose.click();
+  await expect(page.locator('input[name="next"]')).toHaveValue('/forum?school=nthu&courseCode=DEMO201&sort=oldest&compose=1');
 });
 
 test.describe('without JavaScript', () => {
@@ -319,6 +366,11 @@ test.describe('without JavaScript', () => {
     await page.goto(`/u/${username}`);
     expect(await page.locator('.bio').innerText()).toBe('第一行\n第二行');
 
+    await page.goto('/forum?compose=1');
+    const title = page.getByLabel('標題', { exact: true });
+    await title.click();
+    await expect(title).toBeFocused();
+    await page.getByRole('link', { name: '關閉發文表單' }).click();
     const nav = page.getByRole('navigation', { name: '主要導覽' });
     await nav.getByLabel('帳號選單').click();
     await nav.getByRole('button', { name: '登出' }).click();
@@ -326,4 +378,43 @@ test.describe('without JavaScript', () => {
     await page.goto('/settings');
     await expect(page).toHaveURL(/\/auth\?next=%2Fsettings$/);
   });
+});
+
+test('forum course prefill is rechecked after navigation and failed posts reveal the alert', async ({ page }) => {
+  const username = `draft_${Date.now().toString(36)}`;
+  const registered = await page.request.post(`${API}/api/auth/register`, {
+    data: { username, password: 'example passphrase' }
+  });
+  expect(registered.ok()).toBe(true);
+  await page.goto('/forum?school=nthu&courseCode=DEMO201&compose=1');
+  const drawer = page.locator('.compose');
+  await expect(drawer.locator('.course-check')).toContainText('線性代數');
+  await page.keyboard.press('Escape');
+  await page.locator('.scope summary').click();
+  await page.locator('.scope input[name=courseCode]').fill('NOT-A-COURSE');
+  await page.locator('.toolbar .submit').click();
+  await expect(page).toHaveURL(/courseCode=NOT-A-COURSE/);
+  await drawer.locator('summary').click();
+  await expect(drawer.getByLabel('相關課號')).toHaveValue('NOT-A-COURSE');
+  await expect(drawer.locator('.course-check')).toContainText('查不到');
+  await drawer.getByLabel('標題').fill('測試送出失敗');
+  await drawer.getByLabel('內容', { exact: true }).fill('保留文字');
+  await page.route('**/forum?/create', (route) => route.abort(), { times: 1 });
+  await drawer.getByRole('button', { name: '發表', exact: true }).click();
+  const check = drawer.getByRole('link', { name: /查看我的文章/ });
+  await expect(check).toHaveAttribute('href', `/u/${username}#posts`);
+  await expect(check).toHaveAttribute('target', '_blank');
+  await expect(drawer.getByLabel('內容', { exact: true })).toHaveValue('保留文字');
+  await drawer.locator('.drawer').evaluate((el) => el.scrollTop = 0);
+  await drawer.getByRole('button', { name: '發表', exact: true }).click();
+  await expect(drawer.getByLabel('相關課號')).toHaveAttribute('aria-invalid', 'true');
+  await expect(drawer.getByLabel('相關課號')).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => drawer.locator('.pair').evaluate((pair) => {
+    const school = pair.querySelector('select')!.getBoundingClientRect();
+    const code = pair.querySelector('input')!.getBoundingClientRect();
+    return Math.abs(school.top - code.top);
+  })).toBeLessThan(1);
+  await expect(drawer.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(drawer.getByLabel('內容', { exact: true })).toHaveValue('保留文字');
 });

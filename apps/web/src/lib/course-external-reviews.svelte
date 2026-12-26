@@ -415,7 +415,9 @@
           </div>
         </div>
 
-        {#if perYear.length > 1}
+        {#if perYear.length > 1 && years.length < 5}
+          <p class="year-counts num">依發文年份　{perYear.filter(({ count }) => count).map(({ year, count }) => `${year} 年 ${count} 篇`).join('、')}</p>
+        {:else if perYear.length > 1}
           <!-- Posts per year: a short strip above the list on wide screens; phones fold it after the list. -->
           <details class="years-box" bind:open={yearsOpen}>
             <summary>依發文年份 <span class="cap-range num">{perYear[0].year}–{perYear.at(-1)?.year}・最多 {peakYear?.count} 篇</span></summary>
@@ -501,7 +503,7 @@
   .teacher-select { display: none !important; }
   .head-count { margin-inline-start: var(--space-2); color: var(--muted); font-size: var(--t-md); font-weight: 600; }
   .dek { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); align-items: baseline; color: var(--ink-2); font-size: 0.8125rem; overflow-wrap: anywhere; }
-  .how summary { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--ink-2); font-weight: 600; list-style: none; cursor: pointer; }
+  .how summary { display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--ink-2); font-weight: 500; list-style: none; cursor: pointer; }
   .how summary::-webkit-details-marker { display: none; }
   .how summary:hover { color: var(--brand-ink); }
   .how ul { padding: 0; list-style: none; }
@@ -521,10 +523,10 @@
   .figure:not(:disabled):hover { border-color: var(--brand); background: var(--hover-row); }
   .figure[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-wash); box-shadow: inset 3px 0 0 var(--brand); }
   .figure:disabled { border-color: var(--line); }
-  .fig-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  .fig-label { color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
   .figure b { color: var(--ink); font-size: var(--t-xl); font-weight: 650; }
   .fig-unit { margin-inline-start: 0.25em; }
-  .fig-act { color: var(--brand-ink); font-size: 0.8125rem; font-weight: 600; }
+  .fig-act { color: var(--brand-ink); font-size: 0.8125rem; font-weight: 500; }
   .col-head { color: var(--ink); font-size: var(--t-base); font-weight: 650; }
   .title-push { display: none; margin-inline-start: var(--space-2); font-size: 0.8125rem; white-space: nowrap; }
   .block { display: grid; gap: var(--space-2); }
@@ -546,7 +548,7 @@
   .teacher.mine .bar span, .teacher[aria-pressed='true'] .bar span { background: var(--brand); }
   .teacher .n { color: var(--ink-2); font-size: var(--t-base); text-align: end; white-space: nowrap; }
   .teacher .n b { color: var(--ink); font-size: var(--t-md); font-weight: 650; }
-  .more-teachers summary, .more summary { display: flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; list-style: none; cursor: pointer; }
+  .more-teachers summary, .more summary { display: flex; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
   .more-teachers summary::-webkit-details-marker, .more summary::-webkit-details-marker { display: none; }
   :is(.more-teachers, .more)[open] .closed, :is(.more-teachers, .more):not([open]) .opened { display: none; }
   .note { color: var(--ink-2); font-size: 0.8125rem; }
@@ -571,22 +573,23 @@
 
   .posts { display: grid; gap: var(--space-2); min-inline-size: 0; }
   .posts > .toolbar { order: -1; }
-  .posts > .years-box { order: -1; }
+  .posts > .years-box, .posts > .year-counts { order: -1; }
+  .year-counts { margin: 0; font-size: var(--t-base); color: var(--ink-2); }
   .posts > .col-head { order: -2; }
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: end; justify-content: space-between; }
   .kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
   .summary > .kinds { margin-block-start: calc(-1 * var(--space-2)); }
-  .chip { display: inline-flex; gap: 0.35em; align-items: center; min-block-size: 2.25rem; padding: 0 var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-pill); background: var(--panel-raised); color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
+  .chip { display: inline-flex; gap: 0.35em; align-items: center; min-block-size: 2.25rem; padding: 0 var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-pill); background: var(--panel-raised); color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
   .chip .num { color: var(--ink-2); font-weight: 500; }
   .chip:not(:disabled):hover { background: var(--hover-row); }
   .chip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
   .chip[aria-pressed='true'] .num { color: var(--on-brand); }
   .selects { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .selects label { display: grid; gap: 2px; color: var(--ink-2); font-size: 0.8125rem; font-weight: 600; }
+  .selects label { display: grid; gap: 2px; color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
   select { min-block-size: 2.25rem; max-inline-size: 13rem; padding: 0 var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font: 500 0.8125rem / 1.2 var(--font-sans); }
   .list-bar { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; }
   .status { min-block-size: 1.5rem; color: var(--ink-2); font-size: 0.8125rem; }
-  .filter-toggle { display: none; flex: none; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font-size: 0.8125rem; font-weight: 600; }
+  .filter-toggle { display: none; flex: none; gap: var(--space-1); align-items: center; min-block-size: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--ink); font-size: 0.8125rem; font-weight: 500; }
   .filter-toggle[aria-expanded='true'] { border-color: var(--brand); }
   .filter-toggle .active { display: inline-grid; place-items: center; min-inline-size: 1.25rem; block-size: 1.25rem; padding: 0 4px; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); font-size: 0.8125rem; }
   .group-head { color: var(--ink-2); font-size: 0.8125rem; font-weight: 650; }
@@ -597,14 +600,14 @@
   .mine-box .list { border-block-start: 1px solid var(--line); }
   .mine-box .list li:last-child { border-block-end: 0; }
   .grow { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; justify-content: center; color: var(--ink-2); font-size: 0.8125rem; }
-  .grow-btn { min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; }
+  .grow-btn { min-block-size: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--panel-raised); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; }
   .grow-btn:hover { background: var(--hover-row); }
   .grow .clear { min-block-size: var(--target-min); margin: 0; }
   .meta .title-only { padding: 0 6px; border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); font-size: 0.8125rem; line-height: 1.5; }
   /* Another teacher's post names that teacher in ink, so the list can be scanned by teacher. */
-  .meta .post-teacher { color: var(--ink); font-weight: 600; }
+  .meta .post-teacher { color: var(--ink); font-weight: 500; }
   .status b { color: var(--ink); }
-  .clear { margin-inline-start: var(--space-2); padding: 0 var(--space-1); min-block-size: var(--target-min); border: 0; background: none; color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; text-decoration: underline; text-underline-offset: 0.15em; }
+  .clear { margin-inline-start: var(--space-2); padding: 0 var(--space-1); min-block-size: var(--target-min); border: 0; background: none; color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; text-decoration: underline; text-underline-offset: 0.15em; }
   .none { padding: var(--space-4) 0; color: var(--ink-2); }
 
   .list { display: grid; padding: 0; list-style: none; border-block-start: 1px solid var(--line); }
@@ -662,7 +665,7 @@
     /* After the list (the summary is display: contents here). */
     .elsewhere { order: 2; }
     .years-box { padding-block: 0; border-block: 1px solid var(--line); }
-    .years-box > summary { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 600; list-style: none; cursor: pointer; }
+    .years-box > summary { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; list-style: none; cursor: pointer; }
     .years-box > summary::-webkit-details-marker { display: none; }
     .years-box > summary::after { content: '▾'; }
     .years-box[open] > summary::after { content: '▴'; }

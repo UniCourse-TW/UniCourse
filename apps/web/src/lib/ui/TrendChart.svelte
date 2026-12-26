@@ -31,7 +31,7 @@
   let values = $derived(rows.flatMap(({ value }) => value === null ? [] : [value]));
   let compact = $derived(values.length <= 3);
   let compactRows = $derived(rows.length <= 3 ? rows : rows.filter((point) => point.value !== null));
-  let scale = $derived(zeroBasedScale(values, linkedBars ? 5 : 4));
+  let scale = $derived(zeroBasedScale(values));
   const chartWidth = 1000;
   const chartHeight = 200;
   let slot = $derived(chartWidth / Math.max(1, rows.length));
@@ -155,8 +155,8 @@
         <div class="terms ui-tabular" aria-hidden="true">
           {#each rows as row, index (row.term)}
             {#if desktopTicks.has(index) || phoneTicks.has(index)}
-              <span class:phone={phoneTicks.has(index)} class:desktop={desktopTicks.has(index)} class:end={yearTicks && index === rows.length - 1}
-                style:inset-inline-start={yearTicks && index === rows.length - 1 ? undefined : `${100 * (index + 0.5) / rows.length}%`}>{yearTicks && (yearsOnly || index !== rows.length - 1) ? row.term.split('-')[0] : row.term}</span>
+              <span class:phone={phoneTicks.has(index)} class:desktop={desktopTicks.has(index)}
+                style:inset-inline-start={yearTicks && index === rows.length - 1 ? `min(${100 * (index + 0.5) / rows.length}%, 100% - ${(yearsOnly ? row.term.split('-')[0] : row.term).length / 2}ch)` : `${100 * (index + 0.5) / rows.length}%`}>{yearTicks && (yearsOnly || index !== rows.length - 1) ? row.term.split('-')[0] : row.term}</span>
             {/if}
           {/each}
         </div>
@@ -208,7 +208,6 @@
   .point { stroke-width: 5; }
   .terms { grid-column: 2; position: relative; min-block-size: 1.25rem; margin-block-start: var(--space-2); font-family: var(--font-mono); }
   .terms span { position: absolute; translate: -50%; white-space: nowrap; }
-  .terms span.end { inset-inline-end: 0; translate: none; }
   .terms span:not(.desktop) { display: none; }
   p { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--t-sm); }
   .period-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr)); gap: var(--space-2); max-inline-size: 30rem; margin: 0; }

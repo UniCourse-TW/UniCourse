@@ -23,7 +23,7 @@ pub use external_reviews::*;
 pub use history::*;
 pub use institutions::*;
 pub use ratings::*;
-pub use search::{search, search_page};
+pub use search::{SearchOptions, search, search_page};
 
 /// School slugs accepted in snapshots: every `slug` in `data/institutions.json`, the single source
 /// of truth shared with `crawlers/kit/src/schools.ts`.
@@ -160,6 +160,10 @@ pub enum SearchSort {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SearchPage {
     pub total: i64,
+    /// Largest reported headcount or quota across all matching sections, before pagination.
+    #[serde(rename = "seatScale")]
+    #[schema(required = true)]
+    pub seat_scale: Option<i32>,
     pub offset: i64,
     pub courses: Vec<Offering>,
 }

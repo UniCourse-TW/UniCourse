@@ -16,7 +16,13 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
   const source = url.searchParams.get('source') === 'school' ? 'school' : '';
   const campusSources = institutions.filter(({ note }) => note?.startsWith('每日更新'));
   const filters = { ...parseFilters(url.searchParams), depth, source };
-  const shown = institutions.filter((institution) => matches(institution, filters) && (!source || campusSources.includes(institution)) && (!depth || depth === (
+  // Schools that can be searched come first: the full directory is one link away, and any filter searches all of it.
+  const requestedView = url.searchParams.get('view');
+  // An address from before this view existed (a page, order or size of the whole directory) still opens the whole directory.
+  const earlier = ['page', 'sort', 'order', 'size', 'directory_order'].some((name) => url.searchParams.has(name));
+  const view = !Object.values(filters).some(Boolean) && institutions.some(hasImportedOfferings)
+    && (requestedView === 'imported' || (requestedView !== 'all' && !earlier)) ? 'imported' : 'all';
+  const shown = institutions.filter((institution) => (view === 'all' || hasImportedOfferings(institution)) && matches(institution, filters) && (!source || campusSources.includes(institution)) && (!depth || depth === (
     !hasImportedOfferings(institution) ? 'empty' : institution.terms.length > 3 ? 'longer' : 'recent'
   )));
   const [requestedSort, requestedOrder] = url.searchParams.get('directory_order')?.split(':') ?? [];
@@ -31,6 +37,7 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
 
   return {
     filters,
+    view,
     sort,
     direction,
     page,

@@ -45,7 +45,7 @@
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     font: inherit;
-    font-weight: 600;
+    font-weight: 500;
     touch-action: manipulation;
   }
   button { color: var(--on-brand); background: var(--brand); cursor: pointer; }

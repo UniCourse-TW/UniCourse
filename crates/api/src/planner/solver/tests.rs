@@ -41,6 +41,23 @@ fn request(classes: &[Candidate], min: f64, max: f64) -> PlanRequest {
 }
 
 #[test]
+fn next_hundredth_finds_a_half_credit_plan_beyond_the_first_five() {
+    // Five one-day sections outrank the two-day alternative. All overlap on Monday.
+    let mut classes: Vec<_> = (1..=6).map(|id| class(id, "nthu", 1, 610)).collect();
+    classes[5].slots.push(slot(2, 610));
+    classes[5].credits = Some(3.5);
+    let mut query = request(&classes, 0.0, 4.0);
+    let first = solve(&query, classes.clone());
+    assert_eq!(first.plans.len(), 5);
+    assert!(first.plans.iter().all(|plan| plan.credits == 3.0));
+
+    query.min_credits = 3.01;
+    let higher = solve(&query, classes);
+    assert_eq!(higher.plans.len(), 1);
+    assert_eq!(higher.plans[0].credits, 3.5);
+}
+
+#[test]
 fn dual_school_week() {
     let mut classes = vec![
         class(1, "nthu", 1, 550),
@@ -171,8 +188,11 @@ fn infeasibility_hints_give_attainable_credit_changes() {
     assert!(result.complete && result.plans.is_empty());
     assert!(result.reasons.iter().any(|r| r.contains("只隔 10 分鐘")));
     assert!(result.reasons.iter().any(|r| r.contains("下限降到 3")));
-    q.min_credits = 3.0;
-    assert_eq!(solve(&q, classes.clone()).plans.len(), 1);
+    assert_eq!(result.suggested_min_credits, Some(3.0));
+    q.min_credits = result.suggested_min_credits.unwrap();
+    let retried = solve(&q, classes.clone());
+    assert_eq!(retried.plans.len(), 1);
+    assert_eq!(retried.suggested_min_credits, None);
 
     let q = request(&classes, 0.0, 2.0);
     assert!(

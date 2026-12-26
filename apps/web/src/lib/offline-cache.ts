@@ -61,6 +61,21 @@ function searchKeys(): string[] {
   }
 }
 
+/** Reuse the latest cached search, optionally restricted to this browser’s local candidates.
+ *  Only the search parameters are restored, never an arbitrary URL or fragment. */
+export function recentSearch(ids?: string[]) {
+  for (const key of searchKeys()) {
+    if (!key.startsWith('search:?')) continue;
+    const list = recall(key);
+    if (!list?.items.length) continue;
+    const anchor = ids?.find((id) => list.items.some((item) => item?.id === id));
+    if (ids && !anchor) continue;
+    const params = new URLSearchParams(key.slice('search:'.length));
+    return { href: `/?${params}`, query: params.get('q') ?? '', page: Number(params.get('page')) || 1, anchor, scrollY: 0, savedAt: list.savedAt };
+  }
+  return null;
+}
+
 /** Drops per-URL search copies beyond `keep` (newest first), including ones written before the index existed. */
 function pruneSearches(current: string | null, keep: number) {
   const indexed = searchKeys().filter((key) => key !== current);
@@ -119,6 +134,31 @@ export function recall(key: string): CachedList | null {
   } catch {
     return null;
   }
+}
+
+/** Recover only the requested public summaries, in link order. The merged 'known' index
+ * has neither per-section dates nor a way to distinguish searches from another shortlist. */
+export function recallSections(ids: string[], savedIds: string[]) {
+  const keys = ['search:last', ...searchKeys().filter((key) => key.startsWith('search:?')).slice(0, MAX_SEARCHES)];
+  if (ids.some((id) => savedIds.includes(id))) keys.push('shortlist');
+  const found = new Map<string, CachedOffering>();
+  const savedAt = new Map<string, string>();
+  for (const key of keys) {
+    const list = recall(key);
+    if (!list || !Number.isFinite(Date.parse(list.savedAt))) continue;
+    for (const item of list.items) {
+      if (!ids.includes(item?.id) || (key === 'shortlist' && !savedIds.includes(item.id))) continue;
+      const previous = savedAt.get(item.id);
+      if (previous && Date.parse(previous) >= Date.parse(list.savedAt)) continue;
+      if (![item.title, item.schoolName, item.term, item.courseCode].every((value) => typeof value === 'string')
+        || !Array.isArray(item.instructors) || !item.instructors.every((name) => typeof name === 'string')
+        || !Array.isArray(item.schedule) || !item.schedule.every((line) => typeof line === 'string')) continue;
+      found.set(item.id, item);
+      savedAt.set(item.id, list.savedAt);
+    }
+  }
+  const items = ids.flatMap((id) => found.get(id) ?? []);
+  return items.length ? { ids, items, savedAt } : null;
 }
 
 /** 「12/10 14:05」 in Taipei time. */

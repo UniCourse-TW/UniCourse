@@ -6,6 +6,7 @@
   import { postTypeLabels, shortDateTime } from '$lib/community-format';
   import { forumHref, loginHref, type ForumFilters } from '$lib/community-paths';
   import { displayValue } from '$lib/ui/format';
+  import Badge from '$lib/ui/Badge.svelte';
   import EmptyState from '$lib/ui/EmptyState.svelte';
   import FilterSelect from '$lib/ui/FilterSelect.svelte';
   import Pagination from '$lib/ui/Pagination.svelte';
@@ -36,8 +37,8 @@
     }
   );
   let composeOpen = $derived(data.compose || Boolean(created));
-  let closeHref = $derived(forumHref(filters));
-  let composeHref = $derived(`${forumHref(filters)}${forumHref(filters).includes('?') ? '&' : '?'}compose=1`);
+  let closeHref = $derived(filterHref(filters));
+  let composeHref = $derived(`${closeHref}${closeHref.includes('?') ? '&' : '?'}compose=1`);
   let composeOrLogin = $derived(data.user ? composeHref : loginHref(composeHref));
 
   const fmt = new Intl.NumberFormat('zh-TW');
@@ -75,7 +76,7 @@
       {#if data.latest}<span>最新發文 <time class="num" datetime={data.latest}>{shortDateTime(data.latest)}</time></span>{/if}
     </p>
     <div class="cm-actions">
-      <a class="rules" href="/terms#account" aria-label="發文規則"><span aria-hidden="true">ⓘ</span>規則</a>
+      <a class="rules" href="/terms#account" aria-label="發文規則"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="8" /><path d="M10 9v5m0-8v.1" /></svg>規則</a>
       {#if data.user}
         <CommunityCompose
           open={composeOpen}
@@ -84,19 +85,23 @@
           isAdmin={data.user.isAdmin}
           {closeHref}
           message={created?.message}
+          courseError={Boolean(created && 'courseError' in created && created.courseError)}
         />
       {:else}
-        <a class="cm-btn" href={loginHref('/forum?compose=1')}><span aria-hidden="true">＋</span> 發表文章</a>
+        <a class="cm-btn" href={composeOrLogin}><span aria-hidden="true">＋</span> 發表文章</a>
       {/if}
     </div>
   </header>
 
-  <!-- Search covers title and body; the course scope (school + code) is a separate, visible control. -->
+  <!-- A typed field ignores subsequent defaultValue changes. Restore each changed filter on
+       history navigation without remounting the scope disclosure or the independent post draft. -->
   <form method="GET" action="/forum" class="toolbar" aria-label="篩選文章">
     <label class="search">
       <span class="cm-sr">關鍵字</span>
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m13 13 4 4" /></svg>
-      <input name="q" type="search" maxlength="100" defaultValue={filters.q} placeholder="搜尋標題與內文" />
+      {#key filters.q}
+        <input name="q" type="search" maxlength="100" defaultValue={filters.q} placeholder="搜尋標題與內文" />
+      {/key}
     </label>
     <!-- The same submit button applies the keyword, course scope and sort selection. -->
     <button class="cm-btn submit">搜尋</button>
@@ -108,15 +113,21 @@
         {#if data.sortable}<span class="scope-note">{data.oldest ? '最早發文' : '最新發文'}</span>{/if}
       </summary>
       <div class="scope-fields" role="group" aria-label={data.sortable ? '篩選與排序' : '進階篩選'}>
-        <FilterSelect name="school" label="學校" options={schoolOptions} value={filters.school} allLabel="全部學校" />
+        {#key filters.school}
+          <FilterSelect name="school" label="學校" options={schoolOptions} value={filters.school} allLabel="全部學校" />
+        {/key}
         <label class="code-field">
           <span>課號</span>
-          <input name="courseCode" maxlength="100" defaultValue={filters.courseCode} placeholder="例如 CS2001"
-            autocapitalize="characters" spellcheck="false" />
+          {#key filters.courseCode}
+            <input name="courseCode" maxlength="100" defaultValue={filters.courseCode} aria-describedby="code-scope" placeholder="例如 CS2001"
+              autocapitalize="characters" spellcheck="false" />
+          {/key}
         </label>
         <label class="code-field">
           <span>標籤</span>
-          <input name="tag" maxlength="100" defaultValue={filters.tag} placeholder="例如 作業" spellcheck="false" />
+          {#key filters.tag}
+            <input name="tag" maxlength="100" defaultValue={filters.tag} placeholder="例如 作業" spellcheck="false" />
+          {/key}
         </label>
         {#if data.sortable}
           <div class="sort-field">
@@ -128,6 +139,7 @@
           </div>
         {/if}
       </div>
+      <p id="code-scope">課號需搭配學校，選擇「全部學校」時會略過課號。</p>
     </details>
     {#if filters.type}<input type="hidden" name="type" value={filters.type} />{/if}
     {#if filtered || filters.courseCode}<a class="clear" href="/forum">清除</a>{/if}
@@ -208,7 +220,7 @@
         <h2 id="results">{filtered ? '符合的文章' : data.oldest ? '文章' : '最新文章'}<span class="count num">{fmt.format(total)} 篇</span></h2>
       </div>
       <CommunityPostList posts={data.posts.posts} {schoolNames} courseTitles={data.courseTitles} dense label={filtered ? '符合的文章' : '文章'} />
-      {#if invite}<a class="young-note" href="#sparse-title">從熱門課程<span class="nowrap">寫心得 <span aria-hidden="true">↓</span></span></a>{/if}
+      {#if invite}<a class="young-note" href="#sparse-title">挑一門課<span class="nowrap">寫心得 ↓</span></a>{/if}
       {#if pages > 1}
         <footer class="pager">
           <p class="num">第 {fmt.format(first)}–{fmt.format(last)} 篇<span class="sep">·</span>共 {fmt.format(total)} 篇</p>
@@ -222,17 +234,17 @@
     <aside class="sparse" aria-labelledby="sparse-title">
       <div class="sparse-head">
         <div class="sparse-title">
-          <h2 id="sparse-title">{data.suggestionsSchool ? `${data.suggestionsSchool}熱門課程` : '熱門課程'} <span>依修課人次</span></h2>
+          <h2 id="sparse-title">{data.suggestionsSchool ? `挑一門${data.suggestionsSchool}的課寫心得` : '挑一門課寫心得'}</h2>
           <a class="nowrap" href="/">查其他課程 →</a>
         </div>
         <p class="sparse-dek" id="suggest-scale">
-          <span>各課收錄期間累計</span>
+          <span>依收錄期間累計修課人次，未公布者不列入比較</span>
           {#if topEnrolled > 0}<span class="scale num">尺度 0–{fmt.format(topEnrolled)} 人次</span>{/if}
         </p>
       </div>
       <div class="suggest-frame">
         <table class="suggest" aria-describedby="suggest-scale">
-          <caption class="cm-sr">依{data.suggestionsSchool ?? '各校'}累計修課人次推薦的課程</caption>
+          <caption class="cm-sr">{data.suggestionsSchool ?? '各校'}可寫心得的課程與累計修課人次</caption>
           <thead>
             <tr><th scope="col">課程</th><th scope="col" class="count-col">累計修課人次</th><th scope="col"><span class="cm-sr">動作</span></th></tr>
           </thead>
@@ -242,16 +254,17 @@
               <tr>
                 <th scope="row" class="suggest-course">
                   <a class="row-link" href="/courses/{entry.offeringId}">{entry.title}</a>
+                  {#if entry.isDemo}<Badge label="示範" tone="demo" />{/if}
                   <span class="muted"><span>{entry.schoolName}</span><span class="mono">{entry.courseCode}</span></span>
                 </th>
                 <td class="suggest-count">
                   <!-- Bars share one scale starting at 0 (the footnote names the full bar), so the courses compare at a glance. -->
                   {#if share !== null}<span class="bar" aria-hidden="true"><span style:inline-size="{share > 0 ? `max(3px, ${share}%)` : '0'}"></span></span>{/if}
-                  <span class="num value" title={entry.enrolledTotal == null ? '目前沒有收錄累計修課人次' : undefined}>{displayValue(entry.enrolledTotal)}<small> 人次</small></span>
+                  <span class="num value">{#if entry.enrolledTotal == null}未公布{:else}{displayValue(entry.enrolledTotal)}<small> 人次</small>{/if}</span>
                   {#if entry.terms}<span class="range num">{entry.terms.count} 期 · {entry.terms.first === entry.terms.last ? entry.terms.first : `${entry.terms.first}–${entry.terms.last}`}</span>{/if}
                 </td>
                 <td class="suggest-act">
-                  <a class="write" href={writeHref(entry.school, entry.courseCode)} aria-label={`寫心得：${entry.title}`}>寫心得 <span aria-hidden="true">→</span></a>
+                  <a class="write" href={writeHref(entry.school, entry.courseCode)} aria-label={`寫心得：${entry.title}（${entry.schoolName} ${entry.courseCode}）`}>寫心得 <span aria-hidden="true">→</span></a>
                 </td>
               </tr>
             {/each}
@@ -311,7 +324,7 @@
     border-radius: var(--radius-control);
     color: var(--brand-ink);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     list-style: none;
   }
@@ -320,6 +333,7 @@
   .scope[open] .chev::before { content: '−' / ''; }
   .scope summary:hover { background: var(--hover-row); }
   .scope-note { color: var(--muted); font-size: var(--t-sm); font-weight: 400; }
+  #code-scope { margin-block-start: var(--space-1); color: var(--muted); font-size: var(--t-sm); }
   .scope-fields { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding-block-start: var(--space-2); }
   .scope-fields :global(.field label) { font-size: 0.8125rem; }
   .code-field {
@@ -330,7 +344,7 @@
     border-radius: var(--radius-control);
     background: var(--panel-raised);
     color: var(--muted);
-    font: 600 var(--t-sm) / var(--leading-tight) var(--font-sans);
+    font: 500 var(--t-sm) / var(--leading-tight) var(--font-sans);
   }
   .code-field span { padding-inline-start: var(--space-2); white-space: nowrap; }
   .code-field input { inline-size: 8.5rem; padding-inline: var(--space-2); border: 0; background: transparent; font-family: var(--font-mono); }
@@ -342,7 +356,7 @@
     min-block-size: var(--target-min);
     padding-inline: var(--space-2);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .types { margin-block: var(--space-3) var(--space-4); }
   .applied { order: 3; flex-basis: 100%; }
@@ -372,7 +386,7 @@
   .sparse-dek .scale { white-space: nowrap; }
   .suggest-frame { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
   .suggest { inline-size: 100%; border-collapse: collapse; font-size: var(--t-base); }
-  .suggest thead th { padding: var(--space-2) var(--space-4); border-block-end: 1px solid var(--line); color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 600; text-align: start; }
+  .suggest thead th { padding: var(--space-2) var(--space-4); border-block-end: 1px solid var(--line); color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 500; text-align: start; }
   .suggest tbody :is(th, td) { padding: var(--space-2) var(--space-4); text-align: start; vertical-align: middle; font-weight: 400; }
   .suggest tbody tr + tr :is(th, td) { border-block-start: 1px solid var(--line); }
   .suggest tr { position: relative; }
@@ -391,9 +405,8 @@
   .suggest-count small { margin-inline-start: 0.25em; color: var(--muted); font-size: var(--t-sm); font-weight: 500; }
   .suggest-count .range { grid-column: 1 / -1; color: var(--muted); font-size: var(--t-sm); text-align: end; }
   .suggest-act { inline-size: 1%; text-align: end !important; }
-  .write { position: relative; z-index: 1; display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
+  .write { position: relative; z-index: 1; display: inline-flex; gap: 0.25em; align-items: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .sparse-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); }
-  .sparse-title h2 > span { color: var(--muted); font-size: var(--t-sm); font-weight: 500; white-space: nowrap; }
   .sparse-title a { display: inline-flex; min-block-size: var(--target-min); align-items: center; font-size: 0.8125rem; }
   .forum .mono, .forum :is(.cm-chip, .rules, .young-note, .sparse-dek, .suggest th, .suggest small, .suggest .range, .write, .code-field, .sort-field) {
     font-size: max(0.8125rem, var(--t-sm));
@@ -416,7 +429,7 @@
   .list-head { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); justify-content: space-between; align-items: center; margin-block-end: var(--space-1); }
   .list-head h2 { display: flex; gap: var(--space-2); align-items: baseline; margin: 0; font-size: var(--t-lg); }
   .list-head .count { color: var(--ink-2); font-size: var(--t-base); font-weight: 600; letter-spacing: 0; white-space: nowrap; }
-  .young-note { display: inline-block; align-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 600; }
+  .young-note { display: inline-block; align-content: center; min-block-size: var(--target-min); color: var(--brand-ink); font-size: var(--t-sm); font-weight: 500; }
   .sort-field {
     display: inline-flex;
     align-items: center;
@@ -428,7 +441,7 @@
     background: var(--panel-raised);
     color: var(--muted);
     font-size: var(--t-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .sort-field select { min-block-size: var(--target-min); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font: inherit; color-scheme: var(--ui-color-scheme); }
   .submit { flex: none; order: 1; }
@@ -436,7 +449,7 @@
   .facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
   .facts > span { white-space: nowrap; }
   /* A real target next to the main button, not a stray small link. */
-  .rules { display: inline-flex; gap: 0.35em; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--t-sm); font-weight: 600; text-decoration: none; }
+  .rules { display: inline-flex; gap: 0.35em; align-items: center; min-block-size: var(--target-min); padding-inline: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
   .rules:hover { border-color: var(--control-line); background: var(--hover-row); color: var(--ink); }
 
   @media (max-width: 40rem) {
@@ -455,5 +468,8 @@
     .board { gap: var(--space-3); }
     .cm-head { margin-block-end: var(--space-4); }
     .rules { padding-inline: var(--space-2); }
+  }
+  @container page (max-width: 18rem) {
+    .facts > span { white-space: normal; }
   }
 </style>

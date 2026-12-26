@@ -26,7 +26,7 @@
     border-radius: var(--radius-pill);
     color: var(--brand-ink);
     background: var(--brand-wash);
-    font: 600 var(--t-sm) / var(--leading-tight) var(--font-sans);
+    font: 500 var(--t-sm) / var(--leading-tight) var(--font-sans);
     text-decoration: none;
     overflow-wrap: anywhere;
     touch-action: manipulation;

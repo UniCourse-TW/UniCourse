@@ -79,7 +79,7 @@
 </svelte:head>
 
 {#snippet jumpTile(section: 'ratings' | 'posts', label: string, value: number, unit: string, note?: string)}
-  <a class="tile-link" href="#{section}" aria-label="查看{section === 'ratings' ? '評價' : '文章'}，共 {value} {unit}">
+  <a class="tile-link" href="#{section}">
     <StatTile {label} {value} {unit} {note} />
   </a>
 {/snippet}
@@ -186,9 +186,9 @@
                 <td class="num when"><time datetime={rating.updatedAt} title={dateTime(rating.updatedAt)}>{slashDate(rating.updatedAt)}</time></td>
                 <td class="review">
                   {#if rating.review}
-                    <span class="text" class:clamp={long && !expanded.includes(id)} title={long && !expanded.includes(id) ? rating.review : undefined}>{expanded.includes(id) ? rating.review : oneLine(rating.review)}</span>
+                    <span class="text" class:clamp={hydrated && long && !expanded.includes(id)}>{hydrated && long && !expanded.includes(id) ? oneLine(rating.review) : rating.review}</span>
                     {#if hydrated && long}
-                      <button type="button" class="more" aria-expanded={expanded.includes(id)} onclick={() => toggle(id)}>{expanded.includes(id) ? '收合' : '展開全文'}</button>
+                      <button type="button" class="more" aria-label={`${expanded.includes(id) ? '收合' : '展開全文'}：${rating.title ?? rating.courseCode}`} aria-expanded={expanded.includes(id)} onclick={() => toggle(id)}>{expanded.includes(id) ? '收合' : '展開全文'}</button>
                     {/if}
                   {:else}<span class="none">—</span>{/if}
                 </td>
@@ -225,7 +225,7 @@
   /* The full tile is a jump link with a visible hover and focus treatment. */
   .tile-link { display: block; min-inline-size: var(--target-min); min-block-size: var(--target-min); border-radius: var(--radius-panel); color: inherit !important; text-decoration: none; }
   .tile-link :global(.tile) { block-size: 100%; transition: border-color 0.15s, background-color 0.15s; }
-  .tile-link :global(dt) { color: var(--brand-ink); font-weight: 650; }
+  .tile-link :global(dt) { color: var(--brand-ink); font-weight: 500; }
   .tile-link :global(dt)::after { content: '↓' / ''; margin-inline-start: 0.35em; }
   .tile-link:is(:hover, :focus-visible) :global(.tile) { border-color: var(--brand); background: var(--brand-wash); }
   .tile-link:hover :global(dt) { text-decoration: underline; }
@@ -285,7 +285,7 @@
   .table-frame { border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); overflow: hidden; }
   table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--t-base); line-height: var(--leading-table); }
   /* Same frame, header and 16 px outer padding as the post list below, so both tables share one width and edge. */
-  thead th { padding: var(--space-2) 0.625rem; color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 600; text-align: start; border-block-end: 1px solid var(--line); }
+  thead th { padding: var(--space-2) 0.625rem; color: var(--muted); background: var(--table-head); font-size: var(--t-sm); font-weight: 500; text-align: start; border-block-end: 1px solid var(--line); }
   tbody :is(th, td) { padding: 0.5rem 0.625rem; border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; font-weight: 400; }
   tbody tr:last-child :is(th, td) { border-block-end: 0; }
   :is(thead, tbody) tr > :first-child { padding-inline-start: var(--space-4); }
@@ -307,7 +307,7 @@
   .review .text { display: block; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
   .review .clamp { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
   .review .none { color: var(--muted); }
-  .more { position: relative; z-index: 1; min-inline-size: var(--target-min); margin-block-start: 2px; padding: 0; border: 0; background: none; color: var(--brand-ink); font: 600 var(--t-sm) / 1.5 var(--font-sans); cursor: pointer; min-block-size: 1.75rem; }
+  .more { position: relative; z-index: 1; min-inline-size: var(--target-min); margin-block-start: 2px; padding: 0; border: 0; background: none; color: var(--brand-ink); font: 500 var(--t-sm) / 1.5 var(--font-sans); cursor: pointer; min-block-size: 1.75rem; }
   .more:hover { text-decoration: underline; }
   .score-cell { white-space: nowrap; }
   .when { color: var(--muted); white-space: nowrap; }

@@ -1,9 +1,10 @@
 import type { Offering, RatingStats, TermTrend } from '@unicourse/api-client';
+import { publishedQuota } from './course-history';
 import type { MatrixPoint, MatrixRow } from './ui/types';
 import { partialTerms } from './ui/partial-terms';
 
 export function reportedCapacity({ enrolled, capacity }: Pick<Offering, 'enrolled' | 'capacity'>) {
-  return capacity === 0 && enrolled != null && enrolled > 0 ? null : capacity ?? null;
+  return publishedQuota(enrolled, capacity);
 }
 
 export function offeringEdition(offerings: Offering[]) {

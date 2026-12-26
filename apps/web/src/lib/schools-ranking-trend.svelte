@@ -33,7 +33,7 @@
 {/if}
 
 <style>
-  summary { min-block-size: var(--target-min); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-base); font-weight: 650; }
+  summary { min-block-size: var(--target-min); align-content: center; cursor: pointer; color: var(--brand-ink); font-size: var(--t-base); font-weight: 500; }
   p, dt small { color: var(--muted); font-size: var(--t-sm); text-wrap: pretty; }
   p span { display: inline-block; margin-inline-start: var(--space-1); }
   dl { margin: var(--space-2) 0; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--panel-raised); }

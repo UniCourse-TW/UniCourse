@@ -109,3 +109,33 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('table', { name: '課程修課人數排行' }).getByRole('rowheader')).toHaveText(/計算機程式設計一/);
   });
 });
+
+test('switching themes preserves the current form, keyboard focus and preference', async ({ page }) => {
+  await page.goto('/auth?next=%2Fshortlist', { waitUntil: 'networkidle' });
+  await expect(page.getByText('登入後回到候選清單。')).toBeVisible();
+  await page.locator('#username').fill('candidate');
+  await page.getByRole('button', { name: '切換為深色主題' }).press('Enter');
+  const light = page.getByRole('button', { name: '切換為淺色主題' });
+  await expect(light).toBeFocused();
+  await expect(page.locator('#username')).toHaveValue('candidate');
+  await page.reload();
+  await expect(light).toBeVisible();
+});
+
+test('mobile terms and privacy menus collapse on Escape and after a section jump', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 650 });
+  for (const path of ['/terms', '/privacy']) {
+    await page.goto(path);
+    const toggle = page.locator('.toc-all');
+    await toggle.click();
+    await toggle.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
+    await toggle.click();
+    const section = page.locator('#toc-list > li > a').nth(2);
+    const href = (await section.getAttribute('href'))!;
+    await section.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator(href)).toBeInViewport();
+  }
+});

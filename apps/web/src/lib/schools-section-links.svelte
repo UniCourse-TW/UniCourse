@@ -73,7 +73,7 @@
     min-inline-size: var(--target-min);
     color: var(--brand-ink);
     font-size: var(--t-base);
-    font-weight: 600;
+    font-weight: 500;
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: .2em;

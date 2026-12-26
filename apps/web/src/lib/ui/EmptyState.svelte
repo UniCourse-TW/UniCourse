@@ -33,7 +33,7 @@
     overflow-wrap: anywhere;
   }
   .error { background: color-mix(in srgb, var(--down) var(--status-tint), var(--panel-raised)); }
-  .error .title { color: var(--down); }
+  .error .title { color: color-mix(in srgb, var(--down) 80%, var(--ink)); }
   p, .title { max-inline-size: 52em; margin: 0 auto; }
   .title { color: var(--ink-2); font-size: 1rem; font-weight: 600; line-height: inherit; }
   .description { margin-block-start: var(--space-1); color: var(--muted); font-size: 0.8125rem; }

@@ -1,13 +1,9 @@
 import type { ExtraValue, Meeting, Offering, Requirement } from '@unicourse/api-client';
 
-const taipei = new Intl.DateTimeFormat('zh-TW', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Taipei'
-});
-
+/** 「2026/12/23 04:48」: the same 24-hour clock as the short form, with its year. */
 export function importedAt(value: string) {
-  return taipei.format(new Date(value));
+  const date = new Date(value);
+  return `${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', year: 'numeric' }).format(date)}/${shortImportedAt(value)}`;
 }
 
 const taipeiShort = new Intl.DateTimeFormat('en-GB', {
@@ -37,8 +33,12 @@ export function credits(value: number | null | undefined) {
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
+export function weekday(day: number) {
+  return `週${weekdays[day - 1] ?? day}`;
+}
+
 export function meeting(value: Meeting) {
-  return `週${weekdays[value.day - 1] ?? value.day} 第 ${value.periods.join('、')} 節`;
+  return `${weekday(value.day)} 第 ${value.periods.join('、')} 節`;
 }
 
 export function extraValue(value: ExtraValue) {

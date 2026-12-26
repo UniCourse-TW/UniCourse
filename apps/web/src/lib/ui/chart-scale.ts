@@ -24,7 +24,7 @@ export function linePath(points: readonly PlotPoint[]): string {
   return points.map(({ x, y }, index) => `${index === 0 ? 'M' : 'L'}${x},${y}`).join(' ');
 }
 
-export function zeroBasedScale(values: readonly number[], intervals = 4) {
+export function zeroBasedScale(values: readonly number[], intervals = 5) {
   return chartScale(values, intervals, true);
 }
 

@@ -53,17 +53,19 @@
       {@const point = row.points[year]}
       <td class:empty={!point}>
         {#if point}
-          {@const hint = `${row.label}，${year} 學年：${displayValue(point.offerings)} 班 · ${point.enrolled === null ? '人數未公布' : `${displayValue(point.enrolled)} 人次`}${point.partial ? ` · ${partialTermLabel}` : ''}`}
+          {@const enrollment = point.enrolled === null ? '未公布' : displayValue(point.enrolled)}
+          {@const count = `${displayValue(point.offerings)} 班`}
+          {@const hint = `${row.label}，${year} 學年，修課人次・班次：${enrollment}・${count}${point.partial ? ` · ${partialTermLabel}` : ''}`}
           {@const direct = point.offerings === 1 && point.href}
           {@const action = direct ? `查看最新班次（${point.destination ?? point.destinationTerm}）` : '查看該學年班次'}
           <a class="year-offerings ui-tabular" href={direct || yearOfferingsHref(row.id, year)} title={action} aria-label={`${hint}；${action}`}>
-            <span class="measurement">{point.enrolled === null ? '未公布' : displayValue(point.enrolled)}</span><span aria-hidden="true">・</span><span class="class-count">{displayValue(point.offerings)} 班</span>
+            <span class="measurement">{enrollment}</span><span aria-hidden="true">・</span><span class="class-count">{count}</span>
             {#if showBars && point.enrolled != null && point.enrolled > 0}
               <span class="meter" aria-hidden="true"><i class:partial={point.partial} style:inline-size={`${point.enrolled / maxEnrollment * 100}%`}></i></span>
             {:else if point.partial}<i class="partial-key" aria-hidden="true"></i>{/if}
           </a>
         {:else}
-          <span class="no-record"><span aria-hidden="true">—</span><span class="visually-hidden">未開課</span></span>
+          <span class="no-record"><span aria-hidden="true">—</span><span class="visually-hidden">無授課紀錄</span></span>
         {/if}
       </td>
     {/each}
@@ -76,7 +78,7 @@
       <ul class="matrix-legend" id={`${id}-legend`} aria-label="授課矩陣圖例" role="list">
         <li>每格：已公布人次・班次</li>
         {#if showBars}<li>滿格 {displayValue(maxEnrollment)} 人次</li>{/if}
-        <li>— 未開課</li>
+        <li>— 無授課紀錄</li>
         {#if points.some((point) => point?.partial)}<li><i class="partial-key" aria-hidden="true"></i>只收錄部分班次（推估）</li>{/if}
       </ul>
       <p class="scroll-hint" class:overflow id={`${id}-hint`}>橫向捲動查看較早學年</p>
@@ -155,7 +157,7 @@
   .has-newer .course, .has-older .course { box-shadow: var(--sticky-shadow); }
   tbody .course { background: var(--panel-raised); font-weight: 650; }
   tbody tr:focus-within .course { background: var(--hover-row); }
-  .course small { display: inline-block; color: var(--ink-2); font-weight: 600; }
+  .course small { display: inline-block; color: var(--ink-2); font-weight: 500; }
   .course-title { margin-inline-end: var(--space-1); text-wrap: pretty; }
   .course-unit { display: block; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; }
   td { position: relative; padding: 0; }
@@ -176,7 +178,7 @@
   details[open] .disclosure-closed, .matrix-disclosure:has(details[open]) .preview-count { display: none; }
   details[open] .disclosure-open { display: inline; }
   .matrix:has(.matrix-disclosure details[open]) .extra { display: table-row; }
-  summary { min-block-size: var(--target-min); cursor: pointer; align-content: center; width: fit-content; color: var(--brand-ink); font-weight: 650; font-size: var(--t-base); }
+  summary { min-block-size: var(--target-min); cursor: pointer; align-content: center; width: fit-content; color: var(--brand-ink); font-weight: 500; font-size: var(--t-base); }
   .history-values summary span + span { margin-inline-start: var(--space-2); font-weight: 500; white-space: nowrap; }
   .history-values[open] { display: grid; gap: var(--space-2); }
   .history-values :global(.scroll:focus-visible) { outline-offset: var(--focus-offset); }
