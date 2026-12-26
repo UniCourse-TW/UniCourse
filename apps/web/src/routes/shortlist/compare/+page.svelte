@@ -626,7 +626,7 @@
 
 {#snippet foldedLine(rows: Row[], phone = false)}
   <ul class="folded">
-    {#each rows as row (row.key)}<li id={!phone ? undefined : row.key === 'teacher' ? teacherAnchor(items[0].offering.id) : row.key === 'schedule' ? 'p-schedule' : undefined}><span class="folded-label">{row.label}</span> {@render row.cell(items[0], !phone)}</li>{/each}
+    {#each rows as row (row.key)}<li id={row.key === 'teacher' ? teacherAnchor(items[0].offering.id, !phone) : phone && row.key === 'schedule' ? 'p-schedule' : undefined}><span class="folded-label">{row.label}</span> {@render row.cell(items[0], !phone)}</li>{/each}
   </ul>
 {/snippet}
 
@@ -634,9 +634,9 @@
 
 {#snippet teacherCell(item: CompareItem, wide = false)}
   {@const id = item.offering.id}
-  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a class="teacher" id={wide && index === 0 ? teacherAnchor(id, true) : undefined}
+  {#each item.offering.instructors as name, index (name)}{#if index > 0}、{/if}<a class="teacher"
     href={`${instructorHref(item.offering.school, name)}?${compareQuery(id)}${wide && !enhanced ? '&link=wide-teacher' : ''}`} data-teacher={id}
-    onclick={(event) => rememberPosition(teacherAnchor(item.offering.id), event.currentTarget.getBoundingClientRect().top)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
+    onclick={(event) => rememberPosition(teacherAnchor(id), event.currentTarget.getBoundingClientRect().top)}>{name}</a>{:else}{@render missingText('校方未公布教師')}{/each}
 {/snippet}
 
 {#snippet clockText(text: string)}{#each text.split(/(\d{2}:\d{2}–\d{2}:\d{2})/u) as part, i (i)}{#if i % 2}<span class="clock">{part}</span>{:else}{part}{/if}{/each}{/snippet}
@@ -1036,7 +1036,7 @@
                   <tr class:same={allSame}>
                     <th scope="row">{row.label}{#if !row.matchLabel}{#if allSame}<span class="same-tag">全部{row.matchLabel ?? '相同'}</span>{/if}{#each pairs as group (group)}<span class="match-tag">{group} {row.matchLabel ?? '相同'}</span>{/each}{/if}{#if row.hint}<span class="row-hint">{row.hint}</span>{/if}</th>
                     {#each desktopCells(row, group) as { item, span } (item.offering.id)}
-                      <td colspan={span} class:shared={span > 1} style:--span={span}>{@render row.cell(item, true)}</td>
+                      <td id={row.key === 'teacher' ? teacherAnchor(item.offering.id, true) : undefined} colspan={span} class:shared={span > 1} style:--span={span}>{@render row.cell(item, true)}</td>
                     {/each}
                   </tr>
                 {/if}
@@ -1299,7 +1299,7 @@
   .grid :is(th, td) { padding: var(--space-2) var(--gutter); border-block-end: 1px solid var(--line); text-align: start; vertical-align: top; }
   .grid thead th, .grid .corner { position: sticky; inset-block-start: var(--shell-height); z-index: 2; background: var(--table-head); border-block-end: 2px solid var(--line); }
   .grid .corner { inline-size: 10rem; vertical-align: bottom; font-size: var(--t-sm); color: var(--muted); }
-  .grid tbody :is(a, summary) { scroll-margin-block-start: 13rem; }
+  .grid tbody :is(a, summary, [id^="wide-teacher-"]) { scroll-margin-block-start: 13rem; }
   .grid tbody tr:not(.group):hover > :is(th, td) { background: var(--hover-row); }
   :global(html[data-large-text]) .grid thead th { position: static; }
   /* At tablet widths four columns still fit if the label and cell gutters give way. Keep the

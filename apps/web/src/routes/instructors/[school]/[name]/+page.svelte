@@ -61,7 +61,8 @@
   }
 
   /** Narrowing the list keeps the way back to the course or comparison this page was opened from. */
-  let origin = $derived<Record<string, string>>({ ...(data.from ? { from: data.from.id } : {}), ...data.compare?.fields });
+  let fromId = $derived(data.from?.id ?? data.compare?.historyId);
+  let origin = $derived<Record<string, string>>({ ...(fromId ? { from: fromId } : {}), ...data.compare?.fields });
   function listHref(params: Record<string, string> = {}) {
     const query = new URLSearchParams({ ...params, ...origin }).toString();
     return `${base}${query ? `?${query}` : ''}#offerings`;
@@ -80,7 +81,8 @@
   </nav>
     <span class="return-links">
       {@render compareLink()}
-      {#if data.from}<a class="back-course" href={`/courses/${data.from.id}${data.compare?.course ?? ''}`} onclick={backToCourse}><span aria-hidden="true">←</span> 回到 {data.from.title}<span class="back-meta">（{data.from.term}{#if data.from.classCode}{` 班次 ${data.from.classCode}`}{/if}）</span></a>{/if}
+      {#if data.from}<a class="back-course" href={`/courses/${data.from.id}${data.compare?.course ?? ''}`} onclick={backToCourse}><span aria-hidden="true">←</span> 回到 {data.from.title}<span class="back-meta">（{data.from.term}{#if data.from.classCode}{` 班次 ${data.from.classCode}`}{/if}）</span></a>
+      {:else if data.compare?.historyId}<a class="back-course" href={`/courses/${data.compare.historyId}${data.compare.course}`}><span aria-hidden="true">←</span> 回到原班次</a>{/if}
       <SearchReturnLink fallback={{ href: overviewSearchHref({ query: instructor.name, school: instructor.school, term: 'all' }), label: `搜尋${instructor.name}的課` }} />
     </span>
   </div>

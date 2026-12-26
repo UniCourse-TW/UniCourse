@@ -442,6 +442,7 @@ test.describe('without JavaScript', () => {
     await page.getByRole('link', { name: '回到並排比較（3 班・只看差異）' }).first().click();
     await expect(page).toHaveURL(`${compareUrl(ids, true)}#wide-teacher-${ids[1]}`);
     await expect(page.locator(':target')).toBeVisible();
+    await expect(page.locator(':target .teacher')).toHaveText(['林範例']);
     await expect(teacher).toBeInViewport({ ratio: 1 });
   });
 
@@ -893,6 +894,23 @@ for (const javaScriptEnabled of [true, false]) test(`a teacher opened from a com
   } finally {
     await page.close();
   }
+});
+
+test('a historical teacher who did not teach the compared section keeps its original links', async ({ page }) => {
+  const ids = await requiredIds(page);
+  const query = new URLSearchParams(compareFields({ ids, differences: true, at: ids[0] }));
+  query.set('link', 'key');
+  const course = `/courses/${ids[0]}?${query}`;
+  await page.goto(course);
+  // Model another teacher in the older term without changing the shared catalog.
+  const history = new URL((await page.locator('.name-links a').last().getAttribute('href'))!, page.url());
+  history.pathname = '/instructors/nthu/林範例';
+  await page.goto(history.href, { waitUntil: 'networkidle' });
+  await page.getByRole('combobox', { name: '學期' }).selectOption('114-2');
+  await expect(page).toHaveURL(/[?&]term=114-2/);
+  await expect(page.getByRole('link', { name: /回到並排比較/ }).first()).toHaveAttribute('href', `${compareUrl(ids, true)}#key-${ids[0]}`);
+  await expect(page.getByRole('link', { name: '回到原班次' })).toHaveAttribute('href', course);
+  await expect(page.getByRole('link', { name: /^回到 線性代數/ })).toHaveCount(0);
 });
 
 test('a teacher page passes a comparison on only to the section it was opened for', async ({ page }) => {
