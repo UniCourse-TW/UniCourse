@@ -990,6 +990,11 @@ async fn rankings_overview_and_browsing(pool: PgPool) {
     assert_eq!(pending["terms"], json!([]));
     assert_eq!(pending["offerings"], 0);
     assert_eq!(pending["latestImportedAt"], Value::Null);
+    // NCCU has historical snapshots. Coverage comes from imported terms, not a static note.
+    let nccu = by_slug("nccu");
+    let note = nccu["note"].as_str().unwrap();
+    assert!(!note.contains("尚未回溯"));
+    assert!(note.contains("未公布修課人數"));
     // Served by the national platform (`source: "tvc"` in status.json); the note says so.
     let national = by_slug("ncku");
     assert_eq!(national["status"], "live");
