@@ -98,7 +98,9 @@ pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
 
 /// Trimmed, non-empty and free of NUL (PostgreSQL text cannot store it).
 pub(crate) fn is_text(value: &str) -> bool {
-    !value.is_empty() && value == value.trim() && !value.contains('\0')
+    !value.is_empty()
+        && value == value.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        && !value.contains('\0')
 }
 
 pub(crate) fn ensure_text(value: &str, field: &str) -> Result<()> {
@@ -240,8 +242,15 @@ fn validate_offering(offering: &Offering) -> Result<()> {
             !key.is_empty() && key != "__proto__" && !key.contains('\0'),
             "invalid extra key {key:?}"
         );
-        if let ExtraValue::Text(text) = value {
-            ensure_text(text, "extra value")?;
+        match value {
+            ExtraValue::Text(text) => ensure_text(text, "extra value")?,
+            ExtraValue::Number(number) => ensure!(
+                number
+                    .as_f64()
+                    .is_some_and(|n| n.abs() <= 9_007_199_254_740_991.0),
+                "extra number exceeds the JavaScript safe integer range"
+            ),
+            ExtraValue::Bool(_) | ExtraValue::Null => {}
         }
     }
     if let Some(syllabus) = &offering.syllabus_url {

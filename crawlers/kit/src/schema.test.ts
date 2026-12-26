@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { INSTITUTIONS, SCHOOLS, Snapshot, currentTerm, encodeForm, nextTerm, requirementFromText } from './index.ts';
+import { INSTITUTIONS, SCHOOLS, Snapshot, compact, currentTerm, encodeForm, nextTerm, requirementFromText } from './index.ts';
+
+test('snapshot file contract shared with ingest', async (t) => {
+  const path = new URL('../../../fixtures/contract/snapshots.json', import.meta.url);
+  const { base, cases } = JSON.parse(await readFile(path, 'utf8'));
+  const snapshot = (fields: object) => ({ ...base, offerings: [{ ...base.offerings[0], ...fields }] });
+  for (const { name, fields, valid, normalized } of cases) {
+    await t.test(name, () => {
+      const input = snapshot(fields);
+      const result = Snapshot.safeParse(input);
+      // Crawlers may clean up padded inputs, but only the normalized file is valid for ingest.
+      assert.equal(result.success, valid || normalized !== undefined);
+      if (result.success) assert.deepEqual(result.data, normalized ? snapshot(normalized) : input);
+    });
+  }
+});
 
 test('v1 fixtures still validate as v2 snapshots', async () => {
   for (const name of ['ntnu-115-1', 'nycu-115-1']) {
@@ -16,6 +31,10 @@ test('duplicate sourceId and unknown fields are rejected', () => {
     offerings: [{ sourceId: 'a', courseCode: 'c', title: 't', instructors: [], sourceUrl: 'https://example.edu/' }]
   };
   assert.ok(Snapshot.safeParse(base).success);
+  const distinct = ['é', 'e\u0301'].map((sourceId) => ({ ...base.offerings[0], sourceId }));
+  assert.deepEqual(Snapshot.parse({ ...base, offerings: distinct }).offerings, distinct);
+  const padded = { ...base.offerings[0], sourceId: '\u0085a\ufeff' };
+  assert.ok(!Snapshot.safeParse({ ...base, offerings: [base.offerings[0], padded] }).success);
   assert.ok(!Snapshot.safeParse({ ...base, offerings: [base.offerings[0], base.offerings[0]] }).success);
   assert.ok(!Snapshot.safeParse({ ...base, offerings: [{ ...base.offerings[0], bogus: 1 }] }).success);
   assert.ok(!Snapshot.safeParse({ ...base, term: '2026-fall' }).success);
@@ -32,6 +51,7 @@ test('duplicate sourceId and unknown fields are rejected', () => {
 });
 
 test('helpers', () => {
+  assert.deepEqual(compact({ notes: '\u0085 ', title: ' A\u0085' }), { title: 'A' });
   assert.equal(currentTerm(new Date('2026-11-26T00:00:00Z')), '115-1');
   assert.equal(currentTerm(new Date('2027-03-01T00:00:00Z')), '115-2');
   assert.equal(nextTerm('115-1'), '115-2');
