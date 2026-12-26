@@ -63,6 +63,8 @@ test('shows historical enrollment, filters the ranking and browses a school and 
   await rankSchool.selectOption('nthu');
   await expect(page).toHaveURL(/[?&]rank_school=nthu([&#]|$)/);
   await expect(rankSchool).toHaveValue('nthu');
+  await expect(ranking.getByText(/依同校同課號跨學期加總/)).toBeVisible();
+  await expect(ranking).not.toContainText('選課號碼');
   await expect(ranking.getByRole('listitem')).toHaveCount(4);
   await expect(ranking.getByRole('link', { name: '資料結構' })).toHaveCount(0);
   await ranking.getByRole('checkbox', { name: '納入零學分及行政活動' }).check();
@@ -338,11 +340,44 @@ test('the directory recognises the same school abbreviations as the landscape', 
   }
 });
 
+test('NCHU explains term-specific enrollment and capacity in school and mixed rankings', async ({ page }) => {
+  await page.goto('/?rank_school=nchu#ranking', { waitUntil: 'networkidle' });
+  const ranking = page.locator('#ranking');
+  await expect(ranking.getByText(/當學期的修課人次/)).toBeVisible();
+  await ranking.getByText('計算方式', { exact: true }).click();
+  await expect(ranking.getByText(/選課號碼.*不同學期/)).toBeVisible();
+  await expect(ranking).not.toContainText('跨學期加總');
+
+  // The shared seed has no NCHU rows. Render the capacity-only cases without changing the catalog.
+  const [school, mixed] = await page.evaluate(async ({ svelte, home }) => {
+    const { mount } = await import(svelte);
+    const { default: Home } = await import(home);
+    const terms = ['115-1', '114-2'];
+    const nchu = terms.map((term, i) => ({
+      school: 'nchu', schoolName: '國立中興大學', courseCode: '6906@' + term.replace('-', ''),
+      latestOfferingId: String(i + 1), title: ['循環經濟', '綠色科學與永續發展'][i],
+      terms: 1, enrolledTotal: null, capacityTotal: 60, trend: [], sectionsByTerm: { [term]: 1 }
+    }));
+    const other = { ...nchu[0], school: 'nthu', schoolName: '國立清華大學', courseCode: 'DEMO201', title: '線性代數' };
+    return [nchu, [other, { ...nchu[1], capacityTotal: null }]].map((rankings, i) => {
+      const target = document.createElement('div');
+      const overview = { rankings, rankSchool: i ? '' : 'nchu', recentTerms: terms, institutions: null };
+      mount(Home, { target, props: { schools: [], terms, overview } });
+      return target.querySelector('#ranking')!.textContent!;
+    });
+  }, { svelte: '/@id/svelte', home: '/src/lib/overview-home.svelte' });
+  expect(school).toContain('中興大學的名額分學期計算');
+  expect(school).not.toContain('跨學期');
+  expect(mixed).toContain('固定課號的名額跨學期加總');
+  expect(mixed).toContain('中興大學的名額分學期計算');
+});
+
 test('courses without published enrollment have no ranks or empty trend tables', async ({ page }) => {
   await page.goto('/?rank_school=ntnu#ranking');
   const section = page.locator('#ranking');
   await expect(section.getByRole('heading', { name: '開課紀錄' })).toBeVisible();
   await expect(section).toContainText('未公布修課人數，不列名次');
+  await expect(section).toContainText('同校同課號跨學期彙整');
   await expect(section.locator('.rank-number, .mobile-latest')).toHaveCount(0);
   await expect(section.getByText('查看各期修課人數')).toHaveCount(0);
   await expect(section.getByRole('link', { name: '資料結構' })).toBeVisible();

@@ -91,6 +91,21 @@
   let compactRanking = $derived(overview.diverse && !overview.expanded && rows.length > 5);
   let defaultTerm = $derived(overview.defaultTerm ?? terms[0]);
   let recentPeriod = $derived(coveragePeriod(overview.recentTerms));
+  let nchuOnly = $derived(overview.rankSchool === 'nchu');
+  let includesNchu = $derived(nchuOnly || rows.some((course) => course.school === 'nchu'));
+  let rankingDescription = $derived.by(() => {
+    if (unranked) {
+      const notice = '這些課程未公布修課人數，不列名次。';
+      if (!hasCapacity) return notice + '名額也尚未公布。';
+      if (!includesNchu) return notice + '名額是各學期開放名額的總和。';
+      return notice + (nchuOnly ? '' : '固定課號的名額跨學期加總，') + '中興大學的名額分學期計算。';
+    }
+    if (nchuOnly) return '中興大學分學期計算，依各課程當學期的修課人次排序。';
+    const order = overview.diverse && recentPeriod
+      ? `優先列出 ${recentPeriod} 有開課的課程，再按累計人次排序。`
+      : includesNchu ? '依同校同課號的累計修課人次排序。' : '依同校同課號跨學期加總的修課人次排序。';
+    return order + (includesNchu ? '中興大學分學期計算。' : '');
+  });
   let hasPartialTrend = $derived(rows.some((course) => course.partial.size > 0));
   let rankedSchools = $derived(new Set(rows.filter((course) => course.rank !== null).map((course) => course.school)).size);
   let leadingSchool = $derived.by(() => {
@@ -211,11 +226,7 @@
 {/snippet}
 
 <section class="home-section" id="ranking" aria-labelledby="ranking-title" aria-busy={rankingPending}>
-  <SectionHeader id="ranking-title" title={rankingTitle} description={unranked
-    ? '這些課程未公布修課人數，不列名次。' + (hasCapacity ? '名額是各學期開放名額的總和。' : '名額也尚未公布。')
-    : overview.diverse && recentPeriod
-    ? `優先列出 ${recentPeriod} 有開課的課程，再按累計人次排序。`
-    : '依同校同課號跨學期加總的修課人次排序。'}>
+  <SectionHeader id="ranking-title" title={rankingTitle} description={rankingDescription}>
     {#snippet actions()}
       <form id="ranking-filters" method="GET" action="/#ranking" class="rank-form" onchange={applySchool}>
         {#if overview.expanded}<input type="hidden" name="rank_limit" value="50" />{/if}
@@ -234,10 +245,13 @@
     </nav>{/if}
     <details class="ranking-method">
       <summary>ⓘ <span>計算方式</span></summary>
+      {#if includesNchu}
+        <p>{#if !nchuOnly}有固定課號的課程按同校同課號跨學期彙整。{/if}中興大學的選課號碼在不同學期可能代表不同課程，因此只合計同一學期、同一選課號碼的班次。</p>
+      {/if}
       {#if unranked}
-        <p>同校同課號跨學期彙整，僅計已公布的數字。未公布不視為零。</p>
+        <p>{#if !includesNchu}同校同課號跨學期彙整，{/if}僅計已公布的數字。未公布不視為零。</p>
       {:else}
-        <p>各校收錄期數與公布程度不同，開設多年或多班的課更容易上榜。{#if leadingSchool && !overview.rankSchool && !overview.diverse}本榜以{leadingSchool[0]}（{displayValue(leadingSchool[1])} 門）最多。{/if}{#if overview.diverse}從累計人次前 100 門中，每校最多取 2 門。本榜有 {displayValue(rows.length)} 門課、{displayValue(rankedSchools)} 校。{/if}各課最多顯示最近 10 個開課學期的數值。任一學期只收錄部分班次時，略過增減比較。排行目前{overview.includeNonAcademic ? '納入' : '排除'}零學分及行政活動。只公布名額的課另列在有修課人數的課之後。</p>
+        <p>{#if !nchuOnly}各校收錄期數與公布程度不同，開設多年或多班的課更容易上榜。{#if leadingSchool && !overview.rankSchool && !overview.diverse}本榜以{leadingSchool[0]}（{displayValue(leadingSchool[1])} 門）最多。{/if}{#if overview.diverse}從累計人次前 100 門中，每校最多取 2 門。本榜有 {displayValue(rows.length)} 門課、{displayValue(rankedSchools)} 校。{/if}各課最多顯示最近 10 個開課學期的數值。任一學期只收錄部分班次時，略過增減比較。{/if}排行目前{overview.includeNonAcademic ? '納入' : '排除'}零學分及行政活動。只公布名額的課另列在有修課人數的課之後。</p>
       {/if}
       <label class="rank-toggle"><input form="ranking-filters" type="checkbox" name="include_non_academic" value="true" checked={overview.includeNonAcademic} onchange={(event) => event.currentTarget.form?.requestSubmit()} />納入零學分及行政活動</label>
       <noscript><button type="submit" form="ranking-filters" class="button secondary">套用計算方式</button></noscript>
