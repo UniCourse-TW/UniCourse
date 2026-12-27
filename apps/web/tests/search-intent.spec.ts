@@ -605,6 +605,29 @@ test('a correctly spelled course taught in another term is never called a typo',
   await expect(page.getByRole('link', { name: /改搜所有學校 \d+ 班/ })).toBeVisible();
 });
 
+test('closing advanced filters in landscape leaves separate filter and search buttons in portrait', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
+  const original = page.url();
+  const form = page.getByRole('search');
+  const toggle = form.getByRole('button', { name: '篩選', exact: true });
+  await toggle.click();
+  await form.getByLabel('學分', { exact: true }).fill('3');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await form.locator('.advanced summary').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const submit = form.getByRole('button', { name: '搜尋', exact: true });
+  await expect(submit).toBeVisible();
+  const filterBox = await toggle.boundingBox();
+  const submitBox = await submit.boundingBox();
+  expect(filterBox!.x + filterBox!.width).toBeLessThanOrEqual(submitBox!.x);
+  await toggle.locator('span').click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page).toHaveURL(original);
+  await submit.click();
+  await expect(page).toHaveURL(/credits=3/);
+});
+
 test('the form keeps one visible submit button after a rotation, and Back drops an unapplied draft', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 700 });
   await page.goto('/?q=線性&term=all', { waitUntil: 'networkidle' });
