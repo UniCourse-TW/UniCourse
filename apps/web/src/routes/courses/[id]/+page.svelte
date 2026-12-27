@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import CommunityPostList from '$lib/community-post-list.svelte';
   import CommunityRatings from '$lib/community-ratings.svelte';
   import { forumHref, loginHref } from '$lib/community-paths';
@@ -21,11 +21,27 @@
   import ShortlistToggle from '$lib/shortlist-toggle.svelte';
   import { displayValue } from '$lib/ui/format';
   import '$lib/community-ui.css';
-  import type { PageProps } from './$types';
+  import type { PageProps, Snapshot } from './$types';
 
   let { data, form }: PageProps = $props();
   let course = $derived(data.course);
   let history = $derived(data.history);
+  let historyExpanded = $state(false);
+
+  // A folded table needs no scroll override. Remember the expanded view per browser entry.
+  export const snapshot: Snapshot<number | null> = {
+    capture: () => historyExpanded ? scrollY : null,
+    restore: async (top) => {
+      historyExpanded = top != null;
+      // The router may have hit the bottom of the folded page before the older terms were visible.
+      if (top == null || scrollY >= top) return;
+      await tick();
+      // For a fragment, SvelteKit reapplies the folded position in a timeout when it moves focus.
+      if (location.hash) await new Promise((resolve) => setTimeout(resolve));
+      scrollTo({ top, behavior: 'instant' });
+    }
+  };
+
   let extra = $derived(labelledExtra(course.extra));
   let capacity = $derived(publishedCapacity(course.capacity));
   let ratio = $derived(fillRatio(course.enrolled, capacity));
@@ -358,7 +374,7 @@
     {#if !history.available}
       <p class="notice">歷年開課暫時無法取得，先列出本學期。</p>
     {/if}
-    <CourseHistory rows={history.rows} currentId={course.id} compareQuery={data.compare?.query} school={course.school} courseCode={course.courseCode} own={{ enrolled: course.enrolled ?? null, capacity }} />
+    <CourseHistory bind:expanded={historyExpanded} rows={history.rows} currentId={course.id} compareQuery={data.compare?.query} school={course.school} courseCode={course.courseCode} own={{ enrolled: course.enrolled ?? null, capacity }} />
     {#if history.available && history.rows.length === 1}
       <p class="muted small">目前只收錄到這一期，之後匯入其他學期後會在這裡畫出歷年修課人數。</p>
     {/if}
