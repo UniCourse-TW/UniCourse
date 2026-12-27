@@ -159,13 +159,13 @@
   }
 
   let displayMenu = $state<HTMLDetailsElement>();
-  /** The search under way came from the display menu, which leaves the filter panel as it is. Judged again at every
-   *  submit: a search that replaces an unfinished one never sees that one arrive. */
-  let byMenu = false;
+  // Only submitting the search form applies a draft. The page jump is a separate GET form
+  // and the display menu can submit the search form without closing the filters.
+  let submittedSearch = false;
   let applying = false;
   onMount(() => {
     const note = ({ target }: SubmitEvent) => {
-      if (target instanceof HTMLFormElement && target.id === 'course-search') byMenu = applying;
+      submittedSearch = target instanceof HTMLFormElement && target.id === 'course-search' && !applying;
     };
     document.addEventListener('submit', note, true);
     return () => document.removeEventListener('submit', note, true);
@@ -255,7 +255,7 @@
   });
 
   afterNavigate(({ type, from }) => {
-    if (type === 'form' && !byMenu) {
+    if (type === 'form' && submittedSearch) {
       // The results lead again. The applied conditions stay above them as chips.
       expanded = false;
       pendingFilters = false;

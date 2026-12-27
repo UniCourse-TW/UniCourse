@@ -549,6 +549,38 @@ test('editing a department holds the sort and an empty result keeps its own retu
   await expect(form.getByLabel('開課單位')).toHaveValue('不存在的學系');
 });
 
+test('jumping to a page keeps the draft separate from the applied search', async ({ page }) => {
+  // The demo catalog fits on one page. Give it a second page to expose the real jump form.
+  await page.goto('/?term=all', { waitUntil: 'networkidle' });
+  await page.route('**/__data.json*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const data = body.nodes.at(-1).data;
+    const search = data[data[0].content];
+    search.page = search.totalPages = data.push(2) - 1;
+    await route.fulfill({ response, json: body });
+  }, { times: 1 });
+  const form = page.getByRole('search');
+  const keyword = form.getByRole('searchbox');
+  await keyword.fill('線性');
+  await keyword.press('Enter');
+  const pager = page.getByRole('navigation', { name: '班次分頁（結果後）' });
+  await pager.getByText('跳頁').click();
+  await keyword.fill('資料結構');
+  await pager.getByRole('spinbutton', { name: '頁碼' }).fill('1');
+  await pager.getByRole('button', { name: '前往' }).click();
+  await expect(page).toHaveURL(/[?&]page=1(&|$)/);
+  await expect(keyword).toHaveValue('資料結構');
+  await expect(form.getByRole('status')).toContainText('結果尚未更新');
+  await openDisplay(page);
+  await page.getByRole('combobox', { name: '排序' }).selectOption('title');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('線性');
+  await keyword.press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('資料結構');
+  await expect(page).toHaveURL(/sort=title/);
+  await expect(form.getByRole('status')).toHaveCount(0);
+});
+
 test('jumping to results keeps unapplied changes visible when returning to the form', async ({ page }) => {
   await page.goto('/?school=nthu&term=all&q=線性', { waitUntil: 'networkidle' });
   const form = page.getByRole('search');
