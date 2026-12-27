@@ -7,10 +7,13 @@
 //! [`parse_snapshot`] is the only way to obtain a [`ValidSnapshot`], so [`import`] never sees
 //! unvalidated input.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, fmt, marker::PhantomData};
 
 use anyhow::{Context, Result, bail, ensure};
-use serde::{Deserialize, Deserializer};
+use serde::{
+    Deserialize, Deserializer,
+    de::{IntoDeserializer, MapAccess, Visitor, value::MapAccessDeserializer},
+};
 use sqlx::{PgPool, types::Json};
 use unicourse_catalog::{Extra, ExtraValue, Meeting, Requirement, SCHOOL_SLUGS};
 use url::Url;
@@ -30,8 +33,9 @@ struct Snapshot {
     school_name_en: Option<String>,
     term: String,
     is_demo: bool,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "source_object")]
     source: Option<Source>,
+    #[serde(deserialize_with = "objects")]
     offerings: Vec<Offering>,
 }
 
@@ -60,11 +64,11 @@ struct Offering {
     department_code: Option<String>,
     #[serde(default, deserialize_with = "present")]
     credits: Option<f64>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "requirement_string")]
     requirement: Option<Requirement>,
     #[serde(default, deserialize_with = "present")]
     requirement_text: Option<String>,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "meeting_objects")]
     schedule: Option<Vec<Meeting>>,
     #[serde(default, deserialize_with = "present")]
     schedule_text: Option<String>,
@@ -87,6 +91,51 @@ struct Offering {
     notes: Option<String>,
     #[serde(default, deserialize_with = "present")]
     extra: Option<Extra>,
+}
+
+// Derived struct deserializers also accept positional arrays. Require JSON objects
+// while leaving field validation (including duplicate keys) to the original types.
+struct Object<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor<T>(PhantomData<T>);
+
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for ObjectVisitor<T> {
+            type Value = Object<T>;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a snapshot JSON object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
+            }
+        }
+
+        input.deserialize_map(ObjectVisitor(PhantomData))
+    }
+}
+
+fn objects<'de, D: Deserializer<'de>, T: Deserialize<'de>>(input: D) -> Result<Vec<T>, D::Error> {
+    let items = Vec::<Object<T>>::deserialize(input)?;
+    Ok(items.into_iter().map(|item| item.0).collect())
+}
+
+fn source_object<'de, D: Deserializer<'de>>(input: D) -> Result<Option<Source>, D::Error> {
+    Object::deserialize(input).map(|source| Some(source.0))
+}
+
+fn meeting_objects<'de, D: Deserializer<'de>>(input: D) -> Result<Option<Vec<Meeting>>, D::Error> {
+    objects(input).map(Some)
+}
+
+// Serde also accepts a unit variant as e.g. {"general": null}. The contract permits strings only.
+fn requirement_string<'de, D: Deserializer<'de>>(
+    input: D,
+) -> Result<Option<Requirement>, D::Error> {
+    let value = String::deserialize(input)?;
+    Requirement::deserialize(value.into_deserializer()).map(Some)
 }
 
 /// Optional fields may be omitted but not `null`, matching Zod's `.optional()`.
@@ -263,7 +312,7 @@ fn validate_offering(offering: &Offering) -> Result<()> {
 pub struct ValidSnapshot(Snapshot);
 
 pub fn parse_snapshot(bytes: &[u8]) -> Result<ValidSnapshot> {
-    let snapshot: Snapshot = serde_json::from_slice(bytes)?;
+    let Object(snapshot): Object<Snapshot> = serde_json::from_slice(bytes)?;
     ensure!(
         SCHOOL_SLUGS.contains(snapshot.school.as_str()),
         "unknown school slug {:?} (see data/institutions.json)",

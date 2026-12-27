@@ -6,14 +6,14 @@ import { INSTITUTIONS, SCHOOLS, Snapshot, compact, currentTerm, encodeForm, next
 test('snapshot file contract shared with ingest', async (t) => {
   const path = new URL('../../../fixtures/contract/snapshots.json', import.meta.url);
   const { base, cases } = JSON.parse(await readFile(path, 'utf8'));
-  const snapshot = (fields: object) => ({ ...base, offerings: [{ ...base.offerings[0], ...fields }] });
-  for (const { name, fields, valid, normalized } of cases) {
+  const withFields = (fields: object) => ({ ...base, offerings: [{ ...base.offerings[0], ...fields }] });
+  for (const { name, fields, snapshot, valid, normalized } of cases) {
     await t.test(name, () => {
-      const input = snapshot(fields);
+      const input = snapshot === undefined ? withFields(fields) : snapshot;
       const result = Snapshot.safeParse(input);
       // Crawlers may clean up padded inputs, but only the normalized file is valid for ingest.
       assert.equal(result.success, valid || normalized !== undefined);
-      if (result.success) assert.deepEqual(result.data, normalized ? snapshot(normalized) : input);
+      if (result.success) assert.deepEqual(result.data, normalized ? withFields(normalized) : input);
     });
   }
 });
