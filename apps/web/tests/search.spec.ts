@@ -468,7 +468,7 @@ test('clearing the times, credits and seats keeps the teacher the button does no
   // The recovery that does name the teacher still takes it off.
   await page.goto('/?q=線性代數&school=nthu&term=115-1&instructor=王示範&day=5');
   await page.getByRole('link', { name: /^不限教師、時段、學分與名額/ }).click();
-  expect(new URL(page.url()).searchParams.has('instructor')).toBe(false);
+  await expect(page).toHaveURL((url) => !url.searchParams.has('instructor'));
 });
 
 test('a hidden invalid credit filter can be corrected after a keyword search', async ({ page }) => {
