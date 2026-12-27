@@ -60,7 +60,7 @@ If a school only provides a code that is stable across terms, use it as both `co
 
 Rules
 
-- Strings are trimmed and non-empty and never contain NUL (`\u0000`); drop the field instead of writing `""`.
+- Text values are trimmed and non-empty and never contain NUL (`\u0000`); drop the field instead of writing `""`.
 - URLs (`source.url`, `syllabusUrl`, `sourceUrl`) are absolute: they start with `http://` or `https://`
   (any case), have a host and carry no credentials.
 - Never invent data. If the school does not publish a field, omit it.
@@ -68,11 +68,18 @@ Rules
 - Crawlers must only use public, login-free pages or official open-data endpoints, identify themselves with
   a `UniCourse` User-Agent, run at most two concurrent requests per school, and back off on 429/5xx.
 
-## Known limitations
+## Normalization and interoperability
 
-- Trimming: Zod (`String.prototype.trim`) and Rust (`str::trim`) use slightly different whitespace
-  sets; e.g. JavaScript also trims U+FEFF (BOM), Rust does not. A hand-written value with such a
-  character at either end may be trimmed by the kit but rejected by ingest. Crawlers write the value
-  after Zod parsing, so their output is unaffected.
-- `extra`: the Rust side rejects the `__proto__` key like Zod, but numbers are only checked for being
-  valid JSON numbers; very large or very precise numbers may lose precision in JavaScript consumers.
+- The kit strips leading and trailing Unicode `White_Space` (including U+0085) and U+FEFF (BOM)
+  from text values before writing. Ingest rejects files with those characters at either edge.
+  Internal whitespace and Unicode composition are preserved. There is no NFC conversion or case
+  folding, including for identifiers. Duplicate source IDs are checked after trimming.
+- School slugs, terms, enum values and timestamps must already match their formats. Object keys
+  are never trimmed or normalized. The reserved `extra` key `__proto__` is rejected.
+- Numeric `extra` values must be finite and within ±9007199254740991 (JavaScript's safe integer
+  range). Fractions still use binary floating point. Keep larger integers, exact decimals and
+  identifiers as strings from the source, before any conversion to a JavaScript number.
+
+Both the kit and ingest test `fixtures/contract/snapshots.json`. Each case overrides fields of the
+first offering in `base`. `valid` refers to the file as stored. Where the crawler can clean up
+invalid input, `normalized` gives the replacement fields whose output must pass ingest.

@@ -1,8 +1,18 @@
 import { z } from 'zod';
 import { isSchoolSlug } from './schools.js';
 
-// Trimmed, non-empty, no NUL (PostgreSQL text cannot store it).
-const text = z.string().trim().min(1).refine((value) => !value.includes('\u0000'), 'NUL is not allowed');
+// Unicode White_Space + BOM, matching ingest. JS trim alone misses NEXT LINE (U+0085).
+function trimText(value: string): string {
+  const edge = /[\s\u0085]/u;
+  let start = 0;
+  let end = value.length;
+  while (start < end && edge.test(value[start])) start++;
+  while (end > start && edge.test(value[end - 1])) end--;
+  return value.slice(start, end);
+}
+
+const text = z.string().transform(trimText).pipe(z.string().min(1))
+  .refine((value) => !value.includes('\u0000'), 'NUL is not allowed');
 // Absolute http(s) URL without credentials; `https:example.edu` (no `//`) is rejected so it can never
 // be rendered as a relative link.
 const httpUrl = text.refine((value) => {
@@ -67,7 +77,7 @@ export const Offering = z
     syllabusUrl: httpUrl.optional(),
     sourceUrl: httpUrl,
     notes: text.optional(),
-    extra: z.record(extraKey, z.union([text, z.number().finite(), z.boolean(), z.null()])).optional()
+    extra: z.record(extraKey, z.union([text, z.number().safe(), z.boolean(), z.null()])).optional()
   })
   .strict();
 
@@ -120,9 +130,10 @@ export function compact<T extends Record<string, unknown>>(record: T): T {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
     if (value === undefined || value === null) continue;
-    if (typeof value === 'string' && value.trim() === '') continue;
+    const cleaned = typeof value === 'string' ? trimText(value) : value;
+    if (cleaned === '') continue;
     if (Array.isArray(value) && value.length === 0 && key !== 'instructors') continue;
-    out[key] = typeof value === 'string' ? value.trim() : value;
+    out[key] = cleaned;
   }
   return out as T;
 }

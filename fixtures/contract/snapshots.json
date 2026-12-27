@@ -1,0 +1,28 @@
+{
+  "base": {
+    "school": "ntu", "schoolName": "測試", "term": "115-1", "isDemo": true,
+    "offerings": [
+      { "sourceId": "1", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" }
+    ]
+  },
+  "cases": [
+    { "name": "minimal", "valid": true, "fields": {} },
+    { "name": "preserve combining marks and internal spaces", "valid": true, "fields": { "title": "e\u0301\u0085中\ufeff文" } },
+    { "name": "scalar extras", "valid": true, "fields": { "extra": { "a": null, "b": false, "c": "9007199254740993", "d": 1.25, "e": 9007199254740991, "f": -9007199254740991 } } },
+    { "name": "numeric limits", "valid": true, "fields": { "credits": 999.99, "capacity": 2147483647, "enrolled": 0 } },
+    { "name": "meeting", "valid": true, "fields": { "schedule": [{ "day": 7, "periods": ["1", "M"] }] } },
+    { "name": "blank", "valid": false, "fields": { "title": "\u0085\u3000\ufeff" } },
+    { "name": "NUL", "valid": false, "fields": { "instructors": ["A\u0000B"] } },
+    { "name": "optional null", "valid": false, "fields": { "notes": null } },
+    { "name": "unknown meeting field", "valid": false, "fields": { "schedule": [{ "day": 1, "periods": ["3"], "room": "A" }] } },
+    { "name": "too many decimals", "valid": false, "fields": { "credits": 2.345 } },
+    { "name": "relative URL", "valid": false, "fields": { "sourceUrl": "https:example.edu" } },
+    { "name": "reserved key", "valid": false, "fields": { "extra": { "__proto__": 1 } } },
+    { "name": "nested extra", "valid": false, "fields": { "extra": { "a": {} } } },
+    { "name": "unsafe positive", "valid": false, "fields": { "extra": { "a": 9007199254740993 } } },
+    { "name": "unsafe negative", "valid": false, "fields": { "extra": { "a": -9007199254740992 } } },
+    { "name": "BOM", "valid": false, "fields": { "sourceId": "\ufeff1" }, "normalized": { "sourceId": "1" } },
+    { "name": "mixed whitespace", "valid": false, "fields": { "title": "\u0085 \ufeff課程\u00a0\u0085" }, "normalized": { "title": "課程" } },
+    { "name": "nested text", "valid": false, "fields": { "extra": { "a": " A\u0085" } }, "normalized": { "extra": { "a": "A" } } }
+  ]
+}

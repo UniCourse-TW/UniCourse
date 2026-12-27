@@ -24,6 +24,32 @@ fn edited(fixture: &[u8], edit: impl FnOnce(&mut Value)) -> Vec<u8> {
 }
 
 #[test]
+fn shared_snapshot_contract() {
+    let vectors: Value =
+        serde_json::from_slice(include_bytes!("../../../fixtures/contract/snapshots.json"))
+            .unwrap();
+    let parse = |fields: &Value| {
+        let mut snapshot = vectors["base"].clone();
+        snapshot["offerings"][0]
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        parse_snapshot(&serde_json::to_vec(&snapshot).unwrap()).is_ok()
+    };
+    for case in vectors["cases"].as_array().unwrap() {
+        let name = &case["name"];
+        assert_eq!(
+            parse(&case["fields"]),
+            case["valid"].as_bool().unwrap(),
+            "{name}"
+        );
+        if let Some(normalized) = case.get("normalized") {
+            assert!(parse(normalized), "{name} after crawler normalization");
+        }
+    }
+}
+
+#[test]
 fn rejects_empty_snapshot_and_duplicate_offering_ids() {
     let mut snapshot: Value = serde_json::from_slice(NTNU).unwrap();
     let original = snapshot["offerings"][0].clone();
