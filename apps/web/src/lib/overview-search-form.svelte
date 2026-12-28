@@ -336,7 +336,8 @@
     .foldable:not(.expanded) .form-foot.without-chips { display: none; }
     /* Folded after a rotation: the panel is out of sight, so its button cannot be the only one. */
     form.foldable:not(.expanded, .compact) > .submit { display: block; }
-    form.foldable.expanded:not(.compact) > .toggle-filters { grid-area: 1 / 2 / auto / 4; }
+    /* After closing the panel in landscape, the phone's Search button needs its own column again. */
+    form.foldable.expanded:not(.compact):has(.advanced[open]) > .toggle-filters { grid-area: 1 / 2 / auto / 4; }
     @container (max-width: 16em) {
       form.foldable:not(.compact) > .keyword { grid-column: 1 / 3; }
       form.foldable:not(.compact) > .toggle-filters { grid-area: 2 / 1 / 3 / -1; }
