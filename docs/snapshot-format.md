@@ -80,6 +80,7 @@ Rules
   range). Fractions still use binary floating point. Keep larger integers, exact decimals and
   identifiers as strings from the source, before any conversion to a JavaScript number.
 
-Both the kit and ingest test `fixtures/contract/snapshots.json`. Each case overrides fields of the
-first offering in `base`. `valid` refers to the file as stored. Where the crawler can clean up
-invalid input, `normalized` gives the replacement fields whose output must pass ingest.
+Both the kit and ingest test `fixtures/contract/snapshots.json`. Cases supply a complete
+`snapshot` or override the first offering in `base` with `fields`. `valid` refers to the file as stored.
+For field overrides the kit can clean up, `normalized` gives the replacement fields whose
+output must pass ingest.

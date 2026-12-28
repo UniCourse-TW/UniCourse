@@ -23,6 +23,76 @@
     { "name": "unsafe negative", "valid": false, "fields": { "extra": { "a": -9007199254740992 } } },
     { "name": "BOM", "valid": false, "fields": { "sourceId": "\ufeff1" }, "normalized": { "sourceId": "1" } },
     { "name": "mixed whitespace", "valid": false, "fields": { "title": "\u0085 \ufeff課程\u00a0\u0085" }, "normalized": { "title": "課程" } },
-    { "name": "nested text", "valid": false, "fields": { "extra": { "a": " A\u0085" } }, "normalized": { "extra": { "a": "A" } } }
+    { "name": "nested text", "valid": false, "fields": { "extra": { "a": " A\u0085" } }, "normalized": { "extra": { "a": "A" } } },
+    { "name": "meeting must be an object", "valid": false, "fields": { "schedule": [[1, ["A"]]] } },
+    { "name": "requirement is a string", "valid": true, "fields": { "requirement": "general" } },
+    { "name": "requirement cannot be a tagged object", "valid": false, "fields": { "requirement": { "general": null } } },
+    {
+      "name": "source with leap day and nanoseconds", "valid": true,
+      "snapshot": {
+        "school": "ntu", "schoolName": "測試", "term": "115-1", "isDemo": true,
+        "source": { "name": "fixture", "url": "https://source.example/", "fetchedAt": "2028-02-29T23:59:59.123456789Z" },
+        "offerings": [
+          { "sourceId": "1", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" }
+        ]
+      }
+    },
+    {
+      "name": "source with impossible leap day", "valid": false,
+      "snapshot": {
+        "school": "ntu", "schoolName": "測試", "term": "115-1", "isDemo": true,
+        "source": { "name": "fixture", "url": "https://source.example/", "fetchedAt": "1900-02-29T00:00:00Z" },
+        "offerings": [
+          { "sourceId": "1", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" }
+        ]
+      }
+    },
+    {
+      "name": "source must be an object", "valid": false,
+      "snapshot": {
+        "school": "ntu", "schoolName": "測試", "term": "115-1", "isDemo": true,
+        "source": ["fixture", "https://source.example/", "2028-02-29T23:59:59.123456789Z"],
+        "offerings": [
+          { "sourceId": "1", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" }
+        ]
+      }
+    },
+    {
+      "name": "snapshot must be an object", "valid": false,
+      "snapshot": [
+        "ntu", "Test", "Demo", "115-1", true,
+        { "name": "fixture", "url": "https://source.example/", "fetchedAt": "2028-02-29T23:59:59.123456789Z" },
+        [{ "sourceId": "1", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" }]
+      ]
+    },
+    {
+      "name": "offering must be an object", "valid": false,
+      "snapshot": {
+        "school": "ntu", "schoolName": "測試", "term": "115-1", "isDemo": true,
+        "offerings": [
+          ["1", "A", "a", "Title", "T", [], "Unit", "U", 1, "general", "Gen", [], "Time", 1, 1, "Language", "Here", "1", "Text", "https://syllabus.example/", "https://source.example/", "Notes", {}]
+        ]
+      }
+    },
+    {
+      "name": "source IDs stay distinct without NFC", "valid": true,
+      "snapshot": {
+        "school": "ntu", "schoolName": "測試", "term": "115-1", "isDemo": true,
+        "offerings": [
+          { "sourceId": "é", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" },
+          { "sourceId": "e\u0301", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" }
+        ]
+      }
+    },
+    {
+      "name": "duplicate source ID after trimming", "valid": false,
+      "snapshot": {
+        "school": "ntu", "schoolName": "測試", "term": "115-1", "isDemo": true,
+        "offerings": [
+          { "sourceId": "1", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" },
+          { "sourceId": "\ufeff1\u0085", "courseCode": "A", "title": "課程", "instructors": [], "sourceUrl": "https://example.edu/" }
+        ]
+      }
+    }
   ]
 }

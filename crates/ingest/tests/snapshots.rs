@@ -28,23 +28,27 @@ fn shared_snapshot_contract() {
     let vectors: Value =
         serde_json::from_slice(include_bytes!("../../../fixtures/contract/snapshots.json"))
             .unwrap();
-    let parse = |fields: &Value| {
+    let with_fields = |fields: &Value| {
         let mut snapshot = vectors["base"].clone();
         snapshot["offerings"][0]
             .as_object_mut()
             .unwrap()
             .extend(fields.as_object().unwrap().clone());
-        parse_snapshot(&serde_json::to_vec(&snapshot).unwrap()).is_ok()
+        snapshot
     };
+    let parse = |snapshot: &Value| parse_snapshot(&serde_json::to_vec(snapshot).unwrap()).is_ok();
     for case in vectors["cases"].as_array().unwrap() {
         let name = &case["name"];
-        assert_eq!(
-            parse(&case["fields"]),
-            case["valid"].as_bool().unwrap(),
-            "{name}"
-        );
+        let input = case
+            .get("snapshot")
+            .cloned()
+            .unwrap_or_else(|| with_fields(&case["fields"]));
+        assert_eq!(parse(&input), case["valid"].as_bool().unwrap(), "{name}");
         if let Some(normalized) = case.get("normalized") {
-            assert!(parse(normalized), "{name} after crawler normalization");
+            assert!(
+                parse(&with_fields(normalized)),
+                "{name} after crawler normalization"
+            );
         }
     }
 }
