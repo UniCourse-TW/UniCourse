@@ -14,11 +14,12 @@
     courseCode: string;
     /** Rows shown before「查看全部」. */
     initialRows?: number;
+    expanded?: boolean;
     /** This offering's own numbers, so the readout can say how much of its term's total is this class. */
     own?: { enrolled: number | null; capacity: number | null };
   }
 
-  let { rows, currentId, compareQuery, school, courseCode, initialRows = 5, own }: Props = $props();
+  let { rows, currentId, compareQuery, school, courseCode, initialRows = 5, expanded = $bindable(false), own }: Props = $props();
 
   let slots = $derived(historySlots(rows));
   let numbers = $derived(rows.flatMap((row) => [row.enrolled, row.capacity]).filter((value): value is number => value != null));
@@ -114,7 +115,6 @@
   /** Long histories on phones label every other year (the latest always), so labels never touch. */
   let crowded = $derived(slots.length > 14);
   const uid = $props.id();
-  let expanded = $state(false);
 
   let area: HTMLDivElement | undefined = $state();
   let scrolls = $state(false);
