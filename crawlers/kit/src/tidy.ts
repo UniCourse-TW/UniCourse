@@ -12,6 +12,8 @@ export function decodeEntities(value: string): string {
   return value.replace(/&(#\d+|#x[\da-f]+|[a-z]+);/gi, (match, body: string) => {
     if (body[0] === '#') {
       const code = body[1] === 'x' || body[1] === 'X' ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+      // A surrogate is not a Unicode scalar. Decoding it can make the whole snapshot unreadable by ingest.
+      if (code >= 0xd800 && code <= 0xdfff) return match;
       return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
     }
     return NAMED_ENTITIES[body.toLowerCase()] ?? match;
