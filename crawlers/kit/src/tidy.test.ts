@@ -8,6 +8,11 @@ test('decodeEntities handles named, decimal and hex entities and leaves unknown 
   assert.equal(decodeEntities('a&#x27;b&nbsp;c &bogus; &#0;'), "a'b c &bogus; &#0;");
 });
 
+test('numeric entities cannot introduce lone surrogates into snapshots', () => {
+  assert.equal(decodeEntities('A&#xD800;B&#57343;C'), 'A&#xD800;B&#57343;C');
+  assert.equal(decodeEntities('&#xD7FF;&#xE000;&#x20000;'), '\uD7FF\uE000\u{20000}');
+});
+
 test('stripControl removes DEL and C0 controls but keeps newlines and tabs', () => {
   assert.equal(stripControl('須先修過\u007f語言學\n相關\t課程\u0001'), '須先修過語言學\n相關\t課程');
 });
