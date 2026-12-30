@@ -36,27 +36,56 @@ export function unzip(archive: Buffer): Map<string, Buffer> {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
-/** XML text: entities, then OOXML `_xHHHH_` escapes (e.g. `_x000D_` for CR). */
-export function xmlText(raw: string): string {
-  return raw
-    .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (match, name: string) => {
-      if (name[0] === '#') {
-        const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-        return String.fromCodePoint(code);
+/** XML references encode scalar values. Preserve malformed references and references to NUL as written. */
+function decodeXml(raw: string): string {
+  return raw.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (match, name: string) => {
+    if (name[0] !== '#') return ENTITIES[name] ?? match;
+    const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+    if (code >= 0xd800 && code <= 0xdfff) return match;
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+  });
+}
+
+/** OOXML escapes encode UTF-16 units. A pair can span runs, but each escape belongs to one run. */
+function decodeRuns(parts: string[]): string {
+  let text = '';
+  let surrogates: Map<number, string> | undefined;
+  for (const raw of parts) {
+    const part = decodeXml(raw);
+    if (!part.includes('_x')) {
+      text += part;
+      continue;
+    }
+    let start = 0;
+    for (const match of part.matchAll(/_x([0-9A-Fa-f]{4})_/g)) {
+      text += part.slice(start, match.index);
+      const unit = parseInt(match[1], 16);
+      if (unit >= 0xd800 && unit <= 0xdfff) {
+        surrogates ??= new Map();
+        surrogates.set(text.length, match[0]);
       }
-      return ENTITIES[name] ?? match;
-    })
-    .replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+      text += unit === 0 ? match[0] : String.fromCharCode(unit);
+      start = match.index + match[0].length;
+    }
+    text += part.slice(start);
+  }
+  // In Unicode mode the range matches only unpaired surrogates. Restore their exact spelling.
+  if (!surrogates) return text;
+  return text.replace(/[\ud800-\udfff]/gu, (unit, index) => surrogates.get(index) ?? unit);
+}
+
+export function xmlText(raw: string): string {
+  return decodeRuns([raw]);
 }
 
 /** Concatenated `<t>` runs of a string item, skipping phonetic `<rPh>` hints. */
 function runs(xml: string): string {
   const withoutPhonetic = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
-  let text = '';
+  const parts: string[] = [];
   for (const match of withoutPhonetic.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>|<t(?:\s[^>]*)?\/>/g)) {
-    text += xmlText(match[1] ?? '');
+    parts.push(match[1] ?? '');
   }
-  return text;
+  return decodeRuns(parts);
 }
 
 function columnIndex(reference: string): number {
